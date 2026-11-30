@@ -2357,9 +2357,14 @@ async function _fillAthlete(pool, ctx, nightFaults) {
         if (cand.evidenceNote) { pcard.sponsorSignal = pcard.sponsorSignal || 'signs-comparable'; pcard.sponsorNote = pcard.sponsorNote || cand.evidenceNote; }
         // THE DEAL MIX: why they fit, on the card; the tier and the size.
         if (_mix) {
-          pcard.why = 'Why they fit: ' + _mixFit.reasons.slice(0, 3).join('; ');
-          pcard.fitReasons = _mixFit.reasons;
-          pcard.fitLine = _mixStates.line;
+          // A brand named for this athlete (services/proBrands) has no researched
+          // fit and carries its own reason. Reading _mixFit.reasons here threw
+          // and ended a pro's whole fill at the first national brand that got
+          // as far as a card (Nov 30 2026).
+          const _reasons = (_mixFit && Array.isArray(_mixFit.reasons) && _mixFit.reasons.length) ? _mixFit.reasons : [cand.why].filter(Boolean);
+          pcard.why = _reasons.length ? 'Why they fit: ' + _reasons.slice(0, 3).join('; ') : (pcard.why || null);
+          pcard.fitReasons = _reasons;
+          pcard.fitLine = (_mixStates && _mixStates.line) || cand.why || null;
           pcard.mixTier = _mix.tier;
           pcard.brandSize = DM.sizeOf(cand).size;
           pcard.emailVerified = !!_mixContact;
