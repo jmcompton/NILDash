@@ -1616,6 +1616,7 @@ const UNCHECKED = [
   [/\b(post(s|ing|ed)?|shar(es|ing)|content)\b[^.]{0,40}\b(regularly|often|frequently|daily|consistently|about)\b/i, 'says what the athlete posts about'],
   [/\b(widely|well)[- ]known (in|across|around|throughout)\b|\bhousehold name\b|\bfan favou?rite\b|\bbeloved\b/i, 'claims how well known the athlete is'],
   [/\b(grounded|authentic|genuine|community[- ]oriented|down[- ]to[- ]earth|humble|relatable)\b/i, 'describes the athlete\'s character'],
+  [/\b(build(ing|s)?|grow(ing|s)?|establish(ing|es)?|mak(ing|es) a name)\b[^.]{0,30}\b(presence|brand|name|profile|following|platform)\b/i, 'says the athlete is "building a presence"'],
   [/\bexactly the kind of\b|\bthe kind of (customer|audience|person)\b|\bnatural fit\b|\bperfect (fit|match)\b/i, 'calls it a "natural fit" or "exactly the kind of"'],
   [/\b(loves?|is a (big |huge )?fan of|frequents?|eats at|shops at|swears by|regular at)\b/i, 'says the athlete likes or uses the business'],
 ];

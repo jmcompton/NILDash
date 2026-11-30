@@ -52,7 +52,7 @@ function athleteLines(a) {
   return L.join('\n');
 }
 
-const BLOCKED = /\b(beer|brew|vodka|whiskey|bourbon|tequila|wine|spirits|casino|sportsbook|betting|draftkings|fanduel|betmgm|caesars|vape|juul|zyn|tobacco|cigar|cannabis|dispensary|firearm|ammo|onlyfans)\b/i;
+const BLOCKED = /\b(beer|brew\w*|vodka|whiskey|bourbon|tequila|wine|spirits|casino|sportsbook|betting|draftkings|fanduel|betmgm|caesars|vape|juul|zyn|tobacco|cigar|cannabis|dispensary|firearm|ammo|onlyfans)\b/i;
 
 function fromAgent(a) {
   const raw = Array.isArray(a && a.targetBrands) ? a.targetBrands : String((a && a.targetBrands) || '').split(/[,\n;]/);

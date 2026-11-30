@@ -57,8 +57,11 @@ const mont = { name: 'Montorie Foster Jr.', athleteType: 'pro', sport: 'Football
   ok('content tags are never shown to the writer under a script', !/faith/.test(shown), shown.slice(0, 600));
   ok('the subject under a script is the two names', require('../server/services/pitchSubject').firstTouchSubject("Due' Cucina Italiana", { pro: true, framedFor: 'Montorie Foster Jr.' }) === "Montorie Foster Jr. and Due' Cucina Italiana");
   ok('the house subject is unchanged', require('../server/services/pitchSubject').firstTouchSubject('Trak Shak') === 'NIL opportunity for Trak Shak');
+  ok('"building his presence in Oregon" is sent back', PW.framedBodyProblems('I am reaching out because our University of Oregon defensive back, Azel Banag, is currently building his presence in Oregon as a true freshman. We think Azel would be a great fit to represent your credit union.', { athlete: { name: 'Azel Banag', sport: 'Football', school: 'University of Oregon' } }).some((x) => /building a presence/.test(x)));
+  ok('a brewing brand is never a target', !(await PB.targetsFor({ name: 'X', targetBrands: ['Athletic Brewing Co.', 'Ariat'] }, {})).some((x) => /brewing/i.test(x.brand_name)));
   const job = require('fs').readFileSync(require('path').join(__dirname, '../server/jobs/outreachQueue.js'), 'utf8');
   ok('the fill gives a pro the pro mix and their named brands', /_proAthlete \? 'pro'/.test(job) && /proBrands'\)\.targetsFor\(_fitAthlete/.test(job) && /cand\.agentTarget \? null : await Fit\.research/.test(job));
+  ok('a card for a named brand does not read a fit that was never researched', !/_mixFit\.reasons\.slice/.test(job) && /const _reasons = \(_mixFit && Array\.isArray\(_mixFit\.reasons\)/.test(job));
   console.log(`probrands: ${n} passed`);
   process.exit(0);
 })().catch((e) => { console.error('FAIL', e); process.exit(1); });
