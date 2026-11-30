@@ -24,7 +24,7 @@
 const MAX_TARGETS = 12;
 const norm = (s) => String(s || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
 
-const SYSTEM = `You are a senior sports marketing agent choosing which NATIONAL brands to approach for one professional athlete you represent. You pick brands the way a person would: because of who this athlete is.
+const SYSTEM = `You are a senior sports marketing agent choosing which NATIONAL brands to approach for one professional athlete or content creator you represent. You pick brands the way a person would: because of who this athlete is.
 
 Use ONLY what is given about the athlete: what they are known for, their work and interests outside the sport, the brands they already partner with, what they post about, their team and market. Each brand you name must connect to one of those facts.
 
@@ -40,6 +40,14 @@ Return ONLY JSON: [{"brand": "Name", "website": "domain.com or null", "category"
 function athleteLines(a) {
   const L = [];
   L.push('Name: ' + (a.name || 'the athlete'));
+  if (a.creator) {
+    // A content creator: what they make, where, and how many people see it.
+    L.push('CONTENT CREATOR, not an athlete. Makes: ' + (a.position || 'sports content') + (a.team ? '. Show or channel: ' + a.team : ''));
+    const n = (x) => Number(x) > 0 ? Number(x).toLocaleString('en-US') : null;
+    const reach = [n(a.instagram) && (n(a.instagram) + ' Instagram followers'), n(a.tiktok) && (n(a.tiktok) + ' TikTok followers')].filter(Boolean);
+    if (reach.length) L.push('Audience: ' + reach.join(', '));
+    L.push('Choose brands that sponsor creators in this niche: the brands a viewer of this content would expect to see in it.');
+  } else
   L.push('Professional ' + [a.position, a.sport].filter(Boolean).join(', ') + (a.team ? ' for the ' + a.team : ''));
   if (a.city) L.push('Market: ' + a.city);
   if (a.hometown) L.push('From: ' + a.hometown);

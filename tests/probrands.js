@@ -59,6 +59,17 @@ const mont = { name: 'Montorie Foster Jr.', athleteType: 'pro', sport: 'Football
   ok('the house subject is unchanged', require('../server/services/pitchSubject').firstTouchSubject('Trak Shak') === 'NIL opportunity for Trak Shak');
   ok('"building his presence in Oregon" is sent back', PW.framedBodyProblems('I am reaching out because our University of Oregon defensive back, Azel Banag, is currently building his presence in Oregon as a true freshman. We think Azel would be a great fit to represent your credit union.', { athlete: { name: 'Azel Banag', sport: 'Football', school: 'University of Oregon' } }).some((x) => /building a presence/.test(x)));
   ok('a brewing brand is never a target', !(await PB.targetsFor({ name: 'X', targetBrands: ['Athletic Brewing Co.', 'Ariat'] }, {})).some((x) => /brewing/i.test(x.brand_name)));
+  // CONTENT CREATORS (Nov 30 2026).
+  const cam = { name: 'Cameron Schmidt', athleteType: 'pro', creator: true, sport: 'Basketball', position: 'basketball content', team: null, city: 'Oklahoma City, OK', instagram: 301000,
+    stats: 'More than 1 billion views across his content.', notes: '' };
+  ok('a creator: five national seats, no local', DM.mixFor('creator').national === 5 && DM.mixFor('creator').local === 0 && DM.seatOk('creator', { lane: 'national', brand_name: 'Gatorade', agentTarget: true }).ok);
+  ok('the brand judge is told this is a creator and the reach', /CONTENT CREATOR, not an athlete\. Makes: basketball content/.test(PB.athleteLines(cam)) && /301,000 Instagram followers/.test(PB.athleteLines(cam)) && !/Professional /.test(PB.athleteLines(cam)));
+  const dc = PW.describeAthlete(cam);
+  ok('the writer is told a creator is not an athlete', /CONTENT CREATOR the agency represents, NOT an athlete/.test(dc) && /What they make: basketball content/.test(dc) && !/Plays:/.test(dc) && !/PROFESSIONAL, not a college/.test(dc), dc);
+  const cbody = PW.framedBodyProblems('I am reaching out because our creator, Cameron Schmidt, has more than 1 billion views across his content. We think Cameron would be a great fit to represent Gatorade.', { athlete: cam });
+  ok('a true creator middle passes', cbody.length === 0, cbody);
+  const cf = PW.verifyAthleteFacts('I am reaching out because our creator, Cameron Schmidt, has more than 1 billion views across his content. We think Cameron would be a great fit to represent Gatorade.', cam, {});
+  ok('and passes the fact check', cf.ok, cf);
   const job = require('fs').readFileSync(require('path').join(__dirname, '../server/jobs/outreachQueue.js'), 'utf8');
   ok('the fill gives a pro the pro mix and their named brands', /_proAthlete \? 'pro'/.test(job) && /proBrands'\)\.targetsFor\(_fitAthlete/.test(job) && /cand\.agentTarget \? null : await Fit\.research/.test(job));
   ok('a card for a named brand does not read a fit that was never researched', !/_mixFit\.reasons\.slice/.test(job) && /const _reasons = \(_mixFit && Array\.isArray\(_mixFit\.reasons\)/.test(job));

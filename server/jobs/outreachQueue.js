@@ -1201,6 +1201,7 @@ async function _fillAthlete(pool, ctx, nightFaults) {
   let _managedAgent = false;
   try { _managedAgent = await isManagedAgent(pool, agentId); } catch (e) { console.error('[queue/managed]', e.message); _managedAgent = false; }
   const _proAthlete = require('../services/proLane').isPro(ctx.athleteProfile || {}) || require('../services/proLane').isPro(ctx.athleteRow || {});
+  const _creator = _proAthlete && !!((ctx.athleteRow || {}).creator);
   const _localOnly = _managedAgent || _proAthlete;
   const _noOffer = _managedAgent || _proAthlete;
   const PF = require('../services/poorFit');
@@ -1240,7 +1241,7 @@ async function _fillAthlete(pool, ctx, nightFaults) {
     }
     // FIVE LOCAL for a done-for-you client and for a pro (DM.MIX.local_only).
     // A pro: three national brands and two local (DM.MIX.pro).
-    const tier = _proAthlete ? 'pro' : (_localOnly ? 'local_only' : ((ms && ms.tier) || 'local_star'));
+    const tier = _creator ? 'creator' : _proAthlete ? 'pro' : (_localOnly ? 'local_only' : ((ms && ms.tier) || 'local_star'));
     const held = DM.heldByLane(mixRows, { five: FINDER.five() });
     _mix = { tier, score: ms ? ms.score : null, confidence: ms ? ms.confidence : null, held,
       quota: DM.remaining(tier, held), placed: { local: 0, social: 0, national: 0 }, unscored: !ms,
@@ -1300,7 +1301,7 @@ async function _fillAthlete(pool, ctx, nightFaults) {
   const proLane = PL.isPro(profile) || PL.isPro(ctx.athleteRow || {});
   // ── JUDGMENT: BEST FIT FOR THIS ATHLETE FIRST (services/fitJudge) ─────────
   const FJ = require('../services/fitJudge');
-  const _fitAthlete = { ...(ctx.athleteRow || {}), ...profile, notes: (ctx.athleteRow || {}).notes, stats: (ctx.athleteRow || {}).stats || profile.stats,
+  const _fitAthlete = { ...(ctx.athleteRow || {}), ...profile, creator: !!(ctx.athleteRow || {}).creator, instagram: (ctx.athleteRow || {}).instagram, tiktok: (ctx.athleteRow || {}).tiktok, notes: (ctx.athleteRow || {}).notes, stats: (ctx.athleteRow || {}).stats || profile.stats,
     partnerships: (ctx.athleteRow || {}).partnerships, contentNiche: (ctx.athleteRow || {}).contentNiche, productWants: (ctx.athleteRow || {}).productWants };
   const judgeFit = async (sl) => {
     if (!sl || !Array.isArray(sl.picks) || !FJ.ON() || dry) return sl;
@@ -2280,6 +2281,7 @@ async function _fillAthlete(pool, ctx, nightFaults) {
             },
             athlete: { ...(ctx.athleteProfile || { name: athleteName }), partnershipCount,
             partnerships: (ctx.athleteRow && ctx.athleteRow.partnerships) || null,
+            creator: !!(ctx.athleteRow && ctx.athleteRow.creator),
               instagramHandle: (ctx.athleteRow && ctx.athleteRow.instagramHandle) || null,
               contentThemes: contentThemesOf(ctx.athleteRow, ctx.athleteProfile) },
             deal: pmatch,
@@ -2928,6 +2930,7 @@ async function _fillAthlete(pool, ctx, nightFaults) {
           },
           athlete: { ...(ctx.athleteProfile || { name: athleteName }), partnershipCount,
             partnerships: (ctx.athleteRow && ctx.athleteRow.partnerships) || null,
+            creator: !!(ctx.athleteRow && ctx.athleteRow.creator),
             instagramHandle: (ctx.athleteRow && ctx.athleteRow.instagramHandle) || null,
             contentThemes: contentThemesOf(ctx.athleteRow, ctx.athleteProfile) },
           deal: match,
