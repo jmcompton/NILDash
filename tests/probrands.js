@@ -36,6 +36,8 @@ const mont = { name: 'Montorie Foster Jr.', athleteType: 'pro', sport: 'Football
   ok('"learn more about this endorsement opportunity" is sent back', bad2.some((x) => /opportunity/.test(x)), bad2);
   const good = PW.framedBodyProblems('I am reaching out because our Seattle Seahawks wide receiver, Montorie Foster Jr., is a Super Bowl champion and a licensed real estate agent. Montorie does an incredible job representing the brands he works with.', ctx);
   ok('a plain middle passes', good.length === 0, good);
+  const pro = PW.framedBodyProblems('I am reaching out because our Kansas City Chiefs linebacker, Cooper McDonald, lives in boots and western wear. Cooper already has season-long partnerships with Wrangler and Sitka, and his posts on Instagram about the outdoors reach the people who buy your boots.', { athlete: { name: 'Cooper McDonald', athleteType: 'pro', sport: 'Football', team: 'Kansas City Chiefs', city: 'Kansas City, MO' } });
+  ok('a middle that mentions posts is not refused as a post-only offer', !pro.some((x) => /social post/.test(x)), pro);
   const job = require('fs').readFileSync(require('path').join(__dirname, '../server/jobs/outreachQueue.js'), 'utf8');
   ok('the fill gives a pro the pro mix and their named brands', /_proAthlete \? 'pro'/.test(job) && /proBrands'\)\.targetsFor\(_fitAthlete/.test(job) && /cand\.agentTarget \? null : await Fit\.research/.test(job));
   console.log(`probrands: ${n} passed`);

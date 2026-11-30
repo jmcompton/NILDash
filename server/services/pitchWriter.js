@@ -1540,7 +1540,7 @@ If there is no real connection worth pitching, return instead:
 // line about the business, the pro rules for a pro.
 const SYSTEM_FRAMED = `You write the middle paragraph of a short outreach email a sports marketing agent sends to a business about one athlete the agency represents. The agent's own opening and closing lines are added around your paragraph by the system, exactly as the agent wrote them. You never write a greeting, an introduction of the agent, a request for a call, a question or a sign-off.
 
-Write how the agent writes: plain, confident, specific. Two to four sentences.
+Write how the agent writes: plain, confident, specific. Two to four sentences, under 90 words. Do not propose a deal, a post or any deliverable: the agent does that on the call.
 
 RULES:
 - Use ONLY facts in THE ATHLETE block. Nothing you remember about this athlete. If a detail is not listed, leave it out.
@@ -1600,11 +1600,16 @@ function framedBodyProblems(body, ctx) {
   // The shared lint, minus the rules that belong to the parts we place
   // ourselves (length of the whole, the ask, the greeting, the sign-off).
   const problems = lintMessage(t, { pro: isPro, athlete: ctx.athlete || null }).problems
-    .filter((x) => !/sentences, (minimum|maximum) is/.test(x) && !/too long for a DM/.test(x));
+    // ...and minus the pro lane's "proposes only a social post": the middle
+    // proposes nothing (the agent's close asks for a call), so a sentence about
+    // how the athlete represents brands was read as a post-only offer and a
+    // Director of Partnership Marketing at a boot brand was thrown away
+    // (Nov 30 2026).
+    .filter((x) => !/sentences, (minimum|maximum) is/.test(x) && !/too long for a DM/.test(x) && !/proposes only a social post/.test(x));
   const n = sentenceCount(t);
   if (n > 4) problems.push(`${n} sentences in the middle, maximum is four`);
   if (n < 2) problems.push(`${n} sentence in the middle, minimum is two`);
-  if (t.length > 600) problems.push('the middle is too long');
+  if (t.length > 750) problems.push('the middle is too long (keep it under 90 words)');
   if (/\?/.test(t)) problems.push("asks a question (the agent's close does that)");
   if (/^(hi|hello|hey|dear)\b/i.test(t)) problems.push('starts with a greeting (the greeting is added for you)');
   if (/\b[A-Z]{4,}\b/.test(t.replace(_LEAGUES, ''))) problems.push('uses an all-capitals word');
