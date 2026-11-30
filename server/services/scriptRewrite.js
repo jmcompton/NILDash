@@ -53,9 +53,10 @@ async function rewriteWaitingInScript(pool, agentId, deps = {}) {
     } catch (e) { pitch = { skipped: true, reason: e.message }; }
     if (!pitch || pitch.skipped || !pitch.message) { kept.push({ brand: r.brand_name, why: (pitch && pitch.reason) || 'the writer returned nothing' }); continue; }
     const up = await pool.query(
-      `UPDATE outreach_logs SET body_html = $2, angle = COALESCE($3, angle), updated_at = NOW()
+      `UPDATE outreach_logs SET body_html = $2, angle = COALESCE($3, angle), subject = COALESCE($4, subject), updated_at = NOW()
         WHERE id = $1 AND status = 'draft' AND approved_at IS NULL AND sent_at IS NULL`,
-      [r.outreach_log_id, job.textToParagraphs(pitch.message), pitch.angle || null]);
+      [r.outreach_log_id, job.textToParagraphs(pitch.message), pitch.angle || null,
+        a.profile.name ? require('./pitchSubject').firstTouchSubject(r.brand_name, { framedFor: a.profile.name }) : null]);
     if (up.rowCount) rewritten++; else kept.push({ brand: r.brand_name, why: 'the draft was approved or sent while this ran' });
   }
   console.log(`[queue/rewrite] agent=${agentId}: ${rewritten} of ${rows.length} waiting drafts rewritten in the agent's script; ${kept.length} kept`);

@@ -844,7 +844,7 @@ function buildCard(cand, ladder, ig) {
       : emailNoteOf(ladder),
     // Said on the card beside the address: "General inbox" (EMAIL_SMART_PICK).
     emailLabel: inbox && inbox.general ? 'General inbox' : null,
-    subject: channel === 'email' ? subjectFor(c.brand || c.brandName, { pro: !!c.pro }) : null,
+    subject: channel === 'email' ? subjectFor(c.brand || c.brandName, { pro: !!c.pro, framedFor: (c.pitch && c.pitch.framed && c.athleteName) || null }) : null,
     channel,
     // Only written when it can actually be sent. A DM drafted for a corporate
     // account is a message nobody should paste.

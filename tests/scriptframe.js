@@ -21,7 +21,7 @@ const cooper = { name: 'Cooper McDonald', sport: 'Football', position: 'Lineback
   stats: 'Year 2 with the Chiefs. Made the 53-man roster in 2025 as an undrafted rookie.',
   notes: 'Known as "Thor". Current season-long partners: Wrangler, Oliver Cabell, Sitka.' };
 const biz = { name: "Joe's KC BBQ", category: 'restaurant', ownerName: 'Kelsey Smith', greetFirstName: 'Kelsey' };
-const GOOD = 'I am reaching out because our Kansas City Chiefs linebacker, Cooper McDonald, would be a natural fit for a Kansas City institution like yours. Cooper already has season-long partnerships with Wrangler, Oliver Cabell, and Sitka. Cooper is widely known as "Thor" and does an incredible job representing the brands Cooper has partnered with.';
+const GOOD = 'I am reaching out because our Kansas City Chiefs linebacker, Cooper McDonald, is someone we think would be a great fit to represent your restaurant. Cooper already has season-long partnerships with Wrangler, Oliver Cabell, and Sitka. Cooper is widely known as "Thor" and does an incredible job representing the brands Cooper has partnered with.';
 
 (async () => {
   let calls = 0, seenPrompt = '', seenSystem = '';
@@ -38,7 +38,7 @@ const GOOD = 'I am reaching out because our Kansas City Chiefs linebacker, Coope
   ok('one model call when the middle passes', calls === 1);
   ok('the model is shown the opening and close as already written, and told not to write them',
     seenPrompt.includes(INTRO) && seenPrompt.includes(OUTRO) && /do not repeat it/.test(seenPrompt) && /never write a greeting/i.test(seenSystem));
-  ok('the model is told a fan claim needs the record', /fan or a customer of this business ONLY if THE ATHLETE block says so/.test(seenSystem));
+  ok('the model is told a fan claim needs the record', /is a fan of this business unless THE ATHLETE block says so/.test(seenSystem));
 
   calls = 0;
   const bad = 'I am reaching out because our Kansas City Chiefs linebacker, Cooper McDonald, would love to partner for $500 a post! Would you be open to it?';

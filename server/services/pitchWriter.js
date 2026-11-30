@@ -1544,7 +1544,11 @@ Write how the agent writes: plain, confident, specific. Two to four sentences, u
 
 RULES:
 - Use ONLY facts in THE ATHLETE block. Nothing you remember about this athlete. If a detail is not listed, leave it out.
-- Say the athlete is a fan or a customer of this business ONLY if THE ATHLETE block says so in those words. Otherwise say honestly why this athlete suits this business: the team and the market, the people who follow the athlete, what the athlete is known for.
+- EVERY sentence about the athlete must be a fact listed in THE ATHLETE block: the team, the position, an achievement, a partner, a nickname, work they do. This email goes out under a real agent's name to a real business. One invented or inflated line costs that agent their reputation.
+- NEVER claim anything about the athlete's audience, followers, values, character, reach, fame, or what they post or how often. None of that is on the record.
+- NEVER say the athlete likes, uses or is a fan of this business unless THE ATHLETE block says so in those words.
+- The link to THIS business is the agency's view, said plainly as a view: "we think <first name> would be a great fit to represent <business>". Do not dress it up with "aligns", "resonates", "natural fit", "exactly the kind of".
+- If the block gives you two facts, write two sentences. Short and true beats long.
 - If the Notes name current partners, you may name them, exactly as listed. Never add one.
 - About the business, state at most ONE line of its EVIDENCE, as written, or nothing.
 - No price, fee, rate or dollar figure. No dates, no season or schedule.
@@ -1559,7 +1563,7 @@ function framedPrompt(ctx, frame) {
 ${describeBusiness(ctx.business || {})}
 
 THE ATHLETE
-${describeAthlete(ctx.athlete || {})}${_whyFits(ctx)}
+${describeAthlete(framedAthlete(ctx.athlete))}
 
 THE AGENT'S OPENING (already written, comes before your paragraph; do not repeat it):
 <<<
@@ -1592,6 +1596,41 @@ If nothing real connects this athlete and this business, return instead:
 { "skip": true, "reason": "one short sentence" }`;
 }
 
+// What the model may see about the athlete under an agent's script: the
+// record's facts, and nothing that invites a guess. Content tags ("faith",
+// "business") were turned into "posting regularly about faith and business"
+// in a pitch from Zane Hampton's account (Nov 30 2026): a tag is not a fact
+// about what someone posts or how often, so the tags are not shown at all.
+function framedAthlete(a) {
+  const o = { ...(a || {}) };
+  delete o.contentThemes; delete o.contentNiche; delete o.audienceMarkets; delete o.productWants;
+  return o;
+}
+
+// Claims nobody checked. Each of these has appeared in a draft: the athlete's
+// audience, values, reach, fame or presence, and what they post. None is on
+// the record, so none may be stated.
+const UNCHECKED = [
+  [/\b(audience|followers?|fans?|following|reach|community)\b[^.]{0,60}\b(align|match|overlap|love|trust|care|are exactly|is exactly|resonat)\w*/i, 'makes a claim about the athlete\'s audience'],
+  [/\bvalues?\b[^.]{0,30}\balign|\balign(s|ed|ment)?\b[^.]{0,30}\b(with|to)\b|\bresonat\w+/i, 'says something "aligns" or "resonates"'],
+  [/\b(post(s|ing|ed)?|shar(es|ing)|content)\b[^.]{0,40}\b(regularly|often|frequently|daily|consistently|about)\b/i, 'says what the athlete posts about'],
+  [/\b(widely|well)[- ]known (in|across|around|throughout)\b|\bhousehold name\b|\bfan favou?rite\b|\bbeloved\b/i, 'claims how well known the athlete is'],
+  [/\b(grounded|authentic|genuine|community[- ]oriented|down[- ]to[- ]earth|humble|relatable)\b/i, 'describes the athlete\'s character'],
+  [/\bexactly the kind of\b|\bthe kind of (customer|audience|person)\b|\bnatural fit\b|\bperfect (fit|match)\b/i, 'calls it a "natural fit" or "exactly the kind of"'],
+  [/\b(loves?|is a (big |huge )?fan of|frequents?|eats at|shops at|swears by|regular at)\b/i, 'says the athlete likes or uses the business'],
+];
+function uncheckedClaims(text, athlete) {
+  const t = String(text || '');
+  const notes = String((athlete && athlete.notes) || '') + ' ' + String((athlete && athlete.stats) || '');
+  const out = [];
+  for (const [re, why] of UNCHECKED) {
+    const m = t.match(re);
+    // A phrase the agent's own notes use is the agent's claim, and stands.
+    if (m && !notes.toLowerCase().includes(m[0].toLowerCase())) out.push(why + ' ("' + m[0].slice(0, 50) + '"), which is not on the record');
+  }
+  return out;
+}
+
 const _LEAGUES = /\b(NFL|NBA|MLB|NHL|WNBA|NCAA|ESPN|HBO|UFC|PGA|LPGA|NASCAR|HVAC|BBQ|USA)\b/g;
 function framedBodyProblems(body, ctx) {
   const t = String(body || '').trim();
@@ -1613,6 +1652,7 @@ function framedBodyProblems(body, ctx) {
   if (/\?/.test(t)) problems.push("asks a question (the agent's close does that)");
   if (/^(hi|hello|hey|dear)\b/i.test(t)) problems.push('starts with a greeting (the greeting is added for you)');
   if (/\b[A-Z]{4,}\b/.test(t.replace(_LEAGUES, ''))) problems.push('uses an all-capitals word');
+  for (const u of uncheckedClaims(t, ctx.athlete)) problems.push(u);
   // Zane Hampton, Nov 30 2026: "building out his endorsement partnerships for
   // this year" (the season is half over) and "would you like to learn more
   // about this endorsement opportunity" are not how he talks.
@@ -1853,7 +1893,7 @@ async function learnedAngles(pool, categoryKey, opts = {}) {
 }
 
 module.exports = {
-  writePitch, writeFramed, framedPrompt, framedBodyProblems, lintMessage, autoRepair, containsPrice, verifyAthleteFacts, checkEvidence, evidenceOf, BUSINESS_CLAIMS,
+  writePitch, writeFramed, framedPrompt, framedBodyProblems, framedAthlete, uncheckedClaims, lintMessage, autoRepair, containsPrice, verifyAthleteFacts, checkEvidence, evidenceOf, BUSINESS_CLAIMS,
   playbookFor, describeBusiness, describeAthlete,
   buildPrompt, sentenceCount, stripSignOff, learnedAngles,
   signsOffAs, repairSignOff, firstNameOf, askProblem, repairAsk,
