@@ -1,0 +1,60 @@
+'use strict';
+// node tests/poorfit.js
+const assert = require('assert');
+const PF = require('../server/services/poorFit');
+const DM = require('../server/services/dealMix');
+const Q = require('../server/services/outreachQueue');
+let n = 0; const ok = (c, m) => { assert.ok(c, m); n++; };
+
+// The three from Zane Hampton's roster on Nov 30 2026.
+ok(PF.reason({ name: 'Veterinary Emergency Referral Center', category: 'pet', lane: 'local', sport: 'Football' }), 'emergency vet refused');
+ok(PF.reason({ name: 'Tower 28 Beauty', category: 'beauty', lane: 'social', sport: 'Football' }), 'beauty brand refused for football');
+ok(PF.reason({ name: 'Après Beauty', lane: 'social', sport: 'Football' }), 'beauty by name');
+ok(PF.typeCap('realestate', 2) === 1, 'one realtor in five');
+ok(PF.typeCap('restaurant', 2) === 2, 'two restaurants still allowed');
+ok(PF.typeCap(null, 2) === 2, 'unknown type keeps the default');
+
+// Kept.
+ok(!PF.reason({ name: "Joe's KC BBQ", category: 'restaurant', lane: 'local', sport: 'Football' }), 'bbq kept');
+ok(!PF.reason({ name: 'Lewis Automotive Group', category: 'dealership', lane: 'local', sport: 'Football' }), 'dealer kept');
+ok(!PF.reason({ name: 'First United Bank', category: 'bank', lane: 'local', sport: 'Football' }), 'bank kept');
+ok(!PF.reason({ name: 'Tower 28 Beauty', category: 'beauty', lane: 'social', sport: "Women's Soccer" }), 'beauty kept for a women\'s sport');
+ok(!PF.reason({ name: 'Tower 28 Beauty', lane: 'social', sport: 'Volleyball' }), 'beauty kept where the sport does not say');
+ok(!PF.reason({ name: 'Glow Beauty Bar', category: 'beauty', lane: 'local', sport: 'Football' }), 'a local salon is the local lane\'s call, not this rule');
+ok(!PF.reason({ name: 'Summer Moon Coffee', lane: 'local', sport: 'Football' }), 'no false hit on "er"');
+ok(PF.reason({ name: 'Norman Regional ER', lane: 'local' }), 'ER refused');
+ok(PF.reason({ name: 'Smith Funeral Home', lane: 'local' }), 'funeral refused');
+ok(PF.reason({ name: 'Quick Cash Payday Loans', lane: 'local' }), 'payday refused');
+ok(!PF.reason({}), 'empty is not a reason');
+
+// The local-only mix.
+ok(DM.mixFor('local_only').local === 5 && DM.mixFor('local_only').social === 0 && DM.mixFor('local_only').national === 0, 'five local seats');
+ok(DM.lanesFor('local_only').social === false && DM.lanesFor('local_only').national === false, 'no brand lanes');
+ok(DM.remaining('local_only', { local: 2 }).local === 3, 'held local cards come off the five');
+ok(!DM.seatOk('local_only', { lane: 'social', brand_name: 'X', brandSize: 'small' }).ok, 'a social brand has no seat');
+ok(typeof DM.describe('local_only', DM.remaining('local_only', {})) === 'string', 'describe works');
+ok(Q.FIVE_TIME_CEILING_MS === 25 * 60 * 1000, '25 minutes per athlete');
+
+// The cards already waiting follow the rules too (jobs/outreachQueue.retireMisfits).
+(async () => {
+  const closer = require('../server/services/closer');
+  closer.skipDraft = async () => ({ ok: false });
+  const { retireMisfits } = require('../server/jobs/outreachQueue');
+  const rows = [
+    { id: 1, brand_name: 'UPTIME Energy', lane: 'social', channel: 'program', outreach_log_id: null, offer_amount: null },
+    { id: 2, brand_name: 'Lewis Automotive Group', business_category: 'dealership', lane: 'local', channel: 'email', outreach_log_id: 'L2', offer_amount: 250 },
+    { id: 3, brand_name: 'Veterinary Emergency Referral Center', business_category: 'pet', lane: 'local', channel: 'email', outreach_log_id: null, offer_amount: 500 },
+    { id: 4, brand_name: "Joe's KC BBQ", business_category: 'restaurant', lane: 'local', channel: 'email', outreach_log_id: null, offer_amount: null },
+  ];
+  const calls = [];
+  const pool = { query: async (sql, params) => { if (/^\s*SELECT/i.test(sql)) return { rows }; calls.push([sql.replace(/\s+/g, ' ').trim().slice(0, 60), params]); return { rows: [] }; } };
+  const r = await retireMisfits(pool, { agentId: 'a', athleteId: 'x', localOnly: true, noOffer: true, sport: 'Football' });
+  ok(r.retired === 2, 'the program card and the emergency vet are retired');
+  ok(r.offersCleared === 1, 'the dealer keeps its card and loses the dollar figure');
+  ok(calls.filter((c) => /state = 'skipped'/.test(c[0])).map((c) => c[1][0]).join() === '1,3', 'the right two rows');
+  ok(calls.some((c) => /UPDATE outreach_logs/.test(c[0]) && c[1][0] === 'L2'), 'the draft loses it too');
+  const r2 = await retireMisfits({ query: async (sql) => (/^\s*SELECT/i.test(sql) ? { rows } : { rows: [] }) }, { agentId: 'a', athleteId: 'x', localOnly: false, noOffer: false, sport: 'Soccer' });
+  ok(r2.retired === 1 && r2.offersCleared === 0, 'a self-serve college athlete keeps the brand card and the offer');
+  console.log(`poorfit: ${n} passed`);
+  process.exit(0);
+})().catch((e) => { console.error('FAIL', e); process.exit(1); });

@@ -1237,9 +1237,11 @@ function priceOf(meter) {
 // athlete stops the moment they hold five.
 const ATHLETE_TIME_CEILING_MS = parseInt(process.env.OUTREACH_ATHLETE_TIME_CEILING_MS, 10) || 8 * 60 * 1000;
 const ATHLETE_COST_CEILING_USD = parseFloat(process.env.OUTREACH_ATHLETE_COST_CEILING_USD) || 2.50;
-// EMAIL_FIVE_ON: 15 minutes, not 8 (jobs/outreachQueue fillAthlete). The cost
-// ceiling above is the same either way.
-const FIVE_TIME_CEILING_MS = parseInt(process.env.OUTREACH_FIVE_TIME_CEILING_MS, 10) || 15 * 60 * 1000;
+// EMAIL_FIVE_ON: 25 minutes, not 8 (jobs/outreachQueue fillAthlete). The cost
+// ceiling above is the same either way. Was 15: on Nov 30 2026 five athletes
+// stopped short of five on this limit with half of the night's Hunter
+// allowance (243 of 500) unspent. Time was the binding limit, not credits.
+const FIVE_TIME_CEILING_MS = parseInt(process.env.OUTREACH_FIVE_TIME_CEILING_MS, 10) || 25 * 60 * 1000;
 // Where the replacements come from, in order. The bar never moves; only the
 // place the next candidate is drawn from does.
 //   local          the athlete's market pool at the normal radius (the slate, re-drawn)

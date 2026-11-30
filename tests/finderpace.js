@@ -235,8 +235,8 @@ async function main() {
   const off = await runWith(false);
   ok('EMAIL_FIVE_ON off: one at a time, on the agent\'s own budget, exactly as before', off.peak === 1 && off.seen.every((x) => !x.lane)
     && off.r.details.every((d) => Math.abs(d.spentUsd - 0.4) < 1e-9), { peak: off.peak, lanes: off.seen.map((x) => x.lane) });
-  ok('15 minutes an athlete under EMAIL_FIVE_ON, 8 otherwise; the $2.50 ceiling is unchanged',
-    Q.FIVE_TIME_CEILING_MS === 15 * 60000 && Q.ATHLETE_TIME_CEILING_MS === 8 * 60000 && Q.ATHLETE_COST_CEILING_USD === 2.5
+  ok('25 minutes an athlete under EMAIL_FIVE_ON, 8 otherwise; the $2.50 ceiling is unchanged',
+    Q.FIVE_TIME_CEILING_MS === 25 * 60000 && Q.ATHLETE_TIME_CEILING_MS === 8 * 60000 && Q.ATHLETE_COST_CEILING_USD === 2.5
     && /FINDER\.five\(\) \? Q\.FIVE_TIME_CEILING_MS : Q\.ATHLETE_TIME_CEILING_MS/.test(fs.readFileSync(REPO + 'server/jobs/outreachQueue.js', 'utf8')));
 
   // ── 6. NIGHT LENGTH ──────────────────────────────────────────────────────

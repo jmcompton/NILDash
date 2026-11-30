@@ -972,6 +972,35 @@ function applyFaultRule(r, nightFaults) {
   }
   return out;
 }
+// Cards waiting (never sent) that the sourcing rules would no longer place:
+// a brand or program card for a local-only athlete, a business services/poorFit
+// refuses, and a suggested offer where none is shown. -> { retired, offersCleared }
+async function retireMisfits(pool, { agentId, athleteId, localOnly, noOffer, sport }) {
+  const PF = require('../services/poorFit');
+  const rows = (await pool.query(
+    `SELECT id, brand_name, business_category, lane, channel, outreach_log_id, offer_amount
+       FROM outreach_queue WHERE athlete_id = $1 AND agent_id = $2 AND state = 'queued' AND sent_at IS NULL`, [athleteId, agentId])).rows;
+  let retired = 0, offersCleared = 0;
+  for (const r of rows) {
+    const brand = r.lane === 'social' || r.lane === 'national' || r.channel === 'program';
+    if ((localOnly && brand) || PF.reason({ name: r.brand_name, category: r.business_category, lane: r.lane, sport })) {
+      let ok = false;
+      if (r.outreach_log_id) {
+        try { const s = await require('../services/closer').skipDraft(pool, agentId, r.outreach_log_id); ok = !!(s && s.ok); } catch (_) { ok = false; }
+      }
+      if (!ok) await pool.query(`UPDATE outreach_queue SET state = 'skipped', updated_at = NOW() WHERE id = $1 AND state = 'queued'`, [r.id]);
+      retired++;
+      continue;
+    }
+    if (noOffer && r.offer_amount != null) {
+      await pool.query(`UPDATE outreach_queue SET offer_suggested = NULL, offer_amount = NULL, offer_kind = NULL, offer_menu_item = NULL, offer_why = NULL, updated_at = NOW() WHERE id = $1`, [r.id]);
+      if (r.outreach_log_id) await pool.query(`UPDATE outreach_logs SET offer_suggested = NULL, offer_amount = NULL, offer_kind = NULL, offer_menu_item = NULL, offer_why = NULL WHERE id = $1 AND sent_at IS NULL`, [r.outreach_log_id]).catch(() => {});
+      offersCleared++;
+    }
+  }
+  return { retired, offersCleared };
+}
+
 async function fillAthlete(pool, ctx) {
   const nightFaults = [];
   return applyFaultRule(await _fillAthlete(pool, ctx, nightFaults), nightFaults);
@@ -1144,6 +1173,26 @@ async function _fillAthlete(pool, ctx, nightFaults) {
     }
   }
 
+  // ── WHO THIS ATHLETE IS DECIDES WHAT WE SOURCE (Nov 30 2026) ─────────────
+  // A done-for-you client's athlete and a professional athlete get five local
+  // businesses, no ambassador or affiliate program cards, and no suggested
+  // dollar offer: NILDash sends the first outreach, and the agent handles the
+  // money. A read failure leaves the athlete as they were.
+  let _managedAgent = false;
+  try { _managedAgent = await require('../services/autoSend').isManaged(pool, agentId); } catch (_) { _managedAgent = false; }
+  const _proAthlete = require('../services/proLane').isPro(ctx.athleteProfile || {}) || require('../services/proLane').isPro(ctx.athleteRow || {});
+  const _localOnly = _managedAgent || _proAthlete;
+  const _noOffer = _managedAgent || _proAthlete;
+  const PF = require('../services/poorFit');
+  // THE CARDS ALREADY WAITING FOLLOW THE SAME RULES. Without this the fix would
+  // only reach tomorrow's cards, and the program and poor-fit cards placed
+  // before it would sit in the queue holding slots.
+  if (!dry) {
+    try { const r = await retireMisfits(pool, { agentId, athleteId, localOnly: _localOnly, noOffer: _noOffer, sport: (ctx.athleteProfile || {}).sport });
+      if (r.retired || r.offersCleared) say(`${athleteName}: retired ${r.retired} card(s) that no longer fit, cleared ${r.offersCleared} suggested offer(s)`); }
+    catch (e) { console.error('[queue/misfits]', e.message); }
+  }
+
   const heldRows = (await pool.query(HELD_SQL, [athleteId])).rows;
   const heldPrograms = heldRows.filter((r) => r && r.channel === 'program').length;
   let programsPlaced = 0;
@@ -1169,7 +1218,8 @@ async function _fillAthlete(pool, ctx, nightFaults) {
       try { ms = await MS.forAthlete(pool, athleteId, { save: !dry }); }
       catch (e) { faultOf('database', 'market score: ' + e.message, 'market score'); ms = null; }
     }
-    const tier = (ms && ms.tier) || 'local_star';
+    // FIVE LOCAL for a done-for-you client and for a pro (DM.MIX.local_only).
+    const tier = _localOnly ? 'local_only' : ((ms && ms.tier) || 'local_star');
     const held = DM.heldByLane(mixRows, { five: FINDER.five() });
     _mix = { tier, score: ms ? ms.score : null, confidence: ms ? ms.confidence : null, held,
       quota: DM.remaining(tier, held), placed: { local: 0, social: 0, national: 0 }, unscored: !ms,
@@ -1912,8 +1962,17 @@ async function _fillAthlete(pool, ctx, nightFaults) {
         }
       }
       // ── VARIETY, BEFORE ANYTHING IS SPENT (EMAIL_SMART_PICK) ──────────────
-      if (FINDER.smart() && cand.businessCategory && (typeCount.get(cand.businessCategory) || 0) >= TYPE_CAP) {
-        const why = `variety: the five already hold ${TYPE_CAP} ${cand.businessCategory} cards`;
+      // ── A BUSINESS NOBODY WOULD PITCH AN ATHLETE TO (services/poorFit) ────
+      {
+        const _pf = PF.reason({ name: cand.brand_name, category: cand.businessCategory || cand.category, lane: cand.lane, sport: (ctx.athleteProfile || profile || {}).sport });
+        if (_pf) {
+          say(`${cand.brand_name}: skipped, ${_pf}`);
+          tried.push({ brand: cand.brand_name, result: 'skipped', stage: 'fit', reason: _pf, lane: cand.lane || null, places: { found: false }, risk: 'normal' });
+          continue;
+        }
+      }
+      if (FINDER.smart() && cand.businessCategory && (typeCount.get(cand.businessCategory) || 0) >= PF.typeCap(cand.businessCategory, TYPE_CAP)) {
+        const why = `variety: the five already hold ${PF.typeCap(cand.businessCategory, TYPE_CAP)} ${cand.businessCategory} cards`;
         say(`${cand.brand_name}: skipped, ${why}`);
         tried.push({ brand: cand.brand_name, result: 'skipped', stage: 'variety', reason: why, lane: cand.lane || null, places: { found: false }, risk: 'normal' });
         continue;
@@ -1952,7 +2011,8 @@ async function _fillAthlete(pool, ctx, nightFaults) {
         let _mixRoute = null, _mixFit = null, _mixRouteWhy = null, _mixContact = null;
         if (_mix) {
           const _off = DM.officialPageOf(cand);
-          _mixRoute = _off.url ? 'program' : 'email';
+          // A pro never applies to an ambassador program: a named contact or nothing.
+          _mixRoute = (_off.url && !_proAthlete) ? 'program' : 'email';
           _mixRouteWhy = _off.url ? null : _off.why;
           const _pk = Q.programBrandKey(cand.brand_name);
           if (_mixRoute === 'program' && Q.programCapReached(heldPrograms + programsPlaced)) {
@@ -2736,8 +2796,8 @@ async function _fillAthlete(pool, ctx, nightFaults) {
           }
         }
       }
-      if (FINDER.smart() && _placeType && (typeCount.get(_placeType) || 0) >= TYPE_CAP) {
-        const why = `variety: the five already hold ${TYPE_CAP} ${_placeType} cards`;
+      if (FINDER.smart() && _placeType && (typeCount.get(_placeType) || 0) >= PF.typeCap(_placeType, TYPE_CAP)) {
+        const why = `variety: the five already hold ${PF.typeCap(_placeType, TYPE_CAP)} ${_placeType} cards`;
         say(`${cand.brand_name}: skipped, ${why}`);
         tried.push({ brand: cand.brand_name, result: 'skipped', stage: 'variety', reason: why, lane: cand.lane, places: facts, risk: pre.risk, why: _why });
         continue;
@@ -2765,7 +2825,7 @@ async function _fillAthlete(pool, ctx, nightFaults) {
       // from what Google says about the business, and a menu item for a
       // restaurant. The writer may name it once; the card shows it.
       // Below the agent's own starting price, it starts there (services/agentPrefs).
-      const _offer = AgentPrefs.applyFloor(OFFER.ON() ? OFFER.forBusiness({ name: cand.brand_name, place, athleteName,
+      const _offer = _noOffer ? null : AgentPrefs.applyFloor(OFFER.ON() ? OFFER.forBusiness({ name: cand.brand_name, place, athleteName,
         franchise: !!(out && out.siteEmail && out.siteEmail.corporate) }) : null, (await AgentPrefs.get(pool, agentId)).offerFloor);
       let pitch = null;
       try {
@@ -3860,7 +3920,7 @@ module.exports = {
   DORMANT_EVERY_DAYS, dormantCadence, restartCardClock,
   loadAthletesForQueue, resumeAgent, localContextFor, athleteProfile,
   ENABLED, CAP_USD, LOOKUP_CEILING_USD, ONDEMAND_CAP_USD, FIRST_FILL_USD,
-  today, nightlyWindowOpen, WINDOW_START_HOUR, WINDOW_END_HOUR, CENTRAL_TZ,
+  retireMisfits, today, nightlyWindowOpen, WINDOW_START_HOUR, WINDOW_END_HOUR, CENTRAL_TZ,
 };
 
 if (require.main === module) {

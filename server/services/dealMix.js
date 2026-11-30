@@ -44,18 +44,25 @@ const LANES = ['local', 'social', 'national'];
 // AT LEAST TWO SOCIAL SEATS FOR EVERY TIER (Nov 2026): social media brands
 // are where most athlete deals are done. Was 4+1 and 3+2.
 const MIX = Object.freeze({
+  // FIVE LOCAL, NO BRAND SEATS (Nov 30 2026). A done-for-you client and a
+  // professional athlete get local businesses only: the brand index is
+  // ambassador and affiliate programs built for college athletes, and
+  // JohnMark does not want a pro applying to be an ambassador. Chosen by
+  // the nightly job (jobs/outreachQueue), never stored as a Market Score tier.
+  local_only: Object.freeze({ local: 5, social: 0, national: 0 }),
   local_star: Object.freeze({ local: 3, social: 2, national: 0 }),
   rising: Object.freeze({ local: 2, social: 3, national: 0 }),
   regional: Object.freeze({ local: 2, social: 2, national: 1 }),
   national: Object.freeze({ local: 1, social: 2, national: 2 }),
 });
 const SIZES = Object.freeze({
+  local_only: { social: [], national: [] },
   local_star: { social: ['small'], national: [] },
   rising: { social: ['small', 'mid'], national: [] },
   regional: { social: ['small', 'mid'], national: ['mid', 'national'] },
   national: { social: ['mid', 'national'], national: ['mid', 'national'] },
 });
-const TIER_LABEL = { local_star: 'Local Star', rising: 'Rising', regional: 'Regional', national: 'National' };
+const TIER_LABEL = { local_only: 'Local only', local_star: 'Local Star', rising: 'Rising', regional: 'Regional', national: 'National' };
 const SIZE_WORD = { small: 'a small brand', mid: 'a mid-size brand', national: 'a national brand' };
 
 function mixFor(tier) { return MIX[tier] || MIX.local_star; }
