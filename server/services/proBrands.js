@@ -1,0 +1,108 @@
+'use strict';
+// ── NATIONAL BRANDS FOR A PROFESSIONAL ATHLETE ──────────────────────────────
+//
+// Zane Hampton, Nov 30 2026, on his two NFL players: "we want more on the
+// national side". A receiver who is a licensed real estate agent belongs in
+// front of Zillow, Realtor.com and Apartments.com; a linebacker already
+// partnered with Wrangler belongs in front of boot and western brands. The
+// brand index could not do this: it is ambassador and affiliate programs
+// built for college athletes.
+//
+// Two sources, in this order:
+//   1. targetBrands on the athlete record: brands the agent named. Always first.
+//   2. suggest(): one model call that reads the record (what the athlete is
+//      known for, their partners, what they post about) and names national
+//      brands a sharp agent would call for THIS athlete, each with the reason.
+//
+// A target is only a name and a reason. It becomes a card the same way any
+// national card does (jobs/outreachQueue under the deal mix): a named
+// partnerships, sponsorship or marketing contact at a verified address on the
+// brand's own domain, or nothing. No ambassador form, no general inbox.
+//
+// suggest() fails closed to []: the agent's own list still runs.
+
+const MAX_TARGETS = 12;
+const norm = (s) => String(s || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+
+const SYSTEM = `You are a senior sports marketing agent choosing which NATIONAL brands to approach for one professional athlete you represent. You pick brands the way a person would: because of who this athlete is.
+
+Use ONLY what is given about the athlete: what they are known for, their work and interests outside the sport, the brands they already partner with, what they post about, their team and market. Each brand you name must connect to one of those facts.
+
+RULES:
+- National consumer brands that sponsor athletes or creators and have a marketing or partnerships team. Not local businesses, not agencies, not leagues or teams, not media.
+- Never a brand the athlete already partners with.
+- Never alcohol, tobacco, vaping, cannabis, gambling, sports betting, firearms or adult brands.
+- Prefer the brand a fan would find believable for THIS athlete over the biggest brand in a category. A challenger brand that actually signs athletes beats a household giant that signs only superstars.
+- Spread across the athlete's real angles. No more than three brands from one category.
+
+Return ONLY JSON: [{"brand": "Name", "website": "domain.com or null", "category": "two words", "why": "one plain sentence tying the brand to a fact about the athlete"}]. Eight to ten brands.`;
+
+function athleteLines(a) {
+  const L = [];
+  L.push('Name: ' + (a.name || 'the athlete'));
+  L.push('Professional ' + [a.position, a.sport].filter(Boolean).join(', ') + (a.team ? ' for the ' + a.team : ''));
+  if (a.city) L.push('Market: ' + a.city);
+  if (a.hometown) L.push('From: ' + a.hometown);
+  if (a.stats) L.push('On the field: ' + String(a.stats).slice(0, 300));
+  if (a.notes) L.push('Known for: ' + String(a.notes).slice(0, 400));
+  const partners = (Array.isArray(a.partnerships) ? a.partnerships : []).map((p) => p && p.brand).filter(Boolean);
+  if (partners.length) L.push('Current partners (never suggest these): ' + partners.join(', '));
+  if (Array.isArray(a.contentNiche) && a.contentNiche.length) L.push('Posts about: ' + a.contentNiche.join(', '));
+  if (a.productWants) L.push('Wants to work with: ' + String(a.productWants).slice(0, 200));
+  return L.join('\n');
+}
+
+const BLOCKED = /\b(beer|brew|vodka|whiskey|bourbon|tequila|wine|spirits|casino|sportsbook|betting|draftkings|fanduel|betmgm|caesars|vape|juul|zyn|tobacco|cigar|cannabis|dispensary|firearm|ammo|onlyfans)\b/i;
+
+function fromAgent(a) {
+  const raw = Array.isArray(a && a.targetBrands) ? a.targetBrands : String((a && a.targetBrands) || '').split(/[,\n;]/);
+  return raw.map((x) => (typeof x === 'string' ? { brand: x } : x)).map((x) => ({
+    brand: String((x && x.brand) || '').trim().slice(0, 80), website: (x && x.website) ? String(x.website).trim().slice(0, 120) : null,
+    category: (x && x.category) ? String(x.category).slice(0, 40) : null,
+    why: (x && x.why) ? String(x.why).slice(0, 200) : 'named by the agent for this athlete', source: 'agent',
+  })).filter((x) => x.brand);
+}
+
+async function suggest(a, { oneShot } = {}) {
+  if (typeof oneShot !== 'function') return [];
+  try {
+    const raw = await oneShot('THE ATHLETE\n' + athleteLines(a || {}), SYSTEM, 1400);
+    const s = String(raw || '').replace(/```json/gi, '').replace(/```/g, '');
+    const i = s.indexOf('['), j = s.lastIndexOf(']');
+    if (i < 0 || j <= i) return [];
+    const arr = JSON.parse(s.slice(i, j + 1));
+    if (!Array.isArray(arr)) return [];
+    return arr.map((x) => ({
+      brand: String((x && x.brand) || '').trim().slice(0, 80),
+      website: x && x.website && /^[a-z0-9.-]+\.[a-z]{2,}$/i.test(String(x.website).trim()) ? String(x.website).trim().toLowerCase() : null,
+      category: x && x.category ? String(x.category).slice(0, 40) : null,
+      why: String((x && x.why) || '').trim().slice(0, 200), source: 'judgment',
+    })).filter((x) => x.brand && x.why);
+  } catch (e) { console.warn('[pro-brands] ' + e.message); return []; }
+}
+
+// -> slate candidates for the national lane, the agent's own first.
+// skip: brand names already held, tried or pitched (any spelling).
+async function targetsFor(a, { oneShot, skip = [] } = {}) {
+  const partners = new Set((Array.isArray(a && a.partnerships) ? a.partnerships : []).map((p) => norm(p && p.brand)).filter(Boolean));
+  const seen = new Set((skip || []).map(norm));
+  const out = [];
+  const take = (list) => {
+    for (const t of list) {
+      const k = norm(t.brand);
+      if (!k || seen.has(k) || partners.has(k)) continue;
+      if (BLOCKED.test(t.brand) || BLOCKED.test(t.category || '')) continue;
+      seen.add(k);
+      out.push({
+        brand_key: k, brand_name: t.brand, lane: 'national', pool: 'pro-targets', brandSize: 'national',
+        website: t.website || null, category: t.category || null, why: t.why, agentTarget: true, targetSource: t.source,
+      });
+      if (out.length >= MAX_TARGETS) return;
+    }
+  };
+  take(fromAgent(a));
+  if (out.length < MAX_TARGETS) take(await suggest(a, { oneShot }));
+  return out;
+}
+
+module.exports = { targetsFor, suggest, fromAgent, athleteLines, SYSTEM, MAX_TARGETS };

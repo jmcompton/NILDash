@@ -982,7 +982,7 @@ async function isManagedAgent(pool, agentId) {
 // Cards waiting (never sent) that the sourcing rules would no longer place:
 // a brand or program card for a local-only athlete, a business services/poorFit
 // refuses, and a suggested offer where none is shown. -> { retired, offersCleared }
-async function retireMisfits(pool, { agentId, athleteId, localOnly, noOffer, sport }) {
+async function retireMisfits(pool, { agentId, athleteId, localOnly, allowNational, noOffer, sport }) {
   const PF = require('../services/poorFit');
   const rows = (await pool.query(
     `SELECT id, brand_name, business_category, lane, channel, outreach_log_id, offer_amount
@@ -990,7 +990,8 @@ async function retireMisfits(pool, { agentId, athleteId, localOnly, noOffer, spo
   let retired = 0, offersCleared = 0;
   const seenType = new Set();
   for (const r of rows) {
-    const brand = r.lane === 'social' || r.lane === 'national' || r.channel === 'program';
+    // A pro keeps a national brand reached by a named person's email.
+    const brand = r.lane === 'social' || r.channel === 'program' || (r.lane === 'national' && !allowNational);
     if ((localOnly && brand) || PF.reason({ name: r.brand_name, category: r.business_category, lane: r.lane, sport })) {
       let ok = false;
       if (r.outreach_log_id) {
@@ -1207,7 +1208,7 @@ async function _fillAthlete(pool, ctx, nightFaults) {
   // only reach tomorrow's cards, and the program and poor-fit cards placed
   // before it would sit in the queue holding slots.
   if (!dry) {
-    try { const r = await retireMisfits(pool, { agentId, athleteId, localOnly: _localOnly, noOffer: _noOffer, sport: (ctx.athleteProfile || {}).sport });
+    try { const r = await retireMisfits(pool, { agentId, athleteId, localOnly: _localOnly, allowNational: _proAthlete, noOffer: _noOffer, sport: (ctx.athleteProfile || {}).sport });
       if (r.retired || r.offersCleared) say(`${athleteName}: retired ${r.retired} card(s) that no longer fit, cleared ${r.offersCleared} suggested offer(s)`); }
     catch (e) { console.error('[queue/misfits]', e.message); }
   }
@@ -1238,7 +1239,8 @@ async function _fillAthlete(pool, ctx, nightFaults) {
       catch (e) { faultOf('database', 'market score: ' + e.message, 'market score'); ms = null; }
     }
     // FIVE LOCAL for a done-for-you client and for a pro (DM.MIX.local_only).
-    const tier = _localOnly ? 'local_only' : ((ms && ms.tier) || 'local_star');
+    // A pro: three national brands and two local (DM.MIX.pro).
+    const tier = _proAthlete ? 'pro' : (_localOnly ? 'local_only' : ((ms && ms.tier) || 'local_star'));
     const held = DM.heldByLane(mixRows, { five: FINDER.five() });
     _mix = { tier, score: ms ? ms.score : null, confidence: ms ? ms.confidence : null, held,
       quota: DM.remaining(tier, held), placed: { local: 0, social: 0, national: 0 }, unscored: !ms,
@@ -1330,6 +1332,21 @@ async function _fillAthlete(pool, ctx, nightFaults) {
   });
   for (const f of (slate.faults || [])) faultOf(f.service, f.reason, 'slate');
   if (!_retrying) slate = await judgeFit(slate);
+  // ── A PRO'S NATIONAL BRANDS (services/proBrands) ─────────────────────────
+  // The agent's own targets first, then brands chosen for who this athlete is.
+  // They go to the front: the national seats are worked before the local ones.
+  if (_proAthlete && _mix && !_retrying && !dry && mixSeats().national > 0) {
+    try {
+      // Every brand this athlete has ever had a card for: held, sent, skipped.
+      const _held = (await pool.query(`SELECT DISTINCT brand_name FROM outreach_queue WHERE athlete_id = $1`, [athleteId]).catch(() => ({ rows: [] }))).rows.map((r) => r.brand_name).filter(Boolean);
+      const _targets = await require('../services/proBrands').targetsFor(_fitAthlete, { skip: _held,
+        oneShot: (prompt, system, maxTok) => scanMeter.label({ site: 'pro-brands', agentId, athleteId }, () => ai.oneShot(prompt, system, maxTok, ai.MODEL_GEN)) });
+      if (_targets.length) {
+        say(`${athleteName}: ${_targets.length} national brands to try (${_targets.slice(0, 6).map((t) => t.brand_name).join(', ')}${_targets.length > 6 ? ', …' : ''})`);
+        slate = { ...slate, picks: _targets.concat((slate.picks || []).filter((c) => !c.lane || c.lane === 'local' || c.lane === 'hometown')) };
+      } else say(`${athleteName}: no national brand named or chosen; the national seats go to local`);
+    } catch (e) { console.error('[queue/pro-brands]', e.message); }
+  }
 
   // ── REFILL, RATHER THAN GO QUIET ─────────────────────────────────────────
   // The fill no longer stops when the slate is drained. When it needs more
@@ -1999,6 +2016,12 @@ async function _fillAthlete(pool, ctx, nightFaults) {
         }
       }
       // ── VARIETY, BEFORE ANYTHING IS SPENT (EMAIL_SMART_PICK) ──────────────
+      // A pro's brand seats take only a brand named for them (services/proBrands),
+      // never a college ambassador programme from the index.
+      if (_proAthlete && (cand.lane === 'social' || cand.lane === 'national') && !cand.agentTarget) {
+        tried.push({ brand: cand.brand_name, result: 'skipped', stage: 'fit', reason: 'not a brand named for this pro', lane: cand.lane, places: { found: false }, risk: 'normal' });
+        continue;
+      }
       // ── A BUSINESS NOBODY WOULD PITCH AN ATHLETE TO (services/poorFit) ────
       {
         const _pf = PF.reason({ name: cand.brand_name, category: cand.businessCategory || cand.category, lane: cand.lane, sport: (ctx.athleteProfile || profile || {}).sport });
@@ -2061,9 +2084,11 @@ async function _fillAthlete(pool, ctx, nightFaults) {
           // card below read the same answer.
           cand.programUrl = _mixRoute === 'program' ? _off.url : null;
           // WHY THEY FIT, FROM WHAT WE FOUND. Database reads only: free.
-          _mixFit = await Fit.research(pool, { cand, athlete: ctx.athleteProfile || profile,
+          // A brand named for this athlete carries its own reason (cand.why);
+          // the database has no campaign history for it and is not asked.
+          _mixFit = cand.agentTarget ? null : await Fit.research(pool, { cand, athlete: ctx.athleteProfile || profile,
             athleteId: (ctx.athleteProfile && ctx.athleteProfile.id) || athleteId, agentId });
-          if (!Fit.researched(_mixFit)) {
+          if (!cand.agentTarget && !Fit.researched(_mixFit)) {
             const why = `no researched reason this athlete fits ${cand.brand_name} (no past campaign, audience range, sport or region fact)`;
             say(`${cand.brand_name}: rejected, ${why}`);
             tried.push({ brand: cand.brand_name, result: 'rejected', stage: 'mix', reason: why, lane: cand.lane, mixTier: _mix.tier, places: { found: false }, risk: 'normal' });

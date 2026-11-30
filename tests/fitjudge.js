@@ -17,9 +17,9 @@ const picks = [
   process.env.FIT_JUDGE_ON = '1'; ok('on when switched on', FJ.ON() === true); delete process.env.FIT_JUDGE_ON;
 
   let seen = '';
-  const r = await FJ.rank(picks, cooper, { oneShot: async (p) => { seen = p; return '[{"n":1,"score":1,"why":"sells to builders"},{"n":2,"score":3,"why":"generic bank"},{"n":3,"score":4,"why":"KC institution"},{"n":4,"score":5,"why":"western wear, matches Wrangler"}]'; } });
+  const r = await FJ.rank(picks, cooper, { oneShot: async (p) => { seen = p; return '[{"n":1,"score":2,"why":"sells to builders"},{"n":2,"score":3,"why":"generic bank"},{"n":3,"score":4,"why":"KC institution"},{"n":4,"score":5,"why":"western wear, matches Wrangler"}]'; } });
   ok('best fit first', r.picks.map((c) => c.brand_name).join('|') === "Boot Barn Western Outfitters|Joe's KC BBQ|First Bank KC|Some Brand", r.picks.map((c) => c.brand_name));
-  ok('a 1 is dropped, with the reason', r.dropped.length === 1 && r.dropped[0].brand === 'Holliday Sand & Stone' && /builders/.test(r.dropped[0].why));
+  ok('a 1 or a 2 is dropped, with the reason', r.dropped.length === 1 && r.dropped[0].brand === 'Holliday Sand & Stone' && /builders/.test(r.dropped[0].why));
   ok('the score and reason ride on the candidate', r.picks[0].fitScore === 5 && /Wrangler/.test(r.picks[0].fitWhy));
   ok('brand picks are not judged and keep their place after', r.picks[r.picks.length - 1].brand_name === 'Some Brand' && !r.picks[r.picks.length - 1].fitScore);
   ok('the judge is told who the athlete is', /Thor/.test(seen) && /Current partners: Wrangler, Sitka/.test(seen) && /Professional Linebacker, Football for the Kansas City Chiefs/.test(seen) && /Posts about: faith, outdoors/.test(seen), seen);

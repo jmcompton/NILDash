@@ -1550,7 +1550,9 @@ RULES:
 - No price, fee, rate or dollar figure. No dates, no season or schedule.
 - No em dashes. No exclamation marks. No all-capitals words. No corporate words.
 - Refer to the athlete by name or first name. No link, no handle.
-- For a professional athlete never say NIL, college or student-athlete.`;
+- For a professional athlete never say NIL, college or student-athlete.
+- Never say the athlete is "building", "building out", "growing" or "looking to add" partnerships, endorsements or a portfolio, and never refer to "this year" or "this season". Say what the athlete already is and has.
+- Never call it an "opportunity", and never offer to "learn more".`;
 
 function framedPrompt(ctx, frame) {
   return `THE BUSINESS
@@ -1606,6 +1608,12 @@ function framedBodyProblems(body, ctx) {
   if (/\?/.test(t)) problems.push("asks a question (the agent's close does that)");
   if (/^(hi|hello|hey|dear)\b/i.test(t)) problems.push('starts with a greeting (the greeting is added for you)');
   if (/\b[A-Z]{4,}\b/.test(t.replace(_LEAGUES, ''))) problems.push('uses an all-capitals word');
+  // Zane Hampton, Nov 30 2026: "building out his endorsement partnerships for
+  // this year" (the season is half over) and "would you like to learn more
+  // about this endorsement opportunity" are not how he talks.
+  if (/\b(building|build|grow(ing)?|expand(ing)?|round(ing)? out|look(ing)? to add)\b[^.]{0,40}\b(partnerships?|endorsements?|portfolio|deals)\b/i.test(t)) problems.push('says the athlete is "building" partnerships (say what they already have)');
+  if (/\bthis (year|season)\b|\bfor the (year|season)\b/i.test(t)) problems.push('refers to "this year" or "this season"');
+  if (/\b(endorsement|partnership|sponsorship)? ?opportunit(y|ies)\b|\blearn more\b/i.test(t)) problems.push('calls it an "opportunity" or offers to "learn more"');
   return problems;
 }
 

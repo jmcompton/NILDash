@@ -24,16 +24,21 @@ const ON = () => {
   return !!(process.env.RAILWAY_GIT_COMMIT_SHA || process.env.RAILWAY_ENVIRONMENT_NAME || process.env.RAILWAY_ENVIRONMENT);
 };
 const MAX = 40;
-const DROP_AT = 1;
+// 1 and 2 are dropped (Zane Hampton, Nov 30 2026: no physical therapy clinic,
+// no roofer, no plumber for his players). A 3 is kept, after the 4s and 5s.
+const DROP_AT = 2;
 
 const SYSTEM = `You are a sharp sports marketing agent deciding which local businesses to pitch one of your athletes to first. You judge fit the way a person would: would this business's customers care about THIS athlete, and does the business match who the athlete is?
 
 Score each business 1 to 5:
 5 = obvious. The business's customers are this athlete's fans, or the category matches who the athlete is (what they are known for, the brands they already work with, what they post about).
-4 = strong. A consumer business in the athlete's market that sponsors or would plausibly sponsor athletes: restaurants and local institutions, auto dealers, gyms and training, apparel and boots, outdoor and hunting, trucks, barbers, sports medicine a fan would use.
-3 = reasonable. A consumer-facing local business with no particular link: a bank, an insurer, a realtor, a credit union.
-2 = weak. Little reason a fan connects them: a specialty clinic, a niche professional service.
-1 = no fit. Sells to other businesses, or has nothing to do with a fan of this athlete, or would be awkward for this athlete (for example a women's beauty brand for a linebacker).
+4 = strong. A consumer business fans actually visit, in the athlete's market: restaurants, barbecue, burgers, pizza and local food institutions, coffee shops and drive-thrus, gyms and training, apparel, boots and western wear, outdoor and hunting, auto dealers, barbers, sporting goods, entertainment.
+3 = acceptable. Consumer-facing but with no particular link: a bank, a credit union, an insurer, a realtor.
+2 = weak. A fan has no reason to connect them: a physical therapy or medical clinic, a chiropractor, a dentist, a roofer, a plumber, HVAC, a contractor, a law firm, a convenience store.
+1 = no fit. Sells to other businesses, or would be awkward for this athlete (for example a women's beauty brand for a linebacker).
+
+For a college athlete, the best fits are the places students and fans in that college town actually go.
+For a professional athlete, the best fits are well-known local institutions and businesses with real marketing budgets.
 
 Use ONLY what is given about the athlete. Do not use anything you remember about them. Judge the business from its name and type.
 
