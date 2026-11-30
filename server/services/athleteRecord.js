@@ -125,6 +125,18 @@ function resolveAthlete(row, opts = {}) {
     if (cs.city) { schoolCity = cs.city; schoolState = cs.state; marketSource = 'lives-in'; schoolMatched = null; }
   }
 
+  // ── A HIGH SCHOOL ATHLETE'S MARKET IS THEIR HOMETOWN ──────────────────────
+  // "Cleveland High School" is a dozen schools and none of them is on the
+  // college map, so three high school athletes got "no town to work in" (Nov
+  // 30 2026). The agent typed the town they live and play in as the hometown
+  // ("Rio Rancho, NM"); that is the market, whatever the school name resolves
+  // to. Only when the hometown carries a city AND a state, and nobody has set
+  // where they live now.
+  if (!isPro && !livesIn && hometown && /\bhigh\s*school\b|\bh\.?s\.?$/i.test(school || '')) {
+    const cs = cityStateFrom(hometown);
+    if (cs.city && cs.state) { schoolCity = cs.city; schoolState = cs.state; marketSource = 'high-school-hometown'; schoolMatched = null; }
+  }
+
   const rec = {
     id: (row && row.id) || null,
     name,

@@ -986,8 +986,9 @@ async function retireMisfits(pool, { agentId, athleteId, localOnly, noOffer, spo
   const PF = require('../services/poorFit');
   const rows = (await pool.query(
     `SELECT id, brand_name, business_category, lane, channel, outreach_log_id, offer_amount
-       FROM outreach_queue WHERE athlete_id = $1 AND agent_id = $2 AND state = 'queued' AND sent_at IS NULL`, [athleteId, agentId])).rows;
+       FROM outreach_queue WHERE athlete_id = $1 AND agent_id = $2 AND state = 'queued' AND sent_at IS NULL ORDER BY slot`, [athleteId, agentId])).rows;
   let retired = 0, offersCleared = 0;
+  const seenType = new Set();
   for (const r of rows) {
     const brand = r.lane === 'social' || r.lane === 'national' || r.channel === 'program';
     if ((localOnly && brand) || PF.reason({ name: r.brand_name, category: r.business_category, lane: r.lane, sport })) {
@@ -998,6 +999,17 @@ async function retireMisfits(pool, { agentId, athleteId, localOnly, noOffer, spo
       if (!ok) await pool.query(`UPDATE outreach_queue SET state = 'skipped', updated_at = NOW() WHERE id = $1 AND state = 'queued'`, [r.id]);
       retired++;
       continue;
+    }
+    // One realtor in five, not two (PF.typeCap): the later one goes.
+    const _t = String(r.business_category || '').toLowerCase();
+    if (_t && PF.typeCap(_t, 99) === 1) {
+      if (seenType.has(_t)) {
+        await pool.query(`UPDATE outreach_queue SET state = 'skipped', updated_at = NOW() WHERE id = $1 AND state = 'queued'`, [r.id]);
+        if (r.outreach_log_id) await require('../services/closer').skipDraft(pool, agentId, r.outreach_log_id).catch(() => {});
+        retired++;
+        continue;
+      }
+      seenType.add(_t);
     }
     if (noOffer && r.offer_amount != null) {
       await pool.query(`UPDATE outreach_queue SET offer_suggested = NULL, offer_amount = NULL, offer_kind = NULL, offer_menu_item = NULL, offer_why = NULL, updated_at = NOW() WHERE id = $1`, [r.id]);
@@ -2224,6 +2236,7 @@ async function _fillAthlete(pool, ctx, nightFaults) {
               isLocal: false,   // a brand programme: no verified-Instagram local line
             },
             athlete: { ...(ctx.athleteProfile || { name: athleteName }), partnershipCount,
+            partnerships: (ctx.athleteRow && ctx.athleteRow.partnerships) || null,
               instagramHandle: (ctx.athleteRow && ctx.athleteRow.instagramHandle) || null,
               contentThemes: contentThemesOf(ctx.athleteRow, ctx.athleteProfile) },
             deal: pmatch,
@@ -2866,6 +2879,7 @@ async function _fillAthlete(pool, ctx, nightFaults) {
             isLocal: !cand.lane || cand.lane === 'local' || cand.lane === 'hometown',
           },
           athlete: { ...(ctx.athleteProfile || { name: athleteName }), partnershipCount,
+            partnerships: (ctx.athleteRow && ctx.athleteRow.partnerships) || null,
             instagramHandle: (ctx.athleteRow && ctx.athleteRow.instagramHandle) || null,
             contentThemes: contentThemesOf(ctx.athleteRow, ctx.athleteProfile) },
           deal: match,

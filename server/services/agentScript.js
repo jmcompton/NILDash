@@ -152,6 +152,29 @@ async function improve(script, opts = {}, deps = {}) {
   return { ok: true, original: s, improved, changes: lines(j.changes, 4), ideas: lines(j.ideas, 3), notes: check(s) };
 }
 
+// ── A SCRIPT WITH A FIXED OPENING AND CLOSE ─────────────────────────────────
+// Zane Hampton, Nov 30 2026: "Body would just need to be changed for each
+// athlete but intro and outro can stay same." Told to "follow the script", the
+// writer kept its own five-sentence shape and its own rules and the agent's
+// words did not survive. So when a script has this shape, its opening and
+// close are not handed to the model to rewrite: they are placed around the
+// middle the model writes, word for word (services/pitchWriter writeFramed).
+//
+// The shape: an optional greeting line, an opening paragraph with no blanks,
+// one or more middle paragraphs, and a closing paragraph with no blanks.
+// -> { intro, body, outro } or null when the script is not that shape.
+const GREETING = /^(hi|hello|hey|dear|good (morning|afternoon|evening))\b[^\n]{0,40}$/i;
+function frame(script) {
+  const paras = clean(script).split(/\n\s*\n/).map((x) => x.trim()).filter(Boolean);
+  if (paras.length && GREETING.test(paras[0])) paras.shift();
+  if (paras.length < 3) return null;
+  const intro = paras[0], outro = paras[paras.length - 1], body = paras.slice(1, -1).join('\n\n');
+  const blank = /\[[^\]]+\]/;
+  if (blank.test(intro) || blank.test(outro) || !body) return null;
+  if (intro.length < 20 || outro.length < 15) return null;
+  return { intro, body, outro };
+}
+
 // The block the pitch writer adds to its prompt when the agent has a script.
 function promptBlock(script) {
   const s = clean(script);
@@ -166,5 +189,5 @@ Write THIS message for this business and this athlete. Keep the agent's wording,
 `;
 }
 
-module.exports = { ensureColumns, get, save, forAgent, improve, check, promptBlock, improvePrompt, clean, MAX_LEN, MIN_LEN, MODEL,
+module.exports = { ensureColumns, get, save, forAgent, improve, check, promptBlock, frame, improvePrompt, clean, MAX_LEN, MIN_LEN, MODEL,
   _reset() { _cache.clear(); _ensured = false; } };

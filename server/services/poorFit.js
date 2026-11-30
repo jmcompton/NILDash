@@ -26,6 +26,10 @@ const NEVER = [
   [/\b(funeral|mortuary|cremat|cemetery|memorial park|hospice)\b/i, 'a funeral or end-of-life business is not a sponsor'],
   [/\b(bail bonds?|pawn|payday|title loans?|check cashing|cash advance)\b/i, 'a bail, pawn or payday business is not a sponsor'],
   [/\b(rehab(ilitation)? center|detox|addiction|recovery center|crisis center|behavioral health|psychiatric)\b/i, 'a treatment or crisis center is not a sponsor'],
+  // Sells to builders and other businesses, not to the people who follow an
+  // athlete (Nov 30 2026: a sand and stone supplier, a paving contractor and a
+  // highway builder for a Chiefs linebacker).
+  [/\b(sand\s*(&|and)\s*(stone|gravel)|aggregates?|asphalt|paving|ready[- ]?mix|concrete|excavat\w*|general contractors?|construction (co|company|inc|group|llc|corp)\b|industrial|wholesale|freight|logistics|manufactur\w*|steel|machin(e shop|ing)|fabricat\w*|quarry)\b/i, 'sells to other businesses, not to the people who follow an athlete'],
   [/\b(dmv|courthouse|city hall|county clerk|police|sheriff|fire department|post office|social security)\b/i, 'a government office is not a sponsor'],
 ];
 const BEAUTY = /\b(beauty|cosmetics?|makeup|make-up|skincare|skin care|lash(es)?|brow|nail polish|lip (gloss|oil|balm)|haircare for women|women'?s)\b/i;
@@ -36,7 +40,10 @@ const ONE_PER_FIVE = new Set(['realestate', 'insurance', 'bank', 'pet', 'service
 function reason({ name, category, lane, sport } = {}) {
   const n = String(name || '');
   const c = String(category || '');
-  for (const [re, why] of NEVER) if (re.test(n)) return why;
+  // A place people eat, drink, shop or work out is consumer-facing whatever
+  // its name says ("Concrete Coffee", "Steel City Pizza").
+  const consumer = /^(restaurant|coffee|bar|gym|fitness|retail|entertainment|food|wellness|salon|barber)$/i.test(c);
+  for (const [re, why] of NEVER) { if (consumer && /other businesses/.test(why)) continue; if (re.test(n)) return why; }
   if ((lane === 'social' || lane === 'national') && MENS_SPORTS.test(String(sport || '')) && !/women/i.test(String(sport || ''))
       && (BEAUTY.test(n) || BEAUTY.test(c))) {
     return `a beauty brand does not fit a ${String(sport).toLowerCase()} player`;

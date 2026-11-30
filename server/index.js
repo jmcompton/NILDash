@@ -2439,6 +2439,10 @@ app.post('/api/agent/settings/script', requireAuth, async (req, res) => {
   try {
     const out = await require('./services/agentScript').save(store.pool, req.session.userId, req.body || {});
     res.status(out.ok ? 200 : 400).json(out);
+    // The drafts already waiting are written again in the new script, in the
+    // background (services/scriptRewrite).
+    if (out.ok) { const _aid = req.session.userId; setImmediate(() => require('./services/scriptRewrite').rewriteWaitingInScript(store.pool, _aid)
+      .catch((e) => console.error('[settings/script] rewrite', e.message))); }
   } catch (e) { console.error('[settings/script]', e.message); res.status(500).json({ error: e.message }); }
 });
 app.post('/api/agent/settings/script/improve', requireAuth, requireAgentSubscription, aiLimiter, async (req, res) => {

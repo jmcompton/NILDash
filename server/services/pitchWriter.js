@@ -1262,7 +1262,13 @@ function describeAthlete(a) {
   // A pro has endorsement partnerships, not NIL ones: NIL is the college term.
   const kind = isPro ? 'endorsement' : 'NIL';
   const deals = Number(a.partnershipCount) || 0;
-  if (deals >= 2) {
+  // PARTNERS THE AGENT NAMED (services/athleteProfile): the agent's own claim
+  // about their own client, so it may be stated, by name, exactly as listed.
+  const named = (Array.isArray(a.partnerships) ? a.partnerships : []).map((x) => String((x && x.brand) || '').trim()).filter(Boolean).slice(0, 6);
+  if (named.length) {
+    L.push(`Current partners, named by the agent: ${named.join(', ')}. You may say ${a.name ? String(a.name).split(' ')[0] : 'the athlete'} `
+      + `already partners with them, naming them exactly as listed. Never add a partner that is not listed.`);
+  } else if (deals >= 2) {
     L.push(`Existing partnerships: SAY EXACTLY "already has several ${kind} partnerships `
       + 'and is looking to expand". We hold ' + deals + ' on file.');
   } else if (deals === 1) {
@@ -1524,6 +1530,140 @@ If there is no real connection worth pitching, return instead:
 // ── The call ─────────────────────────────────────────────────────────────────
 // oneShot is INJECTED so this module never imports ai.js: it stays testable
 // without a network and without a key.
+// ── THE AGENT'S OWN OPENING AND CLOSE, WORD FOR WORD ────────────────────────
+// For a script with a fixed opening and close (services/agentScript.frame).
+// The model writes the middle only: why this athlete, for this business. The
+// greeting, the agent's opening, the agent's close and the sign-off are placed
+// around it by this function and never pass through the model, so they cannot
+// be reworded. The middle is held to the same checks as any pitch: no price,
+// no placeholder, no invented fact about the athlete, at most one supplied
+// line about the business, the pro rules for a pro.
+const SYSTEM_FRAMED = `You write the middle paragraph of a short outreach email a sports marketing agent sends to a business about one athlete the agency represents. The agent's own opening and closing lines are added around your paragraph by the system, exactly as the agent wrote them. You never write a greeting, an introduction of the agent, a request for a call, a question or a sign-off.
+
+Write how the agent writes: plain, confident, specific. Two to four sentences.
+
+RULES:
+- Use ONLY facts in THE ATHLETE block. Nothing you remember about this athlete. If a detail is not listed, leave it out.
+- Say the athlete is a fan or a customer of this business ONLY if THE ATHLETE block says so in those words. Otherwise say honestly why this athlete suits this business: the team and the market, the people who follow the athlete, what the athlete is known for.
+- If the Notes name current partners, you may name them, exactly as listed. Never add one.
+- About the business, state at most ONE line of its EVIDENCE, as written, or nothing.
+- No price, fee, rate or dollar figure. No dates, no season or schedule.
+- No em dashes. No exclamation marks. No all-capitals words. No corporate words.
+- Refer to the athlete by name or first name. No link, no handle.
+- For a professional athlete never say NIL, college or student-athlete.`;
+
+function framedPrompt(ctx, frame) {
+  return `THE BUSINESS
+${describeBusiness(ctx.business || {})}
+
+THE ATHLETE
+${describeAthlete(ctx.athlete || {})}${_whyFits(ctx)}
+
+THE AGENT'S OPENING (already written, comes before your paragraph; do not repeat it):
+<<<
+${frame.intro}
+>>>
+
+THE AGENT'S CLOSE (already written, comes after your paragraph; do not repeat it or ask for a call):
+<<<
+${frame.outro}
+>>>
+
+HOW THE AGENT WROTE THE MIDDLE, as a pattern. Square brackets are blanks:
+<<<
+${frame.body}
+>>>
+
+Write the middle for THIS business and THIS athlete, in that pattern and voice. Start the way the agent does ("I am reaching out because our ...") and name the athlete, the position and the team or school in the first sentence. Fill nothing you do not have: if you have no partners to name, leave that sentence out. Never leave a bracket.
+
+Return ONLY JSON:
+{
+  "angle": "one sentence naming the real connection between THIS athlete and THIS business",
+  "angleKey": "two-to-four word slug, lowercase, hyphenated",
+  "ask": "what you would propose if they reply, for the agent's card, NOT for the message",
+  "confidence": "strong" | "thin",
+  "evidenceUsed": the number of the ONE evidence line the paragraph states, or 0,
+  "body": "the middle paragraph only"
+}
+
+If nothing real connects this athlete and this business, return instead:
+{ "skip": true, "reason": "one short sentence" }`;
+}
+
+const _LEAGUES = /\b(NFL|NBA|MLB|NHL|WNBA|NCAA|ESPN|HBO|UFC|PGA|LPGA|NASCAR|HVAC|BBQ|USA)\b/g;
+function framedBodyProblems(body, ctx) {
+  const t = String(body || '').trim();
+  if (!t) return ['empty paragraph'];
+  const isPro = !!(ctx.athlete && ctx.athlete.athleteType === 'pro');
+  // The shared lint, minus the rules that belong to the parts we place
+  // ourselves (length of the whole, the ask, the greeting, the sign-off).
+  const problems = lintMessage(t, { pro: isPro, athlete: ctx.athlete || null }).problems
+    .filter((x) => !/sentences, (minimum|maximum) is/.test(x) && !/too long for a DM/.test(x));
+  const n = sentenceCount(t);
+  if (n > 4) problems.push(`${n} sentences in the middle, maximum is four`);
+  if (n < 2) problems.push(`${n} sentence in the middle, minimum is two`);
+  if (t.length > 600) problems.push('the middle is too long');
+  if (/\?/.test(t)) problems.push("asks a question (the agent's close does that)");
+  if (/^(hi|hello|hey|dear)\b/i.test(t)) problems.push('starts with a greeting (the greeting is added for you)');
+  if (/\b[A-Z]{4,}\b/.test(t.replace(_LEAGUES, ''))) problems.push('uses an all-capitals word');
+  return problems;
+}
+
+async function writeFramed(ctx, opts, frame, agentFirst, greetFirstName) {
+  const oneShot = opts.oneShot;
+  const attempt = async (extra) => {
+    const raw = await oneShot(framedPrompt(ctx, frame) + (extra || ''), SYSTEM_FRAMED, 700, opts.model);
+    try {
+      const s = String(raw || '').replace(/```json/gi, '').replace(/```/g, '');
+      const a = s.indexOf('{'), b = s.lastIndexOf('}');
+      return (a >= 0 && b > a) ? JSON.parse(s.slice(a, b + 1)) : null;
+    } catch (_) { return null; }
+  };
+  const _evidence = evidenceOf(ctx.business || {});
+  let usedLine = 0;
+  const judge = (j) => {
+    const body = autoRepair(String((j && j.body) || '')).trim();
+    const problems = framedBodyProblems(body, ctx);
+    const f = verifyAthleteFacts(body, ctx.athlete, { businessNumbers: [ctx.business && ctx.business.userRatingCount].filter(Boolean) });
+    const e = checkEvidence(body, _evidence, j && j.evidenceUsed);
+    usedLine = e.used || 0;
+    return { body, problems: problems.concat(f.ok ? [] : f.problems, e.ok ? [] : e.problems) };
+  };
+  let j = await attempt('');
+  if (!j) return { skipped: true, reason: 'the writer returned nothing usable', error: true };
+  if (j.skip) return { skipped: true, reason: String(j.reason || 'no real connection to pitch').trim() };
+  let v = judge(j), retried = false, firstProblems = null;
+  if (v.problems.length) {
+    retried = true; firstProblems = v.problems.slice();
+    console.log(`[writer] framed retry for ${(ctx.business && ctx.business.name) || 'business'}: ${v.problems.join('; ')}`);
+    const j2 = await attempt(`\n\nYour previous paragraph was rejected for: ${v.problems.join('; ')}. Rewrite it fixing every one of those. `
+      + 'Use ONLY facts listed in THE ATHLETE above. About the business, state at most ONE line of its EVIDENCE, as written, or nothing.');
+    if (j2 && j2.skip) return { skipped: true, reason: String(j2.reason || 'no real connection').trim() };
+    if (j2 && j2.body) { j = j2; v = judge(j2); }
+  }
+  if (v.problems.length) {
+    return { skipped: true, reason: "could not write the middle of the agent's script: " + v.problems.join('; '), lintFailed: true, retried, firstProblems };
+  }
+  const message = [`Hi${greetFirstName ? ' ' + greetFirstName : ''},`, frame.intro, v.body, frame.outro, agentFirst].join('\n\n');
+  // The whole, once: the agent's own words are theirs, but a price or a blank
+  // never leaves under any name.
+  const price = containsPrice(message, {});
+  if (price) return { skipped: true, reason: `the script names a price ("${price.trim()}")`, lintFailed: true, retried, firstProblems };
+  const slots = require('./placeholders').find(message);
+  if (slots.length) return { skipped: true, reason: 'contains a placeholder where a value should be: ' + slots.slice(0, 3).join(', '), lintFailed: true, retried, firstProblems };
+  const play = playbookFor(ctx.business && ctx.business.category);
+  return {
+    skipped: false, retried, firstProblems, sportRepaired: null, framed: true,
+    message,
+    angle: String(j.angle || '').trim() || null,
+    angleKey: String(j.angleKey || play.key).trim().toLowerCase().replace(/[^a-z0-9]+/g, '-').slice(0, 40),
+    ask: String(j.ask || '').trim() || null,
+    confidence: j.confidence === 'thin' ? 'thin' : 'strong',
+    categoryKey: play.key,
+    evidence: _evidence, evidenceUsed: usedLine,
+  };
+}
+
 async function writePitch(ctx, opts = {}) {
   const oneShot = opts.oneShot;
   if (typeof oneShot !== 'function') throw new Error('writePitch requires opts.oneShot');
@@ -1542,6 +1682,9 @@ async function writePitch(ctx, opts = {}) {
   // "Hi," is rejected and rewritten once, then refused.
   const _biz = ctx.business || {};
   const greetFirstName = _biz.greetFirstName || (_biz.ownerName ? firstNameOf(_biz.ownerName) : null) || null;
+  // A script with a fixed opening and close is written around, not rewritten.
+  const _frame = ctx.agentScript ? require('./agentScript').frame(ctx.agentScript) : null;
+  if (_frame) return writeFramed(ctx, opts, _frame, agentFirst, greetFirstName);
   const lintOpts = { signOff: agentFirst, requireDeliverable: opts.requireDeliverable === true, greetFirstName, requireAsk: true,
     // The card's suggested offer, the one figure it may name (OFFER_ON).
     offer: (ctx.offer && ctx.offer.label) || null,
@@ -1697,7 +1840,7 @@ async function learnedAngles(pool, categoryKey, opts = {}) {
 }
 
 module.exports = {
-  writePitch, lintMessage, autoRepair, containsPrice, verifyAthleteFacts, checkEvidence, evidenceOf, BUSINESS_CLAIMS,
+  writePitch, writeFramed, framedPrompt, framedBodyProblems, lintMessage, autoRepair, containsPrice, verifyAthleteFacts, checkEvidence, evidenceOf, BUSINESS_CLAIMS,
   playbookFor, describeBusiness, describeAthlete,
   buildPrompt, sentenceCount, stripSignOff, learnedAngles,
   signsOffAs, repairSignOff, firstNameOf, askProblem, repairAsk,

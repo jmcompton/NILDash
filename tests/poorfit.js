@@ -26,6 +26,12 @@ ok(PF.reason({ name: 'Norman Regional ER', lane: 'local' }), 'ER refused');
 ok(PF.reason({ name: 'Smith Funeral Home', lane: 'local' }), 'funeral refused');
 ok(PF.reason({ name: 'Quick Cash Payday Loans', lane: 'local' }), 'payday refused');
 ok(!PF.reason({}), 'empty is not a reason');
+ok(PF.reason({ name: 'Holliday Sand & Stone', lane: 'local' }), 'a sand and stone supplier is refused');
+ok(PF.reason({ name: 'Clarkson Construction Company', lane: 'local' }), 'a highway builder is refused');
+ok(PF.reason({ name: 'Midwest Asphalt Paving', category: 'services', lane: 'local' }), 'a paving contractor is refused');
+ok(!PF.reason({ name: 'Concrete Coffee', category: 'coffee', lane: 'local' }), 'a coffee shop is consumer-facing whatever its name');
+ok(!PF.reason({ name: 'Steel City Pizza', category: 'restaurant', lane: 'local' }), 'a pizza place too');
+ok(!PF.reason({ name: 'Integrity Roofing & Construction', category: 'services', lane: 'local' }), 'a roofer that sells to homeowners is kept');
 
 // The local-only mix.
 ok(DM.mixFor('local_only').local === 5 && DM.mixFor('local_only').social === 0 && DM.mixFor('local_only').national === 0, 'five local seats');
@@ -54,6 +60,14 @@ ok(Q.FIVE_TIME_CEILING_MS === 25 * 60 * 1000, '25 minutes per athlete');
   ok(calls.filter((c) => /state = 'skipped'/.test(c[0])).map((c) => c[1][0]).join() === '1,3', 'the right two rows');
   ok(calls.some((c) => /UPDATE outreach_logs/.test(c[0]) && c[1][0] === 'L2'), 'the draft loses it too');
   const r2 = await retireMisfits({ query: async (sql) => (/^\s*SELECT/i.test(sql) ? { rows } : { rows: [] }) }, { agentId: 'a', athleteId: 'x', localOnly: false, noOffer: false, sport: 'Soccer' });
+  const two = [
+    { id: 7, brand_name: 'Stiles Realty Group', business_category: 'realestate', lane: 'local', channel: 'email' },
+    { id: 8, brand_name: 'Yellow Dog Drive-Thru', business_category: 'coffee', lane: 'local', channel: 'email' },
+    { id: 9, brand_name: 'Weichert Realtors Centennial', business_category: 'realestate', lane: 'local', channel: 'email' },
+  ];
+  const c3 = [];
+  const r3 = await retireMisfits({ query: async (sql, params) => { if (/^\s*SELECT/i.test(sql)) return { rows: two }; c3.push(params[0]); return { rows: [] }; } }, { agentId: 'a', athleteId: 'x', localOnly: true, noOffer: true, sport: 'Football' });
+  ok(r3.retired === 1 && c3.join() === '9', 'the second realtor goes, the first stays');
   ok(r2.retired === 1 && r2.offersCleared === 0, 'a self-serve college athlete keeps the brand card and the offer');
   const { isManagedAgent } = require('../server/jobs/outreachQueue');
   const mp = (row) => ({ query: async (sql) => (/SELECT managed_since/.test(sql) ? { rows: row ? [row] : [] } : { rows: [] }) });
