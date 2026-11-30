@@ -375,7 +375,7 @@ async function main() {
   ok('  and a geocoded school lifts the state note on the profile', /profile\.stateCode = cs\.state; profile\.stateNote = null;/.test(job));
   const cl = src('server/services/closer.js');
   ok('the send path resolves the state through stateCodeFor, not the school alone',
-    /compliance\.stateCodeFor\(pool, \{ athleteType, school: log\.school, city: log\.city \}\)/.test(cl) && !/compliance\.stateCodeForSchool\(/.test(cl));
+    /compliance\.stateCodeFor\(pool, \{ athleteType, school: log\.school, city: log\.city, hometown: log\.hometown \}\)/.test(cl) && !/compliance\.stateCodeForSchool\(/.test(cl));
   ok('  reads the type and city off the athlete row', /a\.athlete_type, a\.data->>'athleteType' AS athlete_type_data,\s*a\.data->>'city' AS city/.test(cl));
   // The send window that took the city is gone (approve means send); the
   // compliance gate above still resolves a pro's state from the city.
