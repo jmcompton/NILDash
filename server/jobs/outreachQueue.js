@@ -972,6 +972,13 @@ function applyFaultRule(r, nightFaults) {
   }
   return out;
 }
+// Is this agent a done-for-you client (users.managed_since, services/managedClients)?
+async function isManagedAgent(pool, agentId) {
+  await require('../services/managedClients').ensureColumns(pool);
+  const r = (await pool.query(`SELECT managed_since FROM users WHERE id = $1`, [agentId])).rows[0];
+  return !!(r && r.managed_since);
+}
+
 // Cards waiting (never sent) that the sourcing rules would no longer place:
 // a brand or program card for a local-only athlete, a business services/poorFit
 // refuses, and a suggested offer where none is shown. -> { retired, offersCleared }
@@ -1179,7 +1186,7 @@ async function _fillAthlete(pool, ctx, nightFaults) {
   // dollar offer: NILDash sends the first outreach, and the agent handles the
   // money. A read failure leaves the athlete as they were.
   let _managedAgent = false;
-  try { _managedAgent = await require('../services/autoSend').isManaged(pool, agentId); } catch (_) { _managedAgent = false; }
+  try { _managedAgent = await isManagedAgent(pool, agentId); } catch (e) { console.error('[queue/managed]', e.message); _managedAgent = false; }
   const _proAthlete = require('../services/proLane').isPro(ctx.athleteProfile || {}) || require('../services/proLane').isPro(ctx.athleteRow || {});
   const _localOnly = _managedAgent || _proAthlete;
   const _noOffer = _managedAgent || _proAthlete;
@@ -3920,7 +3927,7 @@ module.exports = {
   DORMANT_EVERY_DAYS, dormantCadence, restartCardClock,
   loadAthletesForQueue, resumeAgent, localContextFor, athleteProfile,
   ENABLED, CAP_USD, LOOKUP_CEILING_USD, ONDEMAND_CAP_USD, FIRST_FILL_USD,
-  retireMisfits, today, nightlyWindowOpen, WINDOW_START_HOUR, WINDOW_END_HOUR, CENTRAL_TZ,
+  retireMisfits, isManagedAgent, today, nightlyWindowOpen, WINDOW_START_HOUR, WINDOW_END_HOUR, CENTRAL_TZ,
 };
 
 if (require.main === module) {

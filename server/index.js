@@ -11444,13 +11444,18 @@ app.post('/api/agent/outreach-queue/fill', requireAuth, async (req, res) => {
     // $0.00 spent" and nothing else), which is what this button did (Nov 2026).
     const qRow = (await job.loadAthletesForQueue(store.pool, ath.agent_id, ath.id))[0] || ath;
     const agentFirstName = require('./services/agentName').pitchSignOffName({ name: qRow.agent_name, email: qRow.agent_email, sign_first_name: qRow.agent_sign_first_name });
+    let _lc = {};
+    try { _lc = (await job.localContextFor(qRow)) || {}; } catch (e) { console.error('[queue/fill] context', e.message); _lc = {}; }
     setImmediate(() => {
       job.fillAthlete(store.pool, {
         agentId: ath.agent_id, athleteId: ath.id, athleteName: ath.name,
         agentFirstName, athleteRow: qRow.data || null, signature: require('./services/signature').signatureOf(qRow),
         // The athlete's MARKET, not their school's name. Sending "University of
         // Arkansas" as a location hint is why lookups resolved badly.
-        budget, region: job.regionForAthlete(ath),
+        // The same market and profile the nightly and on-demand paths use
+        // (job.localContextFor): a pro's market is the city on the record, and
+        // this route read only the school, so a pro got "no town to work in".
+        budget, region: _lc.region || job.regionForAthlete(ath), regionFault: _lc.fault || null, athleteProfile: _lc.profile || undefined,
         onProgress: (m) => { run.lines.push(m); console.log('[queue/fill] ' + m); },
       }).then((r) => {
         run.filled = r.filled; run.spent = budget.spent(); run.done = true;
