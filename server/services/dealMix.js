@@ -54,6 +54,11 @@ const MIX = Object.freeze({
   // they are (services/proBrands) and two local institutions. A national seat
   // nobody could be reached for goes back to the local lane, as for any tier.
   pro: Object.freeze({ local: 2, social: 0, national: 3 }),
+  // A COLLEGE OR HIGH SCHOOL ATHLETE WITH BRANDS THE AGENT NAMED (Nov 30 2026:
+  // Zane Hampton asked for Phenom Elite for a high school quarterback). Two
+  // seats for the agent's brands, three local; an unfilled brand seat goes back
+  // to local as for any tier.
+  local_named: Object.freeze({ local: 3, social: 0, national: 2 }),
   // A CONTENT CREATOR: nationally recognised brands only (services/proBrands).
   creator: Object.freeze({ local: 0, social: 0, national: 5 }),
   local_star: Object.freeze({ local: 3, social: 2, national: 0 }),
@@ -64,13 +69,14 @@ const MIX = Object.freeze({
 const SIZES = Object.freeze({
   local_only: { social: [], national: [] },
   pro: { social: [], national: ['small', 'mid', 'national'] },
+  local_named: { social: [], national: ['small', 'mid', 'national'] },
   creator: { social: [], national: ['small', 'mid', 'national'] },
   local_star: { social: ['small'], national: [] },
   rising: { social: ['small', 'mid'], national: [] },
   regional: { social: ['small', 'mid'], national: ['mid', 'national'] },
   national: { social: ['mid', 'national'], national: ['mid', 'national'] },
 });
-const TIER_LABEL = { local_only: 'Local only', pro: 'Pro', creator: 'Creator', local_star: 'Local Star', rising: 'Rising', regional: 'Regional', national: 'National' };
+const TIER_LABEL = { local_only: 'Local only', pro: 'Pro', creator: 'Creator', local_named: 'Local + named brands', local_star: 'Local Star', rising: 'Rising', regional: 'Regional', national: 'National' };
 const SIZE_WORD = { small: 'a small brand', mid: 'a mid-size brand', national: 'a national brand' };
 
 function mixFor(tier) { return MIX[tier] || MIX.local_star; }
@@ -189,10 +195,14 @@ function officialPageOf(cand) {
 // ── THE CONTACT ─────────────────────────────────────────────────────────────
 const CONTACT_TITLE = /\b(partnerships?|partner (marketing|relations|manager|lead)|influencer|marketing|sponsorships?|ambassadors?|creator|affiliate|nil|athlete (marketing|relations|partnerships))\b/i;
 const NOT_A_LEAD = /\b(intern|internship|student|volunteer|trainee|apprentice)\b/i;
-function contactTitleOk(title) {
+// A brand the agent named (services/proBrands) may be a ten-person company
+// whose founder signs every partnership: there, the owner is the right person.
+const OWNER_TITLE = /\b(founder|co-?founder|owner|ceo|chief executive|president|principal|managing (director|partner))\b/i;
+function contactTitleOk(title, { owner = false } = {}) {
   const t = String(title || '').trim();
   if (!t) return { ok: false, why: 'no title recorded for the contact' };
   if (NOT_A_LEAD.test(t)) return { ok: false, why: `"${t}" is not a lead who can sign a partnership` };
+  if (owner && OWNER_TITLE.test(t)) return { ok: true, why: null };
   if (!CONTACT_TITLE.test(t)) return { ok: false, why: `"${t}" is not a partnerships, influencer or marketing contact` };
   return { ok: true, why: null };
 }

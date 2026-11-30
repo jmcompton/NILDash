@@ -1203,13 +1203,15 @@ async function _fillAthlete(pool, ctx, nightFaults) {
   const _proAthlete = require('../services/proLane').isPro(ctx.athleteProfile || {}) || require('../services/proLane').isPro(ctx.athleteRow || {});
   const _creator = _proAthlete && !!((ctx.athleteRow || {}).creator);
   const _localOnly = _managedAgent || _proAthlete;
+  // Brands the agent named for a college or high school athlete (services/proBrands.fromAgent).
+  const _namedTargets = !_proAthlete && require('../services/proBrands').fromAgent(ctx.athleteRow || {}).length > 0;
   const _noOffer = _managedAgent || _proAthlete;
   const PF = require('../services/poorFit');
   // THE CARDS ALREADY WAITING FOLLOW THE SAME RULES. Without this the fix would
   // only reach tomorrow's cards, and the program and poor-fit cards placed
   // before it would sit in the queue holding slots.
   if (!dry) {
-    try { const r = await retireMisfits(pool, { agentId, athleteId, localOnly: _localOnly, allowNational: _proAthlete, noOffer: _noOffer, sport: (ctx.athleteProfile || {}).sport });
+    try { const r = await retireMisfits(pool, { agentId, athleteId, localOnly: _localOnly, allowNational: _proAthlete || _namedTargets, noOffer: _noOffer, sport: (ctx.athleteProfile || {}).sport });
       if (r.retired || r.offersCleared) say(`${athleteName}: retired ${r.retired} card(s) that no longer fit, cleared ${r.offersCleared} suggested offer(s)`); }
     catch (e) { console.error('[queue/misfits]', e.message); }
   }
@@ -1241,7 +1243,7 @@ async function _fillAthlete(pool, ctx, nightFaults) {
     }
     // FIVE LOCAL for a done-for-you client and for a pro (DM.MIX.local_only).
     // A pro: three national brands and two local (DM.MIX.pro).
-    const tier = _creator ? 'creator' : _proAthlete ? 'pro' : (_localOnly ? 'local_only' : ((ms && ms.tier) || 'local_star'));
+    const tier = _creator ? 'creator' : _proAthlete ? 'pro' : _namedTargets ? 'local_named' : (_localOnly ? 'local_only' : ((ms && ms.tier) || 'local_star'));
     const held = DM.heldByLane(mixRows, { five: FINDER.five() });
     _mix = { tier, score: ms ? ms.score : null, confidence: ms ? ms.confidence : null, held,
       quota: DM.remaining(tier, held), placed: { local: 0, social: 0, national: 0 }, unscored: !ms,
@@ -1336,12 +1338,13 @@ async function _fillAthlete(pool, ctx, nightFaults) {
   // ── A PRO'S NATIONAL BRANDS (services/proBrands) ─────────────────────────
   // The agent's own targets first, then brands chosen for who this athlete is.
   // They go to the front: the national seats are worked before the local ones.
-  if (_proAthlete && _mix && !_retrying && !dry && mixSeats().national > 0) {
+  if ((_proAthlete || _namedTargets) && _mix && !_retrying && !dry && mixSeats().national > 0) {
     try {
       // Every brand this athlete has ever had a card for: held, sent, skipped.
       const _held = (await pool.query(`SELECT DISTINCT brand_name FROM outreach_queue WHERE athlete_id = $1`, [athleteId]).catch(() => ({ rows: [] }))).rows.map((r) => r.brand_name).filter(Boolean);
       const _targets = await require('../services/proBrands').targetsFor(_fitAthlete, { skip: _held,
-        oneShot: (prompt, system, maxTok) => scanMeter.label({ site: 'pro-brands', agentId, athleteId }, () => ai.oneShot(prompt, system, maxTok, ai.MODEL_GEN)) });
+        // A college athlete gets only the brands the agent named.
+        oneShot: !_proAthlete ? null : (prompt, system, maxTok) => scanMeter.label({ site: 'pro-brands', agentId, athleteId }, () => ai.oneShot(prompt, system, maxTok, ai.MODEL_GEN)) });
       if (_targets.length) {
         say(`${athleteName}: ${_targets.length} national brands to try (${_targets.slice(0, 6).map((t) => t.brand_name).join(', ')}${_targets.length > 6 ? ', …' : ''})`);
         slate = { ...slate, picks: _targets.concat((slate.picks || []).filter((c) => !c.lane || c.lane === 'local' || c.lane === 'hometown')) };
@@ -1738,6 +1741,9 @@ async function _fillAthlete(pool, ctx, nightFaults) {
   }
   function backfillMix() {
     if (!_mix || _mix.backfill.done) return false;
+    // A content creator is pitched to national brands only: an empty brand seat
+    // stays empty rather than going to a diner (Nov 30 2026).
+    if (_mix.tier === 'creator') { _mix.backfill.done = true; return false; }
     _mix.backfill.done = true;
     const s = mixSeats();
     let moved = 0;
@@ -2019,7 +2025,7 @@ async function _fillAthlete(pool, ctx, nightFaults) {
       // ── VARIETY, BEFORE ANYTHING IS SPENT (EMAIL_SMART_PICK) ──────────────
       // A pro's brand seats take only a brand named for them (services/proBrands),
       // never a college ambassador programme from the index.
-      if (_proAthlete && (cand.lane === 'social' || cand.lane === 'national') && !cand.agentTarget) {
+      if ((_proAthlete || _namedTargets) && (cand.lane === 'social' || cand.lane === 'national') && !cand.agentTarget) {
         tried.push({ brand: cand.brand_name, result: 'skipped', stage: 'fit', reason: 'not a brand named for this pro', lane: cand.lane, places: { found: false }, risk: 'normal' });
         continue;
       }
@@ -2073,7 +2079,7 @@ async function _fillAthlete(pool, ctx, nightFaults) {
         if (_mix) {
           const _off = DM.officialPageOf(cand);
           // A pro never applies to an ambassador program: a named contact or nothing.
-          _mixRoute = (_off.url && !_proAthlete) ? 'program' : 'email';
+          _mixRoute = (_off.url && !_proAthlete && !cand.agentTarget) ? 'program' : 'email';
           _mixRouteWhy = _off.url ? null : _off.why;
           const _pk = Q.programBrandKey(cand.brand_name);
           if (_mixRoute === 'program' && Q.programCapReached(heldPrograms + programsPlaced)) {
@@ -2221,7 +2227,7 @@ async function _fillAthlete(pool, ctx, nightFaults) {
         }
         if (NAME_REQUIRED) {
           try {
-            pperson = await finalNameFor(cand.brand_name, '', { agentId, athleteId, say, order: proLane ? PL.PRO_QUERY_ORDER : null,
+            pperson = await finalNameFor(cand.brand_name, '', { agentId, athleteId, say, order: (proLane || cand.agentTarget) ? PL.PRO_QUERY_ORDER : null,
               // EVERY social and national brand: its founder, CEO or corporate
               // office is never the contact, only its partnerships / marketing /
               // athlete-program lead (ownerNameSearch.titleProblem, LARGE_ORDER).

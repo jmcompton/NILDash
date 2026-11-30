@@ -20,7 +20,7 @@ async function verifiedAddress({ pool, person, cand, agentId, athleteId, more })
   const EF = require('./emailFinder');
   const Q = require('./outreachQueue');
   const ONS = require('./ownerNameSearch');
-  const t = DM.contactTitleOk(person && person.title);
+  const t = DM.contactTitleOk(person && person.title, { owner: !!(cand && cand.agentTarget) });
   if (!t.ok) return { ok: false, stage: 'title', why: `${(person && person.name) || 'the contact'}: ${t.why}` };
   const ladder = ONS.attachToLadder({ tiers: [] }, person);
   let fin = null;
@@ -43,7 +43,7 @@ async function verifiedAddress({ pool, person, cand, agentId, athleteId, more })
       why: `no verified address for ${person.name} (${person.title}) at ${f.domain || cand.website || 'the brand\'s domain'}: `
         + (f.stop || (fin && fin.verify && fin.verify.why) || 'nothing passed') };
   }
-  const gt = DM.contactTitleOk(g.title);
+  const gt = DM.contactTitleOk(g.title, { owner: !!(cand && cand.agentTarget) });
   if (!gt.ok) return { ok: false, stage: 'title', ladder, fin, why: `${g.name}: ${gt.why}` };
   return { ok: true, ladder, fin, why: null };
 }

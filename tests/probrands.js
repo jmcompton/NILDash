@@ -70,7 +70,15 @@ const mont = { name: 'Montorie Foster Jr.', athleteType: 'pro', sport: 'Football
   ok('a true creator middle passes', cbody.length === 0, cbody);
   const cf = PW.verifyAthleteFacts('I am reaching out because our creator, Cameron Schmidt, has more than 1 billion views across his content. We think Cameron would be a great fit to represent Gatorade.', cam, {});
   ok('and passes the fact check', cf.ok, cf);
+  // A college or high school athlete with a brand the agent named (Nov 30 2026).
+  ok('local_named: three local, two for the named brands', DM.mixFor('local_named').local === 3 && DM.mixFor('local_named').national === 2 && DM.seatOk('local_named', { lane: 'national', brand_name: 'Phenom Elite', agentTarget: true }).ok);
+  ok('a small named brand may be reached through its founder', DM.contactTitleOk('Founder & CEO', { owner: true }).ok && !DM.contactTitleOk('Founder & CEO').ok && DM.contactTitleOk('Marketing Manager').ok);
+  ok('an intern never, even for a named brand', !DM.contactTitleOk('Marketing Intern', { owner: true }).ok);
+  const greydon = await PB.targetsFor({ name: 'Greydon Howell', sport: 'Football', school: 'Broken Bow High School', targetBrands: ['Phenom Elite'] }, { oneShot: null });
+  ok('a college athlete gets only the brands the agent named', greydon.length === 1 && greydon[0].brand_name === 'Phenom Elite' && greydon[0].agentTarget);
   const job = require('fs').readFileSync(require('path').join(__dirname, '../server/jobs/outreachQueue.js'), 'utf8');
+  ok('a creator\'s empty brand seat never goes to a local business', /if \(_mix\.tier === 'creator'\) \{ _mix\.backfill\.done = true; return false; \}/.test(job));
+  ok('a college athlete with named brands gets the local_named mix', /_namedTargets \? 'local_named'/.test(job) && /oneShot: !_proAthlete \? null/.test(job));
   ok('the fill gives a pro the pro mix and their named brands', /_proAthlete \? 'pro'/.test(job) && /proBrands'\)\.targetsFor\(_fitAthlete/.test(job) && /cand\.agentTarget \? null : await Fit\.research/.test(job));
   ok('a card for a named brand does not read a fit that was never researched', !/_mixFit\.reasons\.slice/.test(job) && /const _reasons = \(_mixFit && Array\.isArray\(_mixFit\.reasons\)/.test(job));
   console.log(`probrands: ${n} passed`);
