@@ -46,7 +46,7 @@ async function rewriteWaitingInScript(pool, agentId, deps = {}) {
       pitch = await PW.writePitch({
         business: { name: r.brand_name, category: r.business_category || null, ownerName: r.contact_name, greetFirstName: greet,
           isLocal: !r.lane || r.lane === 'local' || r.lane === 'hometown' },
-        athlete: { ...a.profile, partnershipCount: 0, partnerships: a.row.partnerships || a.profile.partnerships || null,
+        athlete: { ...a.profile, partnershipCount: 0, partnerships: a.row.partnerships || a.profile.partnerships || null, creator: !!a.row.creator,
           instagramHandle: a.row.instagramHandle || null },
         agentFirstName: a.first, channel: 'email', agentScript: script,
       }, { oneShot });

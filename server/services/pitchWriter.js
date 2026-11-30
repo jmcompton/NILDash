@@ -1188,7 +1188,17 @@ function describeAthlete(a) {
   const L = [];
   const isPro = a.athleteType === 'pro';
   L.push('Name: ' + a.name);
-  if (isPro) {
+  if (isPro && a.creator) {
+    // ── A CONTENT CREATOR, NOT AN ATHLETE ──────────────────────────────────
+    // "position" holds what they make and "team" the show or channel.
+    L.push('This person is a CONTENT CREATOR the agency represents, NOT an athlete. Never say they play a sport or play for a team. '
+      + 'Never say NIL, college, student-athlete or endorsement deal. Call them a creator, or by what they make.');
+    if (a.position) L.push('What they make: ' + a.position);
+    if (a.team) L.push('Show or channel: ' + a.team);
+    if (a.city) L.push('Based in: ' + a.city);
+    const known = [a.stats, a.knownFor].filter(Boolean).join('; ');
+    if (known) L.push('Reach and work, as the agent states it: ' + known + ' (use this, and nothing you remember about them)');
+  } else if (isPro) {
     // ── THE PRO VARIANT: name, position, team, and what they are known for ──
     // No class year and no school, ever: a year left over on the record from
     // college must not reach the model, and there is no campus to name.
@@ -1580,7 +1590,7 @@ HOW THE AGENT WROTE THE MIDDLE, as a pattern. Square brackets are blanks:
 ${frame.body}
 >>>
 
-Write the middle for THIS business and THIS athlete, in that pattern and voice. Start the way the agent does ("I am reaching out because our ...") and name the athlete, the position and the team or school in the first sentence. Fill nothing you do not have: if you have no partners to name, leave that sentence out. Never leave a bracket.
+Write the middle for THIS business and THIS athlete, in that pattern and voice. Start the way the agent does ("I am reaching out because our ...") and name the athlete, the position and the team or school in the first sentence. For a content creator there is no team or position: write "our creator, <name>" or "our <what they make>, <name>". Fill nothing you do not have: if you have no partners to name, leave that sentence out. Never leave a bracket.
 
 Return ONLY JSON:
 {

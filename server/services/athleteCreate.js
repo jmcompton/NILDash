@@ -202,7 +202,11 @@ async function createAthlete(user, body, opts) {
           // From the athlete lookup (services/athleteLookup): a handle, a
           // jersey, a listed height and weight, and the URL each field was
           // read from. All optional; the form does not send them.
-          tiktokHandle, jerseyNumber, height, weight, lookupSources } = b;
+          tiktokHandle, jerseyNumber, height, weight, lookupSources,
+          // A CONTENT CREATOR an agency represents (Nov 30 2026): stored as a pro
+          // (a city, no school, no NIL language) with this flag, and the brands
+          // the agent named for them (services/proBrands).
+          creator, targetBrands } = b;
   const lookupSrc = (lookupSources && typeof lookupSources === 'object') ? lookupSources : null;
   if (!name || !sport) return { ok: false, status: 400, error: 'name and sport required' };
   // ── COLLEGE OR PRO ──────────────────────────────────────────────────────
@@ -268,6 +272,8 @@ async function createAthlete(user, body, opts) {
   const athlete = await store.saveAthlete(id, {
     id, agentId: user.id, name, sport, position: position || '',
     athleteType: isPro ? 'pro' : 'college',
+    ...(isPro && creator ? { creator: true } : {}),
+    ...(Array.isArray(targetBrands) && targetBrands.length ? { targetBrands: targetBrands.map((x) => String(x).slice(0, 80)).slice(0, 20) } : {}),
     school: isPro ? '' : (school || ''), schoolTier: schoolTier || 'p4-mid',
     // The pro's city ("Denver, CO") is the local lane's town and the state
     // the compliance gate rules on; the team is what the pitch names.

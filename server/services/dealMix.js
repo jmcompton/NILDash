@@ -54,6 +54,8 @@ const MIX = Object.freeze({
   // they are (services/proBrands) and two local institutions. A national seat
   // nobody could be reached for goes back to the local lane, as for any tier.
   pro: Object.freeze({ local: 2, social: 0, national: 3 }),
+  // A CONTENT CREATOR: nationally recognised brands only (services/proBrands).
+  creator: Object.freeze({ local: 0, social: 0, national: 5 }),
   local_star: Object.freeze({ local: 3, social: 2, national: 0 }),
   rising: Object.freeze({ local: 2, social: 3, national: 0 }),
   regional: Object.freeze({ local: 2, social: 2, national: 1 }),
@@ -62,12 +64,13 @@ const MIX = Object.freeze({
 const SIZES = Object.freeze({
   local_only: { social: [], national: [] },
   pro: { social: [], national: ['small', 'mid', 'national'] },
+  creator: { social: [], national: ['small', 'mid', 'national'] },
   local_star: { social: ['small'], national: [] },
   rising: { social: ['small', 'mid'], national: [] },
   regional: { social: ['small', 'mid'], national: ['mid', 'national'] },
   national: { social: ['mid', 'national'], national: ['mid', 'national'] },
 });
-const TIER_LABEL = { local_only: 'Local only', pro: 'Pro', local_star: 'Local Star', rising: 'Rising', regional: 'Regional', national: 'National' };
+const TIER_LABEL = { local_only: 'Local only', pro: 'Pro', creator: 'Creator', local_star: 'Local Star', rising: 'Rising', regional: 'Regional', national: 'National' };
 const SIZE_WORD = { small: 'a small brand', mid: 'a mid-size brand', national: 'a national brand' };
 
 function mixFor(tier) { return MIX[tier] || MIX.local_star; }
