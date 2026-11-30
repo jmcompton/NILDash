@@ -1296,6 +1296,21 @@ async function _fillAthlete(pool, ctx, nightFaults) {
   // is unchanged.
   const PL = require('../services/proLane');
   const proLane = PL.isPro(profile) || PL.isPro(ctx.athleteRow || {});
+  // ── JUDGMENT: BEST FIT FOR THIS ATHLETE FIRST (services/fitJudge) ─────────
+  const FJ = require('../services/fitJudge');
+  const _fitAthlete = { ...(ctx.athleteRow || {}), ...profile, notes: (ctx.athleteRow || {}).notes, stats: (ctx.athleteRow || {}).stats || profile.stats,
+    partnerships: (ctx.athleteRow || {}).partnerships, contentNiche: (ctx.athleteRow || {}).contentNiche, productWants: (ctx.athleteRow || {}).productWants };
+  const judgeFit = async (sl) => {
+    if (!sl || !Array.isArray(sl.picks) || !FJ.ON() || dry) return sl;
+    const r = await FJ.rank(sl.picks, _fitAthlete, { oneShot: (p2, sys, mt) => scanMeter.label(
+      { site: 'fit-judge', agentId, athleteId }, () => ai.oneShot(p2, sys, mt, ai.MODEL_FAST)) }).catch(() => null);
+    if (!r || !r.judged) return sl;
+    for (const d of r.dropped) { say(`${d.brand}: skipped, not a fit for ${athleteName} (${d.why})`);
+      tried.push({ brand: d.brand, result: 'skipped', stage: 'fit', reason: 'not a fit for this athlete: ' + d.why, lane: 'local', places: { found: false }, risk: 'normal' }); }
+    const top = r.picks.filter((c) => c.fitScore).slice(0, 3).map((c) => `${c.brand_name} ${c.fitScore}/5`).join(', ');
+    say(`${athleteName}: ${r.judged} businesses judged for fit, best first${top ? ' (' + top + ')' : ''}; ${r.dropped.length} dropped`);
+    return { ...sl, picks: r.picks };
+  };
   // A SAME-NIGHT RETRY (fillAgent): the businesses whose mailbox check could
   // not run earlier tonight are the whole slate, and nothing new is drawn.
   const _retrying = Array.isArray(ctx.retryCands) && ctx.retryCands.length > 0;
@@ -1306,13 +1321,15 @@ async function _fillAthlete(pool, ctx, nightFaults) {
     // contact's verified address.
     localOnly: FINDER.five() && !_mix,
     mix: _mix ? { tier: _mix.tier, seats: mixSeats() } : null,
-    limit: Math.max(open.length, 1) * Q.MAX_ATTEMPTS_PER_SLOT,
+    // A wider draw when the fit judge is on, so it has something to choose from.
+    limit: Math.max(open.length, 1) * Q.MAX_ATTEMPTS_PER_SLOT * (FJ.ON() && !dry ? 3 : 1),
     // The program cap is known before the slate is built. Passing it lets the
     // Scout drop program-only brands that cannot become a card tonight, instead
     // of handing them the athlete's attempts and rejecting them one by one.
     heldPrograms, programCap: Q.PROGRAM_SLOT_CAP,
   });
   for (const f of (slate.faults || [])) faultOf(f.service, f.reason, 'slate');
+  if (!_retrying) slate = await judgeFit(slate);
 
   // ── REFILL, RATHER THAN GO QUIET ─────────────────────────────────────────
   // The fill no longer stops when the slate is drained. When it needs more
@@ -1360,7 +1377,8 @@ async function _fillAthlete(pool, ctx, nightFaults) {
       exclude: [...knownBrands],
     });
     for (const f of (fresh.faults || [])) faultOf(f.service, f.reason, 'slate redraw');
-    const added = (fresh.picks || []).filter((c) => c && !knownBrands.has(bk(c.brand_name)));
+    const _judged = await judgeFit(fresh);
+    const added = (_judged.picks || []).filter((c) => c && !knownBrands.has(bk(c.brand_name)));
     for (const c of added) knownBrands.add(bk(c.brand_name));
     return { fresh, added };
   }

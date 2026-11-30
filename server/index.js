@@ -2646,7 +2646,7 @@ app.get('/api/agent/compliance/missing-state', requireAuth, async (req, res) => 
     const missing = [];
     for (const a of rows) {
       const athleteType = (a.athlete_type === 'pro' || a.athlete_type_data === 'pro') ? 'pro' : 'college';
-      const st = await compliance.stateCodeFor(store.pool, { athleteType, school: a.school, city: a.city });
+      const st = await compliance.stateCodeFor(store.pool, { athleteType, school: a.school, city: a.city, hometown: a.hometown });
       if (!st.stateCode) missing.push({ id: a.id, name: a.name, athleteType, school: a.school || '', city: a.city || '', fix: st.note });
     }
     res.json({ missing, total: rows.length, withState: rows.length - missing.length });

@@ -113,7 +113,7 @@ async function _buildBatch(pool, agentId, opts = {}) {
             l.sent_to_email, l.email_kind, l.angle, l.angle_key, l.category_key,
             l.touch_no, l.created_at, l.edited_before_approval,
             a.data->>'name' AS athlete_name,
-            a.data->>'school' AS school,
+            a.data->>'school' AS school, a.data->>'hometown' AS hometown,
             COALESCE(c.email, l.sent_to_email) AS to_email,
             q.lane, q.contact_name, q.contact_title,
             a.data AS athlete_data,
@@ -419,7 +419,7 @@ async function approveBatch(pool, agentId, opts = {}) {
             -- there is no to_email, and selecting one would throw here and take
             -- every approve down with it.
             l.sent_to_email, l.touch_no, l.parent_id, l.agent_id,
-            e.location AS biz_address, a.data->>'school' AS school
+            e.location AS biz_address, a.data->>'school' AS school, a.data->>'hometown' AS hometown
        FROM outreach_logs l
        JOIN athletes a ON a.id = l.athlete_id
        LEFT JOIN company_enrichment e ON e.id = l.enrichment_id
@@ -526,7 +526,7 @@ async function approveBatch(pool, agentId, opts = {}) {
   for (const r of rows) {
     try {
       const ax = (await pool.query(
-        `SELECT a.data->>'name' AS athlete_name, a.data->>'school' AS school, a.data->>'dob' AS dob,
+        `SELECT a.data->>'name' AS athlete_name, a.data->>'school' AS school, a.data->>'hometown' AS hometown, a.data->>'dob' AS dob,
                 a.data->>'over18' AS over18, a.data->'schoolRestrictions' AS school_restrictions,
                 a.athlete_type, a.data->>'athleteType' AS athlete_type_data, a.data->>'city' AS city,
                 (a.id IS NULL) AS athlete_missing,
@@ -814,7 +814,7 @@ async function complianceGate(pool, log, opts = {}) {
   // From the school for a college athlete, from the city for a pro -- and a
   // note saying which is missing when neither yields a state. evaluate() turns
   // that note into a block; it is never a quiet "no state rules applied".
-  const st = await compliance.stateCodeFor(pool, { athleteType, school: log.school, city: log.city });
+  const st = await compliance.stateCodeFor(pool, { athleteType, school: log.school, city: log.city, hometown: log.hometown });
   const stateCode = st.stateCode;
   if (stateCode) {
     for (const c of compliance.CATEGORIES) {
@@ -961,7 +961,7 @@ async function releaseDue(pool, opts = {}) {
 
   const due = (await pool.query(
     `SELECT l.*, a.data->>'name' AS athlete_name, e.location AS biz_address,
-            a.data->>'school' AS school, a.data->>'dob' AS dob,
+            a.data->>'school' AS school, a.data->>'hometown' AS hometown, a.data->>'dob' AS dob,
             a.data->>'over18' AS over18,
             a.data->'schoolRestrictions' AS school_restrictions,
             -- College or pro, and the pro's city: the gate resolves the state
