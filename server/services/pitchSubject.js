@@ -12,6 +12,10 @@
 // already written keeps the subject it was written with.
 function firstTouchSubject(brand, opts = {}) {
   const b = String(brand || '').trim() || 'your business';
+  // UNDER AN AGENT'S OWN SCRIPT (services/pitchWriter writeFramed): the two
+  // names, and nothing the agent did not say. Zane Hampton, Nov 30 2026, on
+  // "this endorsement opportunity": not how he talks.
+  if (opts.framedFor) return `${String(opts.framedFor).trim()} and ${b}`;
   return (opts.pro ? 'Endorsement opportunity for ' : 'NIL opportunity for ') + b;
 }
 

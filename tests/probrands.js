@@ -38,6 +38,25 @@ const mont = { name: 'Montorie Foster Jr.', athleteType: 'pro', sport: 'Football
   ok('a plain middle passes', good.length === 0, good);
   const pro = PW.framedBodyProblems('I am reaching out because our Kansas City Chiefs linebacker, Cooper McDonald, lives in boots and western wear. Cooper already has season-long partnerships with Wrangler and Sitka, and his posts on Instagram about the outdoors reach the people who buy your boots.', { athlete: { name: 'Cooper McDonald', athleteType: 'pro', sport: 'Football', team: 'Kansas City Chiefs', city: 'Kansas City, MO' } });
   ok('a middle that mentions posts is not refused as a post-only offer', !pro.some((x) => /social post/.test(x)), pro);
+  // NOTHING NOBODY CHECKED. The draft JohnMark stopped on, Nov 30 2026.
+  const mctx = { athlete: { name: 'Montorie Foster Jr.', athleteType: 'pro', sport: 'Football', position: 'Wide Receiver', team: 'Seattle Seahawks', city: 'Seattle, WA',
+    notes: 'Super Bowl LX champion. Licensed real estate agent. Featured on HBO Hard Knocks.', contentNiche: ['faith', 'business'], contentThemes: 'faith, business' } };
+  const lie = PW.framedBodyProblems("I am reaching out because our Seattle Seahawks Wide Receiver, Montorie Foster Jr., is someone whose audience and values align well with what a restaurant like Due' Cucina Italiana represents. Montorie is a Super Bowl LX champion who was featured on HBO Hard Knocks and is widely known in the Seattle market, while also posting regularly about faith and business.", mctx);
+  ok('"audience and values align" is sent back', lie.some((x) => /audience|align/.test(x)), lie);
+  ok('"widely known in the Seattle market" is sent back', lie.some((x) => /how well known/.test(x)), lie);
+  ok('"posting regularly about faith and business" is sent back', lie.some((x) => /posts about/.test(x)), lie);
+  const lie2 = PW.framedBodyProblems('I am reaching out because our Seattle Seahawks wide receiver, Montorie Foster Jr., is a Super Bowl LX champion. He brings a grounded, community-oriented presence that resonates with people in the city.', mctx);
+  ok('"grounded, community-oriented presence that resonates" is sent back', lie2.some((x) => /character/.test(x)) && lie2.some((x) => /resonates/.test(x)), lie2);
+  const lie3 = PW.framedBodyProblems("I am reaching out because our Seattle Seahawks wide receiver, Montorie Foster Jr., loves Due' Cucina Italiana. Montorie is a Super Bowl LX champion.", mctx);
+  ok('"loves the business" is sent back', lie3.some((x) => /likes or uses/.test(x)), lie3);
+  const truth = PW.framedBodyProblems("I am reaching out because our Seattle Seahawks wide receiver, Montorie Foster Jr., is a Super Bowl LX champion who was featured on HBO Hard Knocks. Montorie is also a licensed real estate agent, and we think he would be a great fit to represent Due' Cucina Italiana.", mctx);
+  ok('the true version passes', truth.length === 0, truth);
+  const thor = PW.framedBodyProblems('I am reaching out because our Kansas City Chiefs linebacker, Cooper McDonald, already has season-long partnerships with Wrangler, Oliver Cabell, and Sitka. Cooper is widely known as "Thor", and we think he would be a great fit to represent Joe\'s KC BBQ.', { athlete: { name: 'Cooper McDonald', athleteType: 'pro', sport: 'Football', team: 'Kansas City Chiefs', city: 'Kansas City, MO', notes: 'Widely known as "Thor".', partnerships: [{ brand: 'Wrangler' }, { brand: 'Oliver Cabell' }, { brand: 'Sitka' }] } });
+  ok('"widely known as Thor" stands: the agent said it', thor.length === 0, thor);
+  const shown = PW.framedPrompt({ athlete: mctx.athlete, business: { name: 'X', category: 'restaurant' } }, { intro: 'Intro line here for the test.', body: 'body [Athlete]', outro: 'Close line for the test.' });
+  ok('content tags are never shown to the writer under a script', !/faith/.test(shown), shown.slice(0, 600));
+  ok('the subject under a script is the two names', require('../server/services/pitchSubject').firstTouchSubject("Due' Cucina Italiana", { pro: true, framedFor: 'Montorie Foster Jr.' }) === "Montorie Foster Jr. and Due' Cucina Italiana");
+  ok('the house subject is unchanged', require('../server/services/pitchSubject').firstTouchSubject('Trak Shak') === 'NIL opportunity for Trak Shak');
   const job = require('fs').readFileSync(require('path').join(__dirname, '../server/jobs/outreachQueue.js'), 'utf8');
   ok('the fill gives a pro the pro mix and their named brands', /_proAthlete \? 'pro'/.test(job) && /proBrands'\)\.targetsFor\(_fitAthlete/.test(job) && /cand\.agentTarget \? null : await Fit\.research/.test(job));
   console.log(`probrands: ${n} passed`);
