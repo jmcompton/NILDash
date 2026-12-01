@@ -110,9 +110,7 @@ async function targetsFor(a, { oneShot, skip = [] } = {}) {
     for (const t of list) {
       const k = norm(t.brand);
       if (!k || seen.has(k) || partners.has(k)) continue;
-      // A brand the agent or the athlete named is theirs to pitch (the agent
-      // handles compliance); the block is for brands we suggest ourselves.
-      if (t.source === 'judgment' && (BLOCKED.test(t.brand) || BLOCKED.test(t.category || ''))) continue;
+      if (BLOCKED.test(t.brand) || BLOCKED.test(t.category || '')) continue;
       seen.add(k);
       out.push({
         brand_key: k, brand_name: t.brand, lane: 'national', pool: 'pro-targets', brandSize: 'national',

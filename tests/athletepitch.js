@@ -44,8 +44,7 @@ ok('"7 Brew" is coffee, not alcohol', !PB.BLOCKED.test('7 Brew') && PB.BLOCKED.t
   const t = await PB.targetsFor({ name: 'X', athleteBrands: ['7 Brew', 'Big Creek Brewery'] }, {
     oneShot: async () => JSON.stringify([{ brand: 'Lagunitas Brewing', why: 'test' }, { brand: 'Dutch Bros', why: 'coffee' }]) });
   const names = t.map((x) => x.brand_name);
-  ok('a brand the athlete named is pitched even if it is a brewery (the agent handles compliance)', names.includes('7 Brew') && names.includes('Big Creek Brewery'), names);
-  ok('a brewery we suggest ourselves is not', !names.includes('Lagunitas Brewing') && names.includes('Dutch Bros'), names);
+  ok('7 Brew is pitched, a brewery never is, even one named', names.includes('7 Brew') && !names.includes('Big Creek Brewery') && !names.includes('Lagunitas Brewing') && names.includes('Dutch Bros'), names);
 
   // ── The pitch, written around Zane's words ────────────────────────────────
   let calls = 0, seen = '';
