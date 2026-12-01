@@ -1637,8 +1637,8 @@ Return ONLY JSON:
   "body": "the middle paragraph only"
 }
 
-If nothing real connects this athlete and this business, return instead:
-{ "skip": true, "reason": "one short sentence" }`;
+${ctx.business && ctx.business.agentNamed ? `The agent chose ${ctx.business.name || 'this business'} for this athlete themselves. Do not skip it for lack of a connection: write the plain line, "we think <first name> would be a great fit to represent <business>", with the athlete's facts.` : `If nothing real connects this athlete and this business, return instead:
+{ "skip": true, "reason": "one short sentence" }`}`;
 }
 
 // What the model may see about the athlete under an agent's script: the

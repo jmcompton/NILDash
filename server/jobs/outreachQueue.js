@@ -2284,6 +2284,7 @@ async function _fillAthlete(pool, ctx, nightFaults) {
               ...(_mixFit ? { evidence: _mixFit.lines } : {}),
               isFranchise: false,
               isLocal: false,   // a brand programme: no verified-Instagram local line
+              agentNamed: !!cand.agentTarget,
             },
             athlete: { ...(ctx.athleteProfile || { name: athleteName }), partnershipCount,
             partnerships: (ctx.athleteRow && ctx.athleteRow.partnerships) || null,
@@ -2934,6 +2935,7 @@ async function _fillAthlete(pool, ctx, nightFaults) {
             inHometown: cand.hometown || null,
             // The verified-Instagram line (pitchWriter.igVerifiedLine) is for local businesses only.
             isLocal: !cand.lane || cand.lane === 'local' || cand.lane === 'hometown',
+            agentNamed: !!cand.agentTarget,
           },
           athlete: { ...(ctx.athleteProfile || { name: athleteName }), partnershipCount,
             partnerships: (ctx.athleteRow && ctx.athleteRow.partnerships) || null,

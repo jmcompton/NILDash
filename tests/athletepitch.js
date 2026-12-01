@@ -77,5 +77,10 @@ ok('"7 Brew" is coffee, not alcohol', !PB.BLOCKED.test('7 Brew') && PB.BLOCKED.t
   const html = fs.readFileSync(path.join(root, 'public/index.html'), 'utf8');
   ok('the athlete form has the brand lists and the pitch', /id="a_athletebrands"/.test(html) && /id="a_targetbrands"/.test(html) && /id="a_pitchscript"/.test(html));
 
+  const fr = { intro: 'Intro line here for the test.', body: 'body [Athlete]', outro: 'Close line for the test.' };
+  const eli = { name: 'Elijah Thomas', school: 'Oklahoma', sport: 'Football' };
+  ok('a business the agent chose is not skipped for lack of a connection', /Do not skip it/.test(PW.framedPrompt({ athlete: eli, business: { name: 'Boomarang Diner', agentNamed: true } }, fr))
+    && /return instead/.test(PW.framedPrompt({ athlete: eli, business: { name: 'Other Diner' } }, fr)));
+  ok('the nightly writer tells it which businesses the agent chose', (q.match(/agentNamed: !!cand\.agentTarget/g) || []).length === 2);
   console.log(`athletepitch: ${n} passed`);
 })().catch((e) => { console.error(e); process.exit(1); });
