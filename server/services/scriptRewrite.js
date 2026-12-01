@@ -7,20 +7,23 @@
 // agent's opening and close, for the same business and the same person. A
 // draft the writer cannot redo is left exactly as it was.
 // -> { ok, rewritten, kept: [{ brand, why }], total } | { ok: false, why }
-async function rewriteWaitingInScript(pool, agentId, deps = {}) {
+// opts.athleteId: only that athlete's drafts (their own pitch was just saved).
+async function rewriteWaitingInScript(pool, agentId, deps = {}, opts = {}) {
   const job = require('../jobs/outreachQueue');
   const ai = require('../ai');
   const PW = require('./pitchWriter');
   const AgentName = require('./agentName');
   const AS = require('./agentScript');
-  const script = await AS.forAgent(pool, agentId);
-  if (!script || !AS.frame(script)) return { ok: false, why: 'no script with a fixed opening and close on file' };
+  // The agent's script, and (Dec 1 2026) an athlete's own pitch ahead of it.
+  const agentWide = await AS.forAgent(pool, agentId);
+  const only = opts.athleteId ? String(opts.athleteId) : null;
   const rows = (await pool.query(
     `SELECT q.id, q.athlete_id, q.brand_name, q.contact_name, q.business_category, q.outreach_log_id, q.lane
        FROM outreach_queue q JOIN outreach_logs l ON l.id = q.outreach_log_id
       WHERE q.agent_id = $1 AND q.state = 'queued' AND q.sent_at IS NULL AND q.channel = 'email'
         AND l.status = 'draft' AND l.approved_at IS NULL AND l.sent_at IS NULL
-      ORDER BY q.athlete_id, q.slot`, [agentId])).rows;
+        AND ($2::text IS NULL OR q.athlete_id = $2)
+      ORDER BY q.athlete_id, q.slot`, [agentId, only])).rows;
   const oneShot = deps.oneShot || ((p2, sys, mt) => ai.oneShot(p2, sys, mt, ai.MODEL_GEN, { prose: true }));
   const byAthlete = new Map();
   let rewritten = 0; const kept = [];
@@ -39,6 +42,8 @@ async function rewriteWaitingInScript(pool, agentId, deps = {}) {
       byAthlete.set(r.athlete_id, a);
     }
     if (!a || !a.first) { kept.push({ brand: r.brand_name, why: 'the athlete or the agent name could not be read' }); continue; }
+    const script = AS.forAthlete(a.row) || agentWide;
+    if (!script || !AS.frame(script)) { kept.push({ brand: r.brand_name, why: 'no script with a fixed opening and close on file' }); continue; }
     const greet = PW.firstNameOf(r.contact_name || '') || null;
     if (!greet) { kept.push({ brand: r.brand_name, why: 'no first name to greet' }); continue; }
     let pitch = null;
@@ -47,7 +52,7 @@ async function rewriteWaitingInScript(pool, agentId, deps = {}) {
         business: { name: r.brand_name, category: r.business_category || null, ownerName: r.contact_name, greetFirstName: greet,
           isLocal: !r.lane || r.lane === 'local' || r.lane === 'hometown' },
         athlete: { ...a.profile, partnershipCount: 0, partnerships: a.row.partnerships || a.profile.partnerships || null, creator: !!a.row.creator,
-          instagramHandle: a.row.instagramHandle || null },
+          instagramHandle: a.row.instagramHandle || null, athleteBrands: a.row.athleteBrands || null },
         agentFirstName: a.first, channel: 'email', agentScript: script,
       }, { oneShot });
     } catch (e) { pitch = { skipped: true, reason: e.message }; }

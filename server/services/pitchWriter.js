@@ -1184,7 +1184,39 @@ function _positionRule(a) {
   return ' (no position on file: do not name, guess or imply one)';
 }
 
-function describeAthlete(a) {
+// ── THE CURRENT SEASON, NOT LAST ONE ────────────────────────────────────────
+// Zane Hampton, Dec 1 2026: Evan's pitch quoted his 2025 season while his 2026
+// one was on file. When the stats name more than one season, only the sentences
+// about the latest one go to the writer. A class year ("Class of 2028") and a
+// year still to come are not seasons.
+function currentSeasonOnly(text, now) {
+  const s = String(text || '');
+  const thisYear = (now ? new Date(now) : new Date()).getFullYear();
+  const yearsIn = (t) => (String(t).replace(/\bclass of\s+20\d\d\b/gi, '').match(/\b20\d\d\b/g) || [])
+    .map(Number).filter((y) => y <= thisYear);
+  const all = yearsIn(s);
+  if (new Set(all).size < 2) return s;
+  const latest = Math.max(...all);
+  const parts = s.split(/(?<=[.;])\s+/);
+  return parts.filter((p) => { const ys = yearsIn(p); return !ys.length || ys.includes(latest); }).join(' ').trim();
+}
+
+// The brands the athlete asked for (athleteBrands), as plain names.
+function askedBrands(a) {
+  const v = a && a.athleteBrands;
+  const raw = Array.isArray(v) ? v : String(v || '').split(/[,\n;]/);
+  return raw.map((x) => String((x && typeof x === 'object' ? x.brand : x) || '').trim()).filter(Boolean).slice(0, 20);
+}
+const _bnorm = (x) => String(x || '').toLowerCase().replace(/&/g, 'and').replace(/[^a-z0-9]+/g, '');
+function businessIsAsked(a, businessName) {
+  const b = _bnorm(businessName);
+  if (!b) return false;
+  return askedBrands(a).some((x) => { const k = _bnorm(x); return k && (k === b || (k.length >= 4 && (b.includes(k) || k.includes(b)))); });
+}
+
+function describeAthlete(a0) {
+  const a = { ...(a0 || {}) };
+  if (a.stats) a.stats = currentSeasonOnly(a.stats);
   const L = [];
   const isPro = a.athleteType === 'pro';
   L.push('Name: ' + a.name);
@@ -1297,6 +1329,8 @@ function describeAthlete(a) {
   }
   if (a.productWants) L.push('Wants to work with: ' + a.productWants);
   if (a.notes) L.push('Notes: ' + a.notes);
+  { const asked = askedBrands(a); if (asked.length) L.push('Brands ' + (String(a.name || '').split(/\s+/)[0] || 'the athlete') + ' has asked to work with: ' + asked.join(', ')
+    + '. Only for a business on this list may you say it is a dream partnership of theirs or that they asked to work with it.'); }
   return L.join('\n');
 }
 
@@ -1566,7 +1600,8 @@ RULES:
 - Refer to the athlete by name or first name. No link, no handle.
 - For a professional athlete never say NIL, college or student-athlete.
 - Never say the athlete is "building", "building out", "growing" or "looking to add" partnerships, endorsements or a portfolio, and never refer to "this year" or "this season". Say what the athlete already is and has.
-- Never call it an "opportunity", and never offer to "learn more".`;
+- Never call it an "opportunity", and never offer to "learn more".
+- If THE ATHLETE block lists this business among the brands the athlete has asked to work with, you may say "<business> is a dream partnership of his" (or hers). Never say that, or that they asked for it, about any other business.`;
 
 function framedPrompt(ctx, frame) {
   return `THE BUSINESS
@@ -1590,7 +1625,7 @@ HOW THE AGENT WROTE THE MIDDLE, as a pattern. Square brackets are blanks:
 ${frame.body}
 >>>
 
-Write the middle for THIS business and THIS athlete, in that pattern and voice. Start the way the agent does ("I am reaching out because our ...") and name the athlete, the position and the team or school in the first sentence. For a content creator there is no team or position: write "our creator, <name>" or "our <what they make>, <name>". Fill nothing you do not have: if you have no partners to name, leave that sentence out. Never leave a bracket.
+Write the middle for THIS business and THIS athlete, in that pattern and voice. Start the way the agent's pattern starts${/^\s*I am reaching out because/i.test(frame.body) ? ' ("I am reaching out because our ...")' : ''}. ${introNamesAthlete(frame, ctx.athlete) ? 'The opening already introduces the athlete: do not introduce them again.' : 'Name the athlete, the position and the team or school in the first sentence. For a content creator there is no team or position: write "our creator, <name>" or "our <what they make>, <name>".'}${patternSentences(frame) <= 1 ? ' The agent wrote the middle as one sentence: write one, or two at most.' : ''} Fill nothing you do not have: if you have no partners to name, leave that sentence out. Never leave a bracket.
 
 Return ONLY JSON:
 {
@@ -1631,7 +1666,8 @@ const UNCHECKED = [
   [/\b(loves?|is a (big |huge )?fan of|frequents?|eats at|shops at|swears by|regular at)\b/i, 'says the athlete likes or uses the business'],
 ];
 function uncheckedClaims(text, athlete) {
-  const t = String(text || '');
+  // "I would love to discuss" is the agent talking, not a claim about the athlete.
+  const t = String(text || '').replace(/\b(I|we)( would|'d)? love to\b/gi, '');
   const notes = String((athlete && athlete.notes) || '') + ' ' + String((athlete && athlete.stats) || '');
   const out = [];
   for (const [re, why] of UNCHECKED) {
@@ -1643,7 +1679,15 @@ function uncheckedClaims(text, athlete) {
 }
 
 const _LEAGUES = /\b(NFL|NBA|MLB|NHL|WNBA|NCAA|ESPN|HBO|UFC|PGA|LPGA|NASCAR|HVAC|BBQ|USA)\b/g;
-function framedBodyProblems(body, ctx) {
+function patternSentences(frame) {
+  return frame && frame.body ? sentenceCount(String(frame.body)) : 2;
+}
+// An athlete's own pitch (Cameron Schmidt's) introduces them in the opening.
+function introNamesAthlete(frame, athlete) {
+  const name = String((athlete && athlete.name) || '').trim().toLowerCase();
+  return !!(frame && name && String(frame.intro || '').toLowerCase().includes(name));
+}
+function framedBodyProblems(body, ctx, frame) {
   const t = String(body || '').trim();
   if (!t) return ['empty paragraph'];
   const isPro = !!(ctx.athlete && ctx.athlete.athleteType === 'pro');
@@ -1655,10 +1699,16 @@ function framedBodyProblems(body, ctx) {
     // how the athlete represents brands was read as a post-only offer and a
     // Director of Partnership Marketing at a boot brand was thrown away
     // (Nov 30 2026).
-    .filter((x) => !/sentences, (minimum|maximum) is/.test(x) && !/too long for a DM/.test(x) && !/proposes only a social post/.test(x));
+    .filter((x) => !/sentences, (minimum|maximum) is/.test(x) && !/too long for a DM/.test(x) && !/proposes only a social post/.test(x)
+      // An athlete's own pitch names them in the opening (Cameron Schmidt's).
+      && !(introNamesAthlete(frame, ctx.athlete) && /^never names the athlete/.test(x)));
   const n = sentenceCount(t);
   if (n > 4) problems.push(`${n} sentences in the middle, maximum is four`);
-  if (n < 2) problems.push(`${n} sentence in the middle, minimum is two`);
+  // The agent's pattern sets the floor: Zane's middle for a creator is one line.
+  const minN = patternSentences(frame) <= 1 ? 1 : 2;
+  if (n < minN) problems.push(`${n} sentence in the middle, minimum is ${minN === 1 ? 'one' : 'two'}`);
+  if (/\bdream (partnership|partner|brand|collab\w*)\b|\basked (us )?to work with\b/i.test(t)
+    && !businessIsAsked(ctx.athlete, ctx.business && ctx.business.name)) problems.push('calls it a dream partnership, but the athlete never named this brand');
   if (t.length > 750) problems.push('the middle is too long (keep it under 90 words)');
   if (/\?/.test(t)) problems.push("asks a question (the agent's close does that)");
   if (/^(hi|hello|hey|dear)\b/i.test(t)) problems.push('starts with a greeting (the greeting is added for you)');
@@ -1687,11 +1737,12 @@ async function writeFramed(ctx, opts, frame, agentFirst, greetFirstName) {
   let usedLine = 0;
   const judge = (j) => {
     const body = autoRepair(String((j && j.body) || '')).trim();
-    const problems = framedBodyProblems(body, ctx);
+    const problems = framedBodyProblems(body, ctx, frame);
     const f = verifyAthleteFacts(body, ctx.athlete, { businessNumbers: [ctx.business && ctx.business.userRatingCount].filter(Boolean) });
     const e = checkEvidence(body, _evidence, j && j.evidenceUsed);
     usedLine = e.used || 0;
-    return { body, problems: problems.concat(f.ok ? [] : f.problems, e.ok ? [] : e.problems) };
+    const fp = (f.ok ? [] : f.problems).filter((x) => !(introNamesAthlete(frame, ctx.athlete) && /^never names the athlete/.test(x)));
+    return { body, problems: problems.concat(fp, e.ok ? [] : e.problems) };
   };
   let j = await attempt('');
   if (!j) return { skipped: true, reason: 'the writer returned nothing usable', error: true };
@@ -1904,7 +1955,7 @@ async function learnedAngles(pool, categoryKey, opts = {}) {
 }
 
 module.exports = {
-  writePitch, writeFramed, framedPrompt, framedBodyProblems, framedAthlete, uncheckedClaims, lintMessage, autoRepair, containsPrice, verifyAthleteFacts, checkEvidence, evidenceOf, BUSINESS_CLAIMS,
+  writePitch, writeFramed, framedPrompt, framedBodyProblems, currentSeasonOnly, businessIsAsked, askedBrands, framedAthlete, uncheckedClaims, lintMessage, autoRepair, containsPrice, verifyAthleteFacts, checkEvidence, evidenceOf, BUSINESS_CLAIMS,
   playbookFor, describeBusiness, describeAthlete,
   buildPrompt, sentenceCount, stripSignOff, learnedAngles,
   signsOffAs, repairSignOff, firstNameOf, askProblem, repairAsk,

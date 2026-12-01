@@ -1,0 +1,82 @@
+'use strict';
+// node tests/athletepitch.js
+// Zane Hampton, Dec 1 2026: his own pitch for one athlete (Cameron Schmidt),
+// the brands an athlete asked for pitched first, and the current season only.
+const assert = require('assert');
+const fs = require('fs');
+const path = require('path');
+const AS = require('../server/services/agentScript');
+const PW = require('../server/services/pitchWriter');
+const PB = require('../server/services/proBrands');
+let n = 0; const ok = (m, c, d) => { if (!c) { console.error('FAIL', m, d === undefined ? '' : JSON.stringify(d)); process.exit(1); } n++; };
+
+const INTRO = "I am the Head of Marketing at KMM Sports Borchetta Entertainment. We are the sports division of Big Machine (Riley Green's Label). We represent the most viral basketball creator on the internet right now: Cameron Schmidt (https://www.instagram.com/thecameronschmidt/). Cam posted a video recently that has over 100 MILLION views (Video (https://www.instagram.com/reel/DfalSTXhaXN/)), and in the last 30 days, he has delivered over 150 MILLION views.";
+const MIDDLE = '7 Brew is a dream partnership of his and I would love to discuss creative integration.';
+const OUTRO = 'Cam recently partnered with Nike on a campaign and has a ton of travel coming up, but he is based in OKC. I would love to discuss a collaboration! Let me know if you would like to see his analytics.';
+const CAM_SCRIPT = `Hi Taylor,\n\n${INTRO}\n\n${MIDDLE}\n\n${OUTRO}`;
+
+const cam = { name: 'Cameron Schmidt', athleteType: 'pro', creator: true, position: 'Basketball content', city: 'Oklahoma City, OK',
+  stats: '160,639,664 views across his content in the last 30 days.', notes: 'Recently partnered with Nike on a campaign.',
+  athleteBrands: ['7 Brew', 'Chipotle'], pitchScript: CAM_SCRIPT };
+
+// ── An athlete's own pitch ───────────────────────────────────────────────────
+ok("an athlete's own pitch is read", AS.forAthlete(cam) === AS.clean(CAM_SCRIPT));
+ok('no pitch, or too short, is none', AS.forAthlete({}) === null && AS.forAthlete({ pitchScript: 'Hi there' }) === null);
+const f = AS.frame(CAM_SCRIPT);
+ok("Cam's pitch is read as opening, middle, close", f && f.intro === INTRO && f.body === MIDDLE && f.outro === OUTRO, f);
+ok('Zane\'s view counts are not read as a price', !PW.containsPrice(CAM_SCRIPT, {}), PW.containsPrice(CAM_SCRIPT, {}));
+
+// ── The current season ───────────────────────────────────────────────────────
+const evan = 'Class of 2028. 1,227 receiving yards through 10 games in 2026. Had 900 yards in 2025. Ranked the No. 1 football player in New Mexico.';
+const cur = PW.currentSeasonOnly(evan, '2026-12-01');
+ok('last season is dropped', !/2025|900/.test(cur), cur);
+ok('the class year, this season and the undated facts stay', /Class of 2028/.test(cur) && /1,227/.test(cur) && /No\. 1/.test(cur), cur);
+ok('one season on file is left alone', PW.currentSeasonOnly('Class of 2028. 1,227 yards in 2026.', '2026-12-01') === 'Class of 2028. 1,227 yards in 2026.');
+
+// ── Brands the athlete asked for ─────────────────────────────────────────────
+ok('7 Brew is one Cam asked for', PW.businessIsAsked(cam, '7 Brew Coffee') && PW.businessIsAsked(cam, '7 Brew'));
+ok('Starbucks is not', !PW.businessIsAsked(cam, 'Starbucks'));
+const list = PB.fromAgent({ athleteBrands: '7 Brew, Chipotle', targetBrands: ['Gatorade'] });
+ok("the athlete's brands come first, then the agent's", list.map((x) => x.brand).join('|') === '7 Brew|Chipotle|Gatorade' && list[0].source === 'athlete' && list[2].source === 'agent', list);
+ok('"7 Brew" is coffee, not alcohol', !PB.BLOCKED.test('7 Brew') && PB.BLOCKED.test('Sierra Nevada Brewing'));
+
+(async () => {
+  const t = await PB.targetsFor({ name: 'X', athleteBrands: ['7 Brew', 'Big Creek Brewery'] }, {
+    oneShot: async () => JSON.stringify([{ brand: 'Lagunitas Brewing', why: 'test' }, { brand: 'Dutch Bros', why: 'coffee' }]) });
+  const names = t.map((x) => x.brand_name);
+  ok('a brand the athlete named is pitched even if it is a brewery (the agent handles compliance)', names.includes('7 Brew') && names.includes('Big Creek Brewery'), names);
+  ok('a brewery we suggest ourselves is not', !names.includes('Lagunitas Brewing') && names.includes('Dutch Bros'), names);
+
+  // ── The pitch, written around Zane's words ────────────────────────────────
+  let calls = 0, seen = '';
+  const one = (bodies) => async (prompt) => { seen = prompt; return JSON.stringify({ angle: 'a', angleKey: 'a', ask: 'a', confidence: 'strong', evidenceUsed: 0, body: bodies[Math.min(calls++, bodies.length - 1)] }); };
+  const seven = { name: '7 Brew', category: 'coffee', ownerName: 'Taylor Reed', greetFirstName: 'Taylor', isLocal: false };
+  const r = await PW.writePitch({ athlete: cam, business: seven, agentFirstName: 'Zane', agentScript: AS.forAthlete(cam), channel: 'email' }, { oneShot: one([MIDDLE]) });
+  ok('a one-line middle passes when Zane\'s middle is one line', r.skipped === false && calls === 1, r);
+  const p = r.message.split('\n\n');
+  ok("Zane's opening and close, word for word", p[0] === 'Hi Taylor,' && p[1] === INTRO && p[2] === MIDDLE && p[3] === OUTRO && p[4] === 'Zane', p);
+  ok('the model is told the opening already introduces Cam', /already introduces the athlete/.test(seen) && !/I am reaching out because our \.\.\./.test(seen));
+  ok('the model is shown the brands Cam asked for', /has asked to work with: 7 Brew, Chipotle/.test(seen));
+
+  calls = 0;
+  const star = { name: 'Starbucks', category: 'coffee', ownerName: 'Taylor Reed', greetFirstName: 'Taylor', isLocal: false };
+  const fine = 'We think Cam would be a great fit to represent Starbucks and I would love to discuss creative integration.';
+  const r2 = await PW.writePitch({ athlete: cam, business: star, agentFirstName: 'Zane', agentScript: AS.forAthlete(cam), channel: 'email' },
+    { oneShot: one(['Starbucks is a dream partnership of his and I would love to discuss creative integration.', fine]) });
+  ok('"dream partnership" for a brand Cam never named is sent back', r2.skipped === false && r2.retried === true
+    && /never named this brand/.test((r2.firstProblems || []).join(';')) && r2.message.includes(fine), r2);
+
+  // ── Wiring ────────────────────────────────────────────────────────────────
+  const root = path.join(__dirname, '..');
+  const q = fs.readFileSync(path.join(root, 'server/jobs/outreachQueue.js'), 'utf8');
+  ok("the nightly writer uses the athlete's pitch ahead of the agent's", (q.match(/agentScript'\)\.scriptFor\(pool, agentId, ctx\.athleteRow\)/g) || []).length === 2);
+  ok('and passes the brands the athlete asked for', (q.match(/athleteBrands: \(ctx\.athleteRow && ctx\.athleteRow\.athleteBrands\)/g) || []).length === 2);
+  const rw = fs.readFileSync(path.join(root, 'server/services/scriptRewrite.js'), 'utf8');
+  ok("waiting drafts are rewritten in the athlete's own pitch", /AS\.forAthlete\(a\.row\) \|\| agentWide/.test(rw));
+  const idx = fs.readFileSync(path.join(root, 'server/index.js'), 'utf8');
+  ok("saving an athlete's pitch rewrites that athlete's waiting drafts", /rewriteWaitingInScript\(store\.pool, _agent, \{\}, \{ athleteId: _ath \}\)/.test(idx));
+  const html = fs.readFileSync(path.join(root, 'public/index.html'), 'utf8');
+  ok('the athlete form has the brand lists and the pitch', /id="a_athletebrands"/.test(html) && /id="a_targetbrands"/.test(html) && /id="a_pitchscript"/.test(html));
+
+  console.log(`athletepitch: ${n} passed`);
+})().catch((e) => { console.error(e); process.exit(1); });

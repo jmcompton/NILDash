@@ -1,4 +1,15 @@
 'use strict';
+// A brand list from the form (comma separated) or an API (array).
+function _brandList(v) {
+  const raw = Array.isArray(v) ? v : String(v || '').split(/[,\n;]/);
+  return raw.map((x) => String(x || '').trim().slice(0, 80)).filter(Boolean).slice(0, 20);
+}
+// An athlete's own pitch (services/agentScript forAthlete), or nothing.
+function _pitchOf(v) {
+  const AS = require('./agentScript');
+  const s = AS.clean(v);
+  return s.length >= AS.MIN_LEN && s.length <= AS.MAX_LEN ? s : '';
+}
 // ── ONE WAY TO CREATE AN ATHLETE ─────────────────────────────────────────────
 //
 // POST /api/athletes and the assistant's add_athlete tool used to be two
@@ -206,7 +217,7 @@ async function createAthlete(user, body, opts) {
           // A CONTENT CREATOR an agency represents (Nov 30 2026): stored as a pro
           // (a city, no school, no NIL language) with this flag, and the brands
           // the agent named for them (services/proBrands).
-          creator, targetBrands } = b;
+          creator, targetBrands, athleteBrands, pitchScript } = b;
   const lookupSrc = (lookupSources && typeof lookupSources === 'object') ? lookupSources : null;
   if (!name || !sport) return { ok: false, status: 400, error: 'name and sport required' };
   // ── COLLEGE OR PRO ──────────────────────────────────────────────────────
@@ -273,7 +284,9 @@ async function createAthlete(user, body, opts) {
     id, agentId: user.id, name, sport, position: position || '',
     athleteType: isPro ? 'pro' : 'college',
     ...(isPro && creator ? { creator: true } : {}),
-    ...(Array.isArray(targetBrands) && targetBrands.length ? { targetBrands: targetBrands.map((x) => String(x).slice(0, 80)).slice(0, 20) } : {}),
+    ...(_brandList(targetBrands).length ? { targetBrands: _brandList(targetBrands) } : {}),
+    ...(_brandList(athleteBrands).length ? { athleteBrands: _brandList(athleteBrands) } : {}),
+    ...(_pitchOf(pitchScript) ? { pitchScript: _pitchOf(pitchScript) } : {}),
     school: isPro ? '' : (school || ''), schoolTier: schoolTier || 'p4-mid',
     // The pro's city ("Denver, CO") is the local lane's town and the state
     // the compliance gate rules on; the team is what the pitch names.

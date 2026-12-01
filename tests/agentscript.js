@@ -82,7 +82,7 @@ async function main() {
   // A bracket the model leaves behind never reaches a business (the placeholder backstop).
   ok('a leftover blank is dropped by the writer', !/\[Owner\]/.test(PW.autoRepair('Hi Dana,\nI represent [Athlete] here.\nWould you be open to a call?')));
   const OQ = fs.readFileSync(REPO + 'server/jobs/outreachQueue.js', 'utf8');
-  ok('both nightly writer calls pass the agent script', (OQ.match(/agentScript: await require\('\.\.\/services\/agentScript'\)\.forAgent\(pool, agentId\)/g) || []).length === 2);
+  ok('both nightly writer calls pass the agent script', (OQ.match(/agentScript: await require\('\.\.\/services\/agentScript'\)\.(forAgent\(pool, agentId\)|scriptFor\(pool, agentId, ctx\.athleteRow\))/g) || []).length === 2);
 
   // ── IMPROVE IT ────────────────────────────────────────────────────────
   OUT.push('-- improve --');

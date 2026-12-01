@@ -1873,8 +1873,30 @@ app.put('/api/athletes/:id', requireAuth, async (req, res) => {
       }
     }
   }
+  // ── THIS ATHLETE'S OWN PITCH AND BRAND LIST (Zane Hampton, Dec 1 2026) ──
+  // pitchScript: the agent's pitch for this one athlete, used ahead of their
+  // general script. athleteBrands: brands the athlete asked to work with, pitched
+  // first. targetBrands: other brands the agent wants pitched.
+  if ('pitchScript' in patch) {
+    const AS = require('./services/agentScript');
+    const ps = AS.clean(patch.pitchScript);
+    if (ps && ps.length < AS.MIN_LEN) return res.status(400).json({ error: 'That pitch is too short. Paste the whole message you send for this athlete.' });
+    if (ps.length > AS.MAX_LEN) return res.status(400).json({ error: `Keep the pitch under ${AS.MAX_LEN} characters.` });
+    patch.pitchScript = ps;
+  }
+  for (const k of ['athleteBrands', 'targetBrands']) {
+    if (!(k in patch)) continue;
+    const list = Array.isArray(patch[k]) ? patch[k] : String(patch[k] || '').split(/[,\n;]/);
+    patch[k] = list.map((x) => (x && typeof x === 'object' ? x : String(x || '').trim().slice(0, 80))).filter((x) => x && (typeof x === 'object' ? x.brand : x)).slice(0, 20);
+  }
+  const _pitchChanged = 'pitchScript' in patch && String(patch.pitchScript || '') !== String(existing.pitchScript || '');
   const updated = await store.saveAthlete(req.params.id, { ...existing, ...patch });
   res.json(updated);
+  if (_pitchChanged && patch.pitchScript) {
+    const _agent = existing.agentId, _ath = req.params.id;
+    setImmediate(() => require('./services/scriptRewrite').rewriteWaitingInScript(store.pool, _agent, {}, { athleteId: _ath })
+      .catch((e) => console.error('[athlete-pitch] rewrite failed:', e.message)));
+  }
 });
 
 // ── THE PROFILE FOR PITCHES (services/athleteProfile, ATHLETE_PROFILE_ON) ───

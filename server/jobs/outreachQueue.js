@@ -2289,6 +2289,7 @@ async function _fillAthlete(pool, ctx, nightFaults) {
             partnerships: (ctx.athleteRow && ctx.athleteRow.partnerships) || null,
             creator: !!(ctx.athleteRow && ctx.athleteRow.creator),
               instagramHandle: (ctx.athleteRow && ctx.athleteRow.instagramHandle) || null,
+              athleteBrands: (ctx.athleteRow && ctx.athleteRow.athleteBrands) || null,
               contentThemes: contentThemesOf(ctx.athleteRow, ctx.athleteProfile) },
             deal: pmatch,
             agentFirstName: ctx.agentFirstName || null,
@@ -2296,7 +2297,7 @@ async function _fillAthlete(pool, ctx, nightFaults) {
             channel: _mixRoute === 'email' ? 'email' : 'dm',
             learnedAngles: await PW.learnedAngles(pool, PW.playbookFor(cand.category || null).key).catch(() => []),
             // The agent's own script (services/agentScript), or null.
-            agentScript: await require('../services/agentScript').forAgent(pool, agentId),
+            agentScript: await require('../services/agentScript').scriptFor(pool, agentId, ctx.athleteRow),
           }, { oneShot: (p2, sys, mt) => scanMeter.label(
             { site: 'writer', agentId, athleteId, brand: cand.brand_name },
             () => ai.oneShot(p2, sys, mt, ai.MODEL_GEN, { prose: true })) });
@@ -2938,6 +2939,7 @@ async function _fillAthlete(pool, ctx, nightFaults) {
             partnerships: (ctx.athleteRow && ctx.athleteRow.partnerships) || null,
             creator: !!(ctx.athleteRow && ctx.athleteRow.creator),
             instagramHandle: (ctx.athleteRow && ctx.athleteRow.instagramHandle) || null,
+            athleteBrands: (ctx.athleteRow && ctx.athleteRow.athleteBrands) || null,
             contentThemes: contentThemesOf(ctx.athleteRow, ctx.athleteProfile) },
           deal: match,
           // The writer is told no figure (offerSuggest.forPitch): the card keeps it.
@@ -2952,7 +2954,7 @@ async function _fillAthlete(pool, ctx, nightFaults) {
           learnedAngles: await PW.learnedAngles(pool,
             PW.playbookFor((place && place.primaryType) || null).key).catch(() => []),
           // The agent's own script (services/agentScript), or null.
-          agentScript: await require('../services/agentScript').forAgent(pool, agentId),
+          agentScript: await require('../services/agentScript').scriptFor(pool, agentId, ctx.athleteRow),
         }, { oneShot: (p2, sys, mt) => scanMeter.label(
           { site: 'writer', agentId, athleteId, brand: cand.brand_name },
           () => ai.oneShot(p2, sys, mt, ai.MODEL_GEN, { prose: true })) });

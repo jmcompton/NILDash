@@ -90,6 +90,20 @@ async function forAgent(pool, agentId) {
   return v;
 }
 
+// ── ONE ATHLETE'S OWN PITCH ──────────────────────────────────────────────────
+// Zane Hampton, Dec 1 2026: "If it helps I can send a specific outreach for
+// each one." His pitch for Cameron Schmidt (the link to his page, the video,
+// the views, Nike, OKC) is nothing like his pitch for a linebacker, so one
+// script per agent could not hold it. An athlete's own pitch, saved on the
+// athlete, is used for that athlete ahead of the agent's.
+function forAthlete(row) {
+  const s = clean(row && row.pitchScript);
+  return s.length >= MIN_LEN && s.length <= MAX_LEN ? s : null;
+}
+async function scriptFor(pool, agentId, row) {
+  return forAthlete(row) || await forAgent(pool, agentId);
+}
+
 // ── IMPROVE IT ────────────────────────────────────────────────────────────────
 const IMPROVE_SYSTEM = `You help a sports agent improve the pitch email they send to local business owners, proposing a partnership with an athlete they represent. You are an editor, not a ghostwriter: the result must still sound like this agent wrote it.`;
 
@@ -189,5 +203,5 @@ Write THIS message for this business and this athlete. Keep the agent's wording,
 `;
 }
 
-module.exports = { ensureColumns, get, save, forAgent, improve, check, promptBlock, frame, improvePrompt, clean, MAX_LEN, MIN_LEN, MODEL,
+module.exports = { ensureColumns, get, save, forAgent, forAthlete, scriptFor, improve, check, promptBlock, frame, improvePrompt, clean, MAX_LEN, MIN_LEN, MODEL,
   _reset() { _cache.clear(); _ensured = false; } };

@@ -57,18 +57,29 @@ function athleteLines(a) {
   if (partners.length) L.push('Current partners (never suggest these): ' + partners.join(', '));
   if (Array.isArray(a.contentNiche) && a.contentNiche.length) L.push('Posts about: ' + a.contentNiche.join(', '));
   if (a.productWants) L.push('Wants to work with: ' + String(a.productWants).slice(0, 200));
+  { const asked = listOf(a.athleteBrands).map((x) => String(x.brand).trim()); if (asked.length) L.push('Has asked to work with (already on the list, suggest others like them): ' + asked.join(', ')); }
   return L.join('\n');
 }
 
-const BLOCKED = /\b(beer|brew\w*|vodka|whiskey|bourbon|tequila|wine|spirits|casino|sportsbook|betting|draftkings|fanduel|betmgm|caesars|vape|juul|zyn|tobacco|cigar|cannabis|dispensary|firearm|ammo|onlyfans)\b/i;
+// "brew" alone is coffee (7 Brew, Dutch Bros): only the alcohol words are blocked.
+const BLOCKED = /\b(beer|breweries|brewery|brewing|brewpub|vodka|whiskey|bourbon|tequila|wine|spirits|casino|sportsbook|betting|draftkings|fanduel|betmgm|caesars|vape|juul|zyn|tobacco|cigar|cannabis|dispensary|firearm|ammo|onlyfans)\b/i;
 
+function listOf(v) {
+  const raw = Array.isArray(v) ? v : String(v || '').split(/[,\n;]/);
+  return raw.map((x) => (typeof x === 'string' ? { brand: x } : x)).filter((x) => x && String(x.brand || '').trim());
+}
+// The brands the athlete asked for come first (Zane Hampton, Dec 1 2026: "if
+// an athlete gives him a list of brands, can he share it so the system targets
+// those"), then the ones the agent named.
 function fromAgent(a) {
-  const raw = Array.isArray(a && a.targetBrands) ? a.targetBrands : String((a && a.targetBrands) || '').split(/[,\n;]/);
-  return raw.map((x) => (typeof x === 'string' ? { brand: x } : x)).map((x) => ({
+  const mk = (x, why, source) => ({
     brand: String((x && x.brand) || '').trim().slice(0, 80), website: (x && x.website) ? String(x.website).trim().slice(0, 120) : null,
     category: (x && x.category) ? String(x.category).slice(0, 40) : null,
-    why: (x && x.why) ? String(x.why).slice(0, 200) : 'named by the agent for this athlete', source: 'agent',
-  })).filter((x) => x.brand);
+    why: (x && x.why) ? String(x.why).slice(0, 200) : why, source,
+  });
+  return listOf(a && a.athleteBrands).map((x) => mk(x, 'the athlete asked to work with this brand', 'athlete'))
+    .concat(listOf(a && a.targetBrands).map((x) => mk(x, 'named by the agent for this athlete', 'agent')))
+    .filter((x) => x.brand);
 }
 
 async function suggest(a, { oneShot } = {}) {
@@ -99,7 +110,9 @@ async function targetsFor(a, { oneShot, skip = [] } = {}) {
     for (const t of list) {
       const k = norm(t.brand);
       if (!k || seen.has(k) || partners.has(k)) continue;
-      if (BLOCKED.test(t.brand) || BLOCKED.test(t.category || '')) continue;
+      // A brand the agent or the athlete named is theirs to pitch (the agent
+      // handles compliance); the block is for brands we suggest ourselves.
+      if (t.source === 'judgment' && (BLOCKED.test(t.brand) || BLOCKED.test(t.category || ''))) continue;
       seen.add(k);
       out.push({
         brand_key: k, brand_name: t.brand, lane: 'national', pool: 'pro-targets', brandSize: 'national',
@@ -113,4 +126,4 @@ async function targetsFor(a, { oneShot, skip = [] } = {}) {
   return out;
 }
 
-module.exports = { targetsFor, suggest, fromAgent, athleteLines, SYSTEM, MAX_TARGETS };
+module.exports = { targetsFor, suggest, fromAgent, listOf, BLOCKED, athleteLines, SYSTEM, MAX_TARGETS };

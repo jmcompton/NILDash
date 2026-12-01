@@ -3722,6 +3722,20 @@ tbody td{padding:11px 14px;vertical-align:middle}
             <label class="form-label-sm">Products they already use and would take as compensation</label>
             <input class="input-sm" id="a_productwants" placeholder="e.g. Ghost energy, Lululemon, local smoothie spot">
           </div>
+          <div class="form-group-sm">
+            <label class="form-label-sm">Brands this athlete wants to work with</label>
+            <div style="font-size:10px;color:var(--muted);margin-bottom:6px">Pitched first. Separate with commas.</div>
+            <input class="input-sm" id="a_athletebrands" placeholder="e.g. 7 Brew, Chipotle, Nike">
+          </div>
+          <div class="form-group-sm">
+            <label class="form-label-sm">Other brands you want pitched</label>
+            <input class="input-sm" id="a_targetbrands" placeholder="e.g. Zillow, Realtor.com">
+          </div>
+          <div class="form-group-sm">
+            <label class="form-label-sm">Your pitch for this athlete (optional)</label>
+            <div style="font-size:10px;color:var(--muted);margin-bottom:6px">Paste the email you send for this athlete, with a blank line between your opening, the line about the business, and your close. Your opening and close go out word for word; we write the line about each business. Leave it empty to use your general pitch.</div>
+            <textarea class="input-sm" id="a_pitchscript" rows="8" style="resize:vertical;min-height:120px;font-family:inherit" placeholder="Hi [Owner],&#10;&#10;Your opening...&#10;&#10;The line about the business...&#10;&#10;Your close..."></textarea>
+          </div>
           <div class="form-group-sm" id="a_tier_wrap"><label class="form-label-sm">School Tier</label>
             <select class="select-sm" id="a_tier">
               <optgroup label="Power 4 — D1">
@@ -7293,12 +7307,19 @@ function apfCollect() {
   };
 }
 
+// This athlete's brand lists and own pitch (Zane Hampton, Dec 1 2026).
+function athleteBrandFields() {
+  const v = (id) => (document.getElementById(id) ? document.getElementById(id).value : '');
+  const list = (id) => v(id).split(/[,\n;]/).map((x) => x.trim()).filter(Boolean);
+  if (!document.getElementById('a_pitchscript')) return {};
+  return { athleteBrands: list('a_athletebrands'), targetBrands: list('a_targetbrands'), pitchScript: v('a_pitchscript').trim() };
+}
 function resetAthleteForm() {
   _editingAthleteId = null;
   _statFetchedSource = null;
   [
     'a_name', 'a_legal_name', 'a_pos', 'a_school', 'a_email', 'a_parent_email',
-    'a_ig', 'a_tt', 'a_eng', 'a_notes', 'a_handle', 'a_hometown', 'a_productwants',
+    'a_ig', 'a_tt', 'a_eng', 'a_notes', 'a_handle', 'a_hometown', 'a_productwants', 'a_athletebrands', 'a_targetbrands', 'a_pitchscript',
     'a_stats', 'a_transfer_reason', 'a_gpa', 'a_city', 'a_team',
     'a_ppg', 'a_rpg', 'a_apg', 'a_fgpct', 'a_bpg', 'a_spg', 'a_per', 'a_draft',
   ].forEach((id) => { const e = document.getElementById(id); if (e) e.value = ''; });
@@ -7464,6 +7485,10 @@ async function editAthlete(id) {
   const hometownEl = document.getElementById('a_hometown'); if (hometownEl) hometownEl.value = a.hometown || '';
   renderTagPicker('a_tags', Array.isArray(a.tags) ? a.tags : []);
   const pwEl = document.getElementById('a_productwants'); if (pwEl) pwEl.value = a.productWants || '';
+  const _brandText = (v) => (Array.isArray(v) ? v.map((x) => (x && typeof x === 'object' ? x.brand : x)).filter(Boolean).join(', ') : String(v || ''));
+  const abEl = document.getElementById('a_athletebrands'); if (abEl) abEl.value = _brandText(a.athleteBrands);
+  const tbEl = document.getElementById('a_targetbrands'); if (tbEl) tbEl.value = _brandText(a.targetBrands);
+  const psEl = document.getElementById('a_pitchscript'); if (psEl) psEl.value = a.pitchScript || '';
   _statFetchedSource = a.igStatsSource || null;  // preserve existing source unless re-fetched/edited
   renderStatSourceLabels(a);
   renderIgConnectPanel(a.id);
@@ -7647,6 +7672,7 @@ async function updateAthlete(id) {
     over18: !_pro && document.getElementById('a_over18') ? !!document.getElementById('a_over18').checked : undefined,
     tags: tagPickerValue('a_tags'),
     productWants: (document.getElementById('a_productwants') ? document.getElementById('a_productwants').value : '').trim(),
+    ...athleteBrandFields(),
     instagramHandle: (document.getElementById('a_handle') ? document.getElementById('a_handle').value : '').trim().replace(/^@+/, '').toLowerCase(),
     igStatsSource: _statFetchedSource || 'manual',
     // The profile for pitches (ATHLETE_PROFILE_ON); nothing when off.
@@ -7971,6 +7997,7 @@ async function addAthlete() {
         over18: !_pro && document.getElementById('a_over18') ? !!document.getElementById('a_over18').checked : undefined,
         tags: tagPickerValue('a_tags'),
         productWants: (document.getElementById('a_productwants') ? document.getElementById('a_productwants').value : '').trim(),
+        ...athleteBrandFields(),
         instagramHandle: (document.getElementById('a_handle') ? document.getElementById('a_handle').value : '').trim().replace(/^@+/, '').toLowerCase(),
         igStatsSource: _statFetchedSource || 'manual',
         // The profile for pitches (ATHLETE_PROFILE_ON); nothing when off.
@@ -7991,7 +8018,7 @@ async function addAthlete() {
     document.getElementById('kpi-clients').textContent = athletes.length;
     renderHomeClientCta();
     showToast(' ' + data.name + ' added to roster!');
-    ['a_name','a_legal_name','a_pos','a_school','a_city','a_team','a_email','a_parent_email','a_ig','a_tt','a_eng','a_notes','a_handle','a_hometown','a_productwants'].forEach(id => { const e = document.getElementById(id); if (e) e.value = ''; });
+    ['a_name','a_legal_name','a_pos','a_school','a_city','a_team','a_email','a_parent_email','a_ig','a_tt','a_eng','a_notes','a_handle','a_hometown','a_productwants','a_athletebrands','a_targetbrands','a_pitchscript'].forEach(id => { const e = document.getElementById(id); if (e) e.value = ''; });
     renderTagPicker('a_tags', []);
     const _o18 = document.getElementById('a_over18');
     if (_o18) { _o18.checked = false; delete _o18.dataset.touched; }
