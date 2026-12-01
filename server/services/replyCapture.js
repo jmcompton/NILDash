@@ -335,7 +335,33 @@ function verifyResendSignature({ payload, headers, secret, toleranceSeconds }) {
   });
 }
 
+// ── EVERY AGENT WHO SENDS GETS A REPLY ADDRESS ───────────────────────────────
+// It used to be handed out only on the manual send path (routes/outreach). An
+// agent whose every email went through the Closer (a done-for-you client) never
+// got one, so every email left with no Reply-To, every answer landed only in the
+// agent's own mailbox, and nothing told the founder (Nov 30 2026: a business
+// replied to KMM Sports and NILDash never knew). Both paths call this now.
+// The ladder is walked against the UNIQUE index: a duplicate is the loop's exit.
+async function ensureLocalPart(pool, agentId) {
+  const u = (await pool.query('SELECT name, email, reply_local_part FROM users WHERE id=$1', [agentId])).rows[0];
+  if (!u) return null;
+  if (u.reply_local_part) return u.reply_local_part;
+  for (const cand of localPartCandidates(u.name, u.email)) {
+    const r = await pool.query(
+      `UPDATE users SET reply_local_part=$2, updated_at=NOW() WHERE id=$1 AND reply_local_part IS NULL RETURNING reply_local_part`,
+      [agentId, cand]).catch((e) => (e.code === '23505' ? null : Promise.reject(e)));
+    if (r && r.rows[0]) { console.log(`[reply-capture] agent=${agentId} assigned ${r.rows[0].reply_local_part}@${REPLY_DOMAIN}`); return r.rows[0].reply_local_part; }
+    if (r && !r.rows[0]) {
+      const again = await pool.query('SELECT reply_local_part FROM users WHERE id=$1', [agentId]);
+      if (again.rows[0] && again.rows[0].reply_local_part) return again.rows[0].reply_local_part;
+    }
+  }
+  console.error(`[reply-capture] agent=${agentId} could not be assigned a reply address`);
+  return null;
+}
+
 module.exports = {
+  ensureLocalPart,
   REPLY_DOMAIN, LEGACY_TOKEN_DOMAIN, ENABLED, RESERVED_LOCAL_PARTS,
   tokenForLogId, logIdForToken, replyToAddressFor, logIdForReplyAddress,
   localPartFrom, localPartCandidates, agentReplyAddress,

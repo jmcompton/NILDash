@@ -116,7 +116,7 @@ const outSrc = fs.readFileSync(REPO + 'server/routes/outreach.js', 'utf8');
 ok('the send route records who it emailed', /sent_to_email=\$4/.test(outSrc));
 ok('the reply-to is the agent address, not a token', /agentReplyAddress\(await ensureReplyLocalPart/.test(outSrc));
 ok('the local part is claimed against the unique index, not a pre-flight SELECT',
-  /reply_local_part IS NULL RETURNING/.test(outSrc) && /23505/.test(outSrc));
+  /reply_local_part IS NULL RETURNING/.test((outSrc + fs.readFileSync(REPO + 'server/services/replyCapture.js', 'utf8'))) && /23505/.test((outSrc + fs.readFileSync(REPO + 'server/services/replyCapture.js', 'utf8'))));
 const inSrc = fs.readFileSync(REPO + 'server/routes/resendInbound.js', 'utf8');
 ok('the webhook drops mail that is not an agent address', /is not an agent address/.test(inSrc));
 ok('an ambiguous match is surfaced to the agent, not hidden', /match && match\.ambiguous/.test(inSrc));

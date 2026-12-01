@@ -852,29 +852,7 @@ router.get('/follow-ups', async (req, res) => {
 // would race two simultaneous signups into the same address. A duplicate-key
 // error is the loop's normal exit, not an exception.
 async function ensureReplyLocalPart(agentId) {
-  const cur = await pool.query('SELECT name, email, reply_local_part FROM users WHERE id=$1', [agentId]);
-  const u = cur.rows[0];
-  if (!u) return null;
-  if (u.reply_local_part) return u.reply_local_part;
-
-  for (const cand of replyCapture.localPartCandidates(u.name, u.email)) {
-    const r = await pool.query(
-      `UPDATE users SET reply_local_part=$2, updated_at=NOW()
-        WHERE id=$1 AND reply_local_part IS NULL RETURNING reply_local_part`,
-      [agentId, cand]
-    ).catch((e) => (e.code === '23505' ? null : Promise.reject(e)));
-    if (r && r.rows[0]) {
-      console.log(`[reply-capture] agent=${agentId} assigned ${r.rows[0].reply_local_part}@${replyCapture.REPLY_DOMAIN}`);
-      return r.rows[0].reply_local_part;
-    }
-    if (r && !r.rows[0]) {
-      // The row was set by a concurrent request between our SELECT and UPDATE.
-      const again = await pool.query('SELECT reply_local_part FROM users WHERE id=$1', [agentId]);
-      if (again.rows[0] && again.rows[0].reply_local_part) return again.rows[0].reply_local_part;
-    }
-  }
-  console.error(`[reply-capture] agent=${agentId} could not be assigned a reply address`);
-  return null;
+  return replyCapture.ensureLocalPart(pool, agentId);
 }
 
 async function sendViaEmailService(req, emailAccountId, toEmail, log) {

@@ -56,6 +56,12 @@ async function senderFor(pool, agentId, cache) {
         const u = await pool.query(
           `SELECT reply_local_part, name FROM users WHERE id = $1`, [agentId]);
         full.replyLocalPart = (u.rows[0] && u.rows[0].reply_local_part) || null;
+        // None yet: hand one out now (replyCapture.ensureLocalPart), so this
+        // email carries a Reply-To and the answer reaches NILDash too.
+        if (!full.replyLocalPart && replyCapture.ENABLED) {
+          try { full.replyLocalPart = await replyCapture.ensureLocalPart(pool, agentId); }
+          catch (e) { console.error(`[closer] agent=${agentId} reply address not assigned: ${e.message}`); }
+        }
         // Named in the CAN-SPAM footer's "why you got this" line. Absent is
         // fine: the line falls back to wording that names no one.
         full.senderName = (u.rows[0] && u.rows[0].name) || null;
