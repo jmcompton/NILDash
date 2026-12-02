@@ -1729,7 +1729,7 @@ function framedBodyProblems(body, ctx, frame) {
   // his full focus." And his real estate license in every pitch, grocery included.
   if (/\bon file\b|\bno (active |current )?(endorsement |brand |nil )?(partnerships?|deals?|sponsors?)\b|\b(full|undivided) (focus|attention)\b/i.test(t))
     problems.push('talks about what is on file or that he has no partners');
-  for (const [cred, field, label] of SIDE_CREDENTIALS) {
+  for (const [cred, field, label] of (ctx.business && ctx.business.name ? SIDE_CREDENTIALS : [])) {
     if (cred.test(t) && !field.test(String((ctx.business && ctx.business.name) || '') + ' ' + String((ctx.business && ctx.business.category) || '')))
       problems.push(`mentions ${label}, which has nothing to do with ${(ctx.business && ctx.business.name) || 'this business'}`);
   }

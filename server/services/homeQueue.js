@@ -216,7 +216,11 @@ async function buildHome(pool, agentId, opts = {}) {
             -- The over-18 checkbox that replaced the date-of-birth requirement.
             -- Without it here, who.over18 is undefined and the blocker below
             -- fires for every athlete who answered the question the new way.
-            a.data->>'over18' AS over18
+            a.data->>'over18' AS over18,
+            -- A pro is an adult: the compliance gate already treats them so
+            -- (compliance.ageFrom, pro). Dec 2 2026: Jamond Dubose's four NFL
+            -- players were blocked here for "no age on file".
+            COALESCE(a.data->>'athleteType', a.athlete_type) AS athlete_type
        FROM athletes a
       WHERE a.agent_id = $1
       ORDER BY a.created_at ASC`, [agentId]);
@@ -427,7 +431,7 @@ async function buildHome(pool, agentId, opts = {}) {
   // jsonb ->> returns TEXT, so the checkbox arrives as 'true'/'false', never a
   // boolean. Comparing to === true would have made this fix do nothing at all.
   const ageKnown = !!(who && (who.dob || who.over18 === 'true' || who.over18 === 'false'
-    || who.over18 === true || who.over18 === false));
+    || who.over18 === true || who.over18 === false || String(who.athlete_type || '').toLowerCase() === 'pro'));
   const blocked = !ageKnown && !!who;
 
   // ── WHAT WAS APPROVED, AND WHETHER IT HAS GONE ─────────────────────────

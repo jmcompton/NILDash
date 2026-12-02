@@ -78,7 +78,7 @@ const mont = { name: 'Montorie Foster Jr.', athleteType: 'pro', sport: 'Football
   ok('a college athlete gets only the brands the agent named', greydon.length === 1 && greydon[0].brand_name === 'Phenom Elite' && greydon[0].agentTarget);
   const job = require('fs').readFileSync(require('path').join(__dirname, '../server/jobs/outreachQueue.js'), 'utf8');
   ok('a creator\'s empty brand seat never goes to a local business', /if \(_mix\.tier === 'creator'\) \{ _mix\.backfill\.done = true; return false; \}/.test(job));
-  ok('a college athlete with named brands gets the local_named mix', /_namedTargets \? 'local_named'/.test(job) && /oneShot: !_proAthlete \? null/.test(job));
+  ok('a college athlete with named brands gets the local_named mix', /_namedTargets \? 'local_named'/.test(job) && /_proOneShot = !_proAthlete \? null/.test(job));
   ok('the fill gives a pro the pro mix and their named brands', /_proAthlete \? 'pro'/.test(job) && /proBrands'\)\.targetsFor\(_fitAthlete/.test(job) && /cand\.agentTarget \? null : await Fit\.research/.test(job));
   ok('a card for a named brand does not read a fit that was never researched', !/_mixFit\.reasons\.slice/.test(job) && /const _reasons = \(_mixFit && Array\.isArray\(_mixFit\.reasons\)/.test(job));
   console.log(`probrands: ${n} passed`);

@@ -83,10 +83,14 @@ function fromAgent(a) {
     .filter((x) => x.brand);
 }
 
-async function suggest(a, { oneShot } = {}) {
+// avoid: brands already tried for this athlete (Dec 2 2026: Cameron Schmidt was
+// handed the same seven every night, none reachable, and the night stopped).
+async function suggest(a, { oneShot, avoid = [] } = {}) {
   if (typeof oneShot !== 'function') return [];
   try {
-    const raw = await oneShot('THE ATHLETE\n' + athleteLines(a || {}), SYSTEM, 1400);
+    const av = [...new Set((avoid || []).map((x) => String(x || '').trim()).filter(Boolean))].slice(0, 80);
+    const raw = await oneShot('THE ATHLETE\n' + athleteLines(a || {})
+      + (av.length ? '\n\nALREADY TRIED FOR THIS ATHLETE: never name any of these, or another name for the same company:\n' + av.join(', ') : ''), SYSTEM, 1400);
     const s = String(raw || '').replace(/```json/gi, '').replace(/```/g, '');
     const i = s.indexOf('['), j = s.lastIndexOf(']');
     if (i < 0 || j <= i) return [];
@@ -103,9 +107,12 @@ async function suggest(a, { oneShot } = {}) {
 
 // -> slate candidates for the national lane, the agent's own first.
 // skip: brand names already held, tried or pitched (any spelling).
-async function targetsFor(a, { oneShot, skip = [] } = {}) {
+// tried: brands researched for this athlete lately and not placed. They keep
+// the model's suggestions moving; a brand the agent named is still tried.
+async function targetsFor(a, { oneShot, skip = [], tried = [] } = {}) {
   const partners = new Set((Array.isArray(a && a.partnerships) ? a.partnerships : []).map((p) => norm(p && p.brand)).filter(Boolean));
   const seen = new Set((skip || []).map(norm));
+  const triedK = new Set((tried || []).map(norm));
   const out = [];
   const take = (list) => {
     for (const t of list) {
@@ -121,7 +128,10 @@ async function targetsFor(a, { oneShot, skip = [] } = {}) {
     }
   };
   take(fromAgent(a));
-  if (out.length < MAX_TARGETS) take(await suggest(a, { oneShot }));
+  if (out.length < MAX_TARGETS) {
+    for (const k of triedK) seen.add(k);
+    take(await suggest(a, { oneShot, avoid: [...(skip || []), ...(tried || [])] }));
+  }
   return out;
 }
 

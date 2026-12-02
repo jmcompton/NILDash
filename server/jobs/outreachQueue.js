@@ -1356,13 +1356,37 @@ async function _fillAthlete(pool, ctx, nightFaults) {
   // ── A PRO'S NATIONAL BRANDS (services/proBrands) ─────────────────────────
   // The agent's own targets first, then brands chosen for who this athlete is.
   // They go to the front: the national seats are worked before the local ones.
+  // ── MORE NATIONAL BRANDS WHEN THE FIRST BATCH RUNS DRY (Dec 2 2026) ─────
+  // Cameron Schmidt was handed the same seven brands every night (Wilson,
+  // Spalding, BODYARMOR...). None had a reachable person, they were never
+  // carded, so they were never skipped, and the night ended at one card. Now a
+  // brand researched for this athlete in the last TRIED_DAYS days is not
+  // suggested again, and when the first batch is spent the picker is asked for
+  // a fresh one (up to MORE_BRAND_ROUNDS times per fill) before the night
+  // falls back to the generic national pool.
+  let _proHeld = [];
+  const _proOneShot = !_proAthlete ? null : (prompt, system, maxTok) => require('../scanMeter').label({ site: 'pro-brands', agentId, athleteId }, () => ai.oneShot(prompt, system, maxTok, ai.MODEL_GEN));
+  const _recentlyTried = async () => (await pool.query(
+    `SELECT DISTINCT brand_key FROM research_claims WHERE athlete_id = $1 AND night::text >= to_char(NOW() - INTERVAL '21 days', 'YYYY-MM-DD')`,
+    [String(athleteId)]).catch(() => ({ rows: [] }))).rows.map((r) => r.brand_key).filter(Boolean);
+  let _moreBrandRounds = 0;
+  const moreNationalBrands = async (exclude) => {
+    if (!_proAthlete || !_proOneShot || dry || _moreBrandRounds >= 2) return [];
+    _moreBrandRounds++;
+    const got = await require('../services/proBrands').targetsFor({ ..._fitAthlete, athleteBrands: [], targetBrands: [] },
+      { skip: [..._proHeld, ...(exclude || [])], tried: await _recentlyTried(), oneShot: _proOneShot }).catch(() => []);
+    if (got.length) say(`${athleteName}: ${got.length} more national brands to try (${got.slice(0, 6).map((t) => t.brand_name).join(', ')}${got.length > 6 ? ', …' : ''})`);
+    return got;
+  };
+
   if ((_proAthlete || _namedTargets) && _mix && !_retrying && !dry && mixSeats().national > 0) {
     try {
       // Every brand this athlete has ever had a card for: held, sent, skipped.
       const _held = (await pool.query(`SELECT DISTINCT brand_name FROM outreach_queue WHERE athlete_id = $1`, [athleteId]).catch(() => ({ rows: [] }))).rows.map((r) => r.brand_name).filter(Boolean);
-      const _targets = await require('../services/proBrands').targetsFor(_fitAthlete, { skip: _held,
+      _proHeld = _held;
+      const _targets = await require('../services/proBrands').targetsFor(_fitAthlete, { skip: _held, tried: await _recentlyTried(),
         // A college athlete gets only the brands the agent named.
-        oneShot: !_proAthlete ? null : (prompt, system, maxTok) => scanMeter.label({ site: 'pro-brands', agentId, athleteId }, () => ai.oneShot(prompt, system, maxTok, ai.MODEL_GEN)) });
+        oneShot: _proOneShot });
       if (_targets.length) {
         say(`${athleteName}: ${_targets.length} national brands to try (${_targets.slice(0, 6).map((t) => t.brand_name).join(', ')}${_targets.length > 6 ? ', …' : ''})`);
         slate = { ...slate, picks: _targets.concat((slate.picks || []).filter((c) => !c.lane || c.lane === 'local' || c.lane === 'hometown')) };
@@ -1699,6 +1723,13 @@ async function _fillAthlete(pool, ctx, nightFaults) {
     const { fresh: f, added } = await redraw();
     slate = f;
     if (added.length) { say(`${athleteName}: re-drew ${added.length} new candidate(s) from the pool (${why})`); return added; }
+    // A pro or creator gets a fresh batch of national brands, picked for them,
+    // before the generic national pool (which cannot size most brands).
+    if (!_mix || mixSeats().national > 0) {
+      const more = (await moreNationalBrands([...knownBrands])).filter((c) => !knownBrands.has(bk(c.brand_name)));
+      for (const c of more) knownBrands.add(bk(c.brand_name));
+      if (more.length) return more;
+    }
     for (;;) {
       if (rung === 0) rung = 1;             // rung 1 is the re-draw above
       const name = ladder_[rung];

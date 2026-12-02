@@ -101,5 +101,14 @@ ok('"7 Brew" is coffee, not alcohol', !PB.BLOCKED.test('7 Brew') && PB.BLOCKED.t
   ok('not in the New Balance pitch', /his real estate license, which has nothing to do with New Balance/.test(pr('New Balance', 'apparel')), pr('New Balance', 'apparel'));
   ok('"no active endorsement partnerships on file" is sent back', /on file/.test(PW.framedBodyProblems('Montorie Foster Jr. is a Super Bowl LX champion. He currently has no active endorsement partnerships on file, which means New Balance would have his full focus.', { athlete: mont, business: { name: 'New Balance' } }, fr).join(';')));
   ok('a design-build firm is not offered', !!PF.reason({ name: 'Schulte Design Build', lane: 'local', sport: 'football' }) && !!PF.reason({ name: 'Ace Roofing', lane: 'local', sport: 'football' }));
+  // Dec 2 2026: Cameron Schmidt was handed the same seven brands every night.
+  let asked = '';
+  const fresh = await PB.targetsFor({ name: 'Cameron Schmidt', creator: true }, { skip: ['Gatorade'], tried: ['wilson', 'spalding'],
+    oneShot: async (p) => { asked = p; return JSON.stringify([{ brand: 'Wilson', why: 'x' }, { brand: 'Spalding', why: 'x' }, { brand: 'Chipotle', why: 'x' }]); } });
+  ok('the picker is told what was already tried', /ALREADY TRIED FOR THIS ATHLETE/.test(asked) && /wilson/.test(asked) && /Gatorade/.test(asked), asked.slice(-200));
+  ok('and a brand tried lately is not handed back', fresh.map((x) => x.brand_name).join('|') === 'Chipotle', fresh);
+  const named = await PB.targetsFor({ name: 'Cooper', targetBrands: ['Lucchese'] }, { tried: ['lucchese'], oneShot: async () => '[]' });
+  ok('a brand the agent named is still tried', named.length === 1 && named[0].brand_name === 'Lucchese');
+  ok('when the first batch is spent, the fill asks for more before the generic pool', /const more = \(await moreNationalBrands\(\[\.\.\.knownBrands\]\)\)/.test(q));
   console.log(`athletepitch: ${n} passed`);
 })().catch((e) => { console.error(e); process.exit(1); });
