@@ -39,6 +39,16 @@ const OUTLETS = /(^|\.)(espn\.com|cbssports\.com|on3\.com|247sports\.com|foxspor
 const RUMOR = /\bhot seat\b|\bcould\b|\bmight\b|\bexpected to\b|\bcandidates?\b|\brumou?r|\bconsidering\b|\bpotential\b|\bpredict|\bshould\b|\bwho will\b|\blist of\b|\branking/i;
 const DEPARTURE = /\bfired\b|\bfires\b|\bresign|\bretire|\bparts? ways\b|\bdismiss|\bout as\b|\bleaves?\b|\bstep(s|ping)? down\b|\bterminated\b|\breliev/i;
 const MAX_AGE_DAYS = 10, DEDUPE_DAYS = 60;
+// HIRES (Dec 2026): a school with an open job on file gets its new head coach
+// filled in from the news the same way, behind the same outlet, naming and
+// date gates. A hire at a school with no departure on file is skipped: a
+// wrong "new head coach" is worse than a missing one.
+const HIRE_QUERIES = [
+  'hires head football coach',
+  'names new head football coach',
+  'introduces new head football coach',
+];
+const HIRE = /\bhires?\b|\bhired\b|\bnames?\b|\bnamed\b|\bintroduc|\bagree[sd]? to terms\b|\bnew head (football )?coach\b|\btabs\b|\blands\b/i;
 const chicagoDay = (d) => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Chicago' }).format(d || new Date());
 const centralHour = (now) => parseInt(new Intl.DateTimeFormat('en-US', { timeZone: 'America/Chicago', hour: 'numeric', hourCycle: 'h23' }).format(now), 10);
 const hostOf = (u) => { try { return new URL(u).hostname.replace(/^www\./, ''); } catch (_) { return ''; } };
@@ -74,6 +84,62 @@ Return ONLY JSON: {"departure":true|false,"school":"the college's name as writte
   const raw = await ai.oneShot(prompt, 'You read sports news and return strict JSON. When unsure, departure is false.', 300);
   const m = String(raw || '').match(/\{[\s\S]*\}/);
   return m ? JSON.parse(m[0]) : null;
+}
+
+// Gate 3 for a hire: the model reads the headline and snippet only.
+async function extractHire(item, deps = {}) {
+  if (deps.extractHire) return deps.extractHire(item);
+  const ai = require('../../ai');
+  const prompt = `A news headline and snippet follow. Decide if it reports that a specific college has HIRED (named, agreed to terms with) a new HEAD FOOTBALL COACH. Not an assistant or coordinator, not another sport, not a rumor, candidate list or "expected to" story.
+HEADLINE: ${JSON.stringify(item.title)}
+SNIPPET: ${JSON.stringify(item.snippet)}
+PUBLISHED: ${JSON.stringify(item.date)} (today is ${chicagoDay()})
+Return ONLY JSON: {"hire":true|false,"school":"the college's name as written","newCoach":"full name of the coach hired","date":"YYYY-MM-DD the day it was reported, or null"}`;
+  const raw = await ai.oneShot(prompt, 'You read sports news and return strict JSON. When unsure, hire is false.', 200);
+  const m = String(raw || '').match(/\{[\s\S]*\}/);
+  return m ? JSON.parse(m[0]) : null;
+}
+
+// Fill in the new head coach at schools whose job is open on file.
+async function runHires(pool, { now = new Date(), deps = {}, existing } = {}) {
+  const search = deps.search || serperNews;
+  const open = [...existing.values()].filter((c) => !c.newCoach);
+  const filled = [], skipped = [];
+  if (!open.length) return { filled, skipped };
+  const seen = new Set(), items = [];
+  for (const q of HIRE_QUERIES) {
+    let res = [];
+    try { res = await search(q); } catch (e) { console.warn('[portal/coach-watch] hire search:', e.message); }
+    for (const it of res) { if (it.link && !seen.has(it.link)) { seen.add(it.link); items.push(it); } }
+  }
+  const today = chicagoDay(now);
+  for (const it of items) {
+    const text = `${it.title} ${it.snippet}`;
+    if (RUMOR.test(it.title)) { skipped.push({ title: it.title, why: 'rumor' }); continue; }
+    if (!HIRE.test(text) || !/\bcoach/i.test(text)) { skipped.push({ title: it.title, why: 'not a hire' }); continue; }
+    // Only stories that name a school with an open job on file are read.
+    const hit = open.find((c) => text.toLowerCase().includes(String(c.school).toLowerCase()));
+    if (!hit) { skipped.push({ title: it.title, why: 'no open job on file in the story' }); continue; }
+    let x = null;
+    try { x = await extractHire(it, deps); } catch (e) { skipped.push({ title: it.title, why: 'could not read' }); continue; }
+    if (!x || x.hire !== true || !x.newCoach) { skipped.push({ title: it.title, why: 'not a head coach hire' }); continue; }
+    const school = Schools.canonical(x.school);
+    if (!school || school !== hit.school) { skipped.push({ title: it.title, why: 'school does not match the open job' }); continue; }
+    const host = hostOf(it.link);
+    if (!OUTLETS.test(host) && !schoolSite(host, school)) { skipped.push({ title: it.title, why: 'unknown outlet: ' + host }); continue; }
+    if (!text.includes(String(x.newCoach).split(' ').pop())) { skipped.push({ title: it.title, why: 'coach not in the story' }); continue; }
+    if (hit.coach && String(hit.coach).split(' ').pop().toLowerCase() === String(x.newCoach).split(' ').pop().toLowerCase()) { skipped.push({ title: it.title, why: 'same as the departed coach' }); continue; }
+    const date = /^\d{4}-\d{2}-\d{2}$/.test(String(x.date || '')) ? x.date : today;
+    const age = Math.round((Date.parse(today + 'T00:00:00Z') - Date.parse(date + 'T00:00:00Z')) / 86400000);
+    if (age < -1 || age > MAX_AGE_DAYS) { skipped.push({ title: it.title, why: 'too old: ' + date }); continue; }
+    if (Date.parse(date) < Date.parse(hit.date)) { skipped.push({ title: it.title, why: 'before the departure' }); continue; }
+    if (filled.some((f) => f.school === school)) continue;
+    const row = { school, coach: hit.coach, how: hit.how, date: hit.date, interim: hit.interim || null, newCoach: String(x.newCoach).slice(0, 80), source: it.link };
+    await Coaching.add(pool, row);
+    hit.newCoach = row.newCoach;
+    filled.push({ ...row, title: it.title });
+  }
+  return { filled, skipped };
 }
 
 // One pass. -> { added: [...], skipped: [{title, why}] }
@@ -114,16 +180,24 @@ async function run(pool, { now = new Date(), deps = {} } = {}) {
     await Coaching.add(pool, row);
     added.push({ ...row, title: it.title });
   }
-  if (added.length) {
+  // Hires: the open jobs (including any added just now) get their new coach.
+  for (const a of added) existing.set(a.school, { ...a });
+  let hires = { filled: [], skipped: [] };
+  try { hires = await runHires(pool, { now, deps, existing }); } catch (e) { console.warn('[portal/coach-watch] hires:', e.message); }
+  if (added.length || hires.filled.length) {
     try { require('./index').clearCache(); } catch (_) {}
     try {
-      const text = ['The Portal Room found these head coaching changes in the news and added them:', '',
-        ...added.map((a) => `- ${a.school}: ${a.coach || 'head coach'} ${a.how} ${a.date}. ${a.source}`), '',
-        'If one is wrong, tell Claude and it comes out (DELETE /api/admin/portal/coaching-change/<school>).'].join('\n');
-      await (deps.notify || notify)({ subject: `Portal Room: ${added.length} coaching change${added.length === 1 ? '' : 's'} added`, text });
+      const lines = [];
+      if (added.length) lines.push('The Portal Room found these head coaching changes in the news and added them:', '',
+        ...added.map((a) => `- ${a.school}: ${a.coach || 'head coach'} ${a.how} ${a.date}. ${a.source}`), '');
+      if (hires.filled.length) lines.push('New head coaches filled in:', '',
+        ...hires.filled.map((h) => `- ${h.school}: ${h.newCoach} hired (replacing ${h.coach || 'the old coach'}). ${h.source}`), '');
+      lines.push('If one is wrong, tell Claude and it comes out (DELETE /api/admin/portal/coaching-change/<school>).');
+      const n = added.length + hires.filled.length;
+      await (deps.notify || notify)({ subject: `Portal Room: ${n} coaching update${n === 1 ? '' : 's'}`, text: lines.join('\n') });
     } catch (e) { console.warn('[portal/coach-watch] notify:', e.message); }
   }
-  return { items: items.length, added, skipped };
+  return { items: items.length, added, skipped, hired: hires.filled, hireSkipped: hires.skipped };
 }
 
 async function notify(msg) {
@@ -156,4 +230,4 @@ async function tick(pool, { now = new Date(), deps = {} } = {}) {
   return r;
 }
 
-module.exports = { on, run, tick, remove, extract, QUERIES, OUTLETS, RUMOR, DEPARTURE };
+module.exports = { on, run, runHires, tick, remove, extract, extractHire, QUERIES, HIRE_QUERIES, OUTLETS, RUMOR, DEPARTURE, HIRE };
