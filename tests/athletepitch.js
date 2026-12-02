@@ -118,5 +118,9 @@ ok('"7 Brew" is coffee, not alcohol', !PB.BLOCKED.test('7 Brew') && PB.BLOCKED.t
   ok('a signature that does not open with the name keeps the sign-off', /Zane\n\nKMM Sports/.test(SIG.appendText('Hi,\n\nText.\n\nZane', SIG.signatureOf({ signature_text: 'KMM Sports\n555' }))));
   ok('an approved email waiting to send can be pulled back, a sent one never', /app\.post\('\/api\/agent\/closer\/pull\/:id'/.test(idx) && /status = 'approved' AND sent_at IS NULL AND cadence_stopped_at IS NULL/.test(idx));
   ok('and the release skips anything stopped', /status = 'approved' AND sent_at IS NULL AND cadence_stopped_at IS NULL/.test(fs.readFileSync(path.join(root, 'server/jobs/closerRelease.js'), 'utf8')));
+  // Dec 2 2026: "We should never be going back to 2 years ago."
+  ok('a 2024 line never reaches the writer in 2026', PW.dropOldSeasons('Named to the 2024 All-Rookie Team. Joined the 49ers in 2026. 1,052 career return yards.', '2026-12-02') === 'Joined the 49ers in 2026. 1,052 career return yards.');
+  ok('last season and a class year stay', PW.dropOldSeasons('Class of 2028. 900 yards in 2025.', '2026-12-02') === 'Class of 2028. 900 yards in 2025.');
+  ok('a pitch naming 2024 is sent back', /cites 2024/.test(PW.framedBodyProblems('I am reaching out because our 49ers returner, Brandon Codrington, made the 2024 All-Rookie Team. We think Brandon would be a great fit to represent Lids.', { athlete: { name: 'Brandon Codrington' }, business: { name: 'Lids' } }, fr).join(';')));
   console.log(`athletepitch: ${n} passed`);
 })().catch((e) => { console.error(e); process.exit(1); });
