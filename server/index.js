@@ -2601,6 +2601,23 @@ app.patch('/api/agent/closer/draft/:id', requireAuth, async (req, res) => {
 // Auto mode, per athlete or per lane. The route refuses a global scope outright
 // rather than offering one -- turning it on for one athlete is a different
 // decision from turning it on for a whole roster.
+// PULL BACK an approved email that has not gone yet (paced to a later send
+// time). Dec 2 2026: Ja'Marcus Ingram was waived the day before, and a pitch
+// calling him "our Houston Texans cornerback" was approved and waiting four
+// days to send, with no way to stop it. The release only sends rows with no
+// cadence stop, so this stops it for good; it never touches a sent email.
+app.post('/api/agent/closer/pull/:id', requireAuth, async (req, res) => {
+  try {
+    const agentId = req.session.userId;
+    const r = await store.pool.query(
+      `UPDATE outreach_logs SET cadence_stopped_at = NOW(), cadence_stop_reason = 'pulled back before it sent', updated_at = NOW()
+        WHERE id = $1 AND agent_id = $2 AND status = 'approved' AND sent_at IS NULL AND cadence_stopped_at IS NULL
+        RETURNING id, brand_name`, [String(req.params.id), agentId]);
+    if (!r.rows[0]) return res.status(404).json({ error: 'Nothing waiting to send under that id.' });
+    res.json({ ok: true, pulled: r.rows[0].id, brand: r.rows[0].brand_name });
+  } catch (e) { console.error('[closer/pull]', e.message); res.status(500).json({ error: 'Could not pull that back.' }); }
+});
+
 app.post('/api/agent/closer/auto-mode', requireAuth, async (req, res) => {
   try {
     const { scopeKind, scopeId, enabled } = req.body || {};

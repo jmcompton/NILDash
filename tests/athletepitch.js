@@ -111,5 +111,12 @@ ok('"7 Brew" is coffee, not alcohol', !PB.BLOCKED.test('7 Brew') && PB.BLOCKED.t
   ok('a brand the agent named is still tried', named.length === 1 && named[0].brand_name === 'Lucchese');
   ok('when the first batch is spent, the fill asks for more before the generic pool', /const more = \(await moreNationalBrands\(\[\.\.\.knownBrands\]\)\)/.test(q));
   ok('"is a Huckberry fanatic" is sent back', PW.uncheckedClaims('Cooper McDonald is a Huckberry fanatic.', { name: 'Cooper McDonald' }).length === 1);
+  // Dec 2 2026: Jamond's pitches were signed "Jamond" and then his signature.
+  const SIG = require('../server/services/signature');
+  const jsig = SIG.signatureOf({ signature_text: 'Jamond DuBose\nTrue Path Management\n555-0100' });
+  ok('one sign-off when the signature opens with the name', SIG.appendText('Hi Amber,\n\nDo you have time this week?\n\nJamond', jsig) === 'Hi Amber,\n\nDo you have time this week?\n\nJamond DuBose\nTrue Path Management\n555-0100');
+  ok('a signature that does not open with the name keeps the sign-off', /Zane\n\nKMM Sports/.test(SIG.appendText('Hi,\n\nText.\n\nZane', SIG.signatureOf({ signature_text: 'KMM Sports\n555' }))));
+  ok('an approved email waiting to send can be pulled back, a sent one never', /app\.post\('\/api\/agent\/closer\/pull\/:id'/.test(idx) && /status = 'approved' AND sent_at IS NULL AND cadence_stopped_at IS NULL/.test(idx));
+  ok('and the release skips anything stopped', /status = 'approved' AND sent_at IS NULL AND cadence_stopped_at IS NULL/.test(fs.readFileSync(path.join(root, 'server/jobs/closerRelease.js'), 'utf8')));
   console.log(`athletepitch: ${n} passed`);
 })().catch((e) => { console.error(e); process.exit(1); });

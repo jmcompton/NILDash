@@ -93,12 +93,36 @@ function renderHtml(sig, opts = {}) {
 // each of those is a chance to append a second copy. Appending twice is the
 // obvious failure and it reaches a real business, so the check is on the text
 // itself rather than on a flag somebody has to remember to clear.
+// ── ONE SIGN-OFF, NOT TWO ────────────────────────────────────────────────────
+// Dec 2 2026, Jamond Dubose's pitches ended "Jamond" and then, right under it,
+// his signature "Jamond DuBose / True Path Management / phone". When the
+// signature opens with the name the message was signed with, the bare
+// first-name line goes and the signature signs the message.
+function firstWordOf(sig) {
+  const line = String((sig && sig.text) || '').split('\n').map((x) => x.trim()).find(Boolean) || '';
+  return (line.split(/\s+/)[0] || '').toLowerCase().replace(/[^a-z'-]/g, '');
+}
+const _signoff = (w) => w && w.length >= 2;
+function dropSignoffText(b, sig) {
+  const w = firstWordOf(sig);
+  if (!_signoff(w)) return b;
+  const m = b.match(/\n\s*([A-Za-z][A-Za-z'-]*)\s*$/);
+  return m && m[1].toLowerCase() === w ? b.slice(0, m.index).replace(/\s+$/, '') : b;
+}
+function dropSignoffHtml(h, sig) {
+  const w = firstWordOf(sig);
+  if (!_signoff(w)) return h;
+  const m = h.match(/(?:<p>\s*([A-Za-z][A-Za-z'-]*)\s*<\/p>|<br\s*\/?>\s*([A-Za-z][A-Za-z'-]*))\s*$/i);
+  const word = m && (m[1] || m[2]);
+  return word && word.toLowerCase() === w ? h.slice(0, m.index).replace(/\s+$/, '') : h;
+}
+
 function appendText(body, sig) {
   const b = String(body == null ? '' : body).replace(/\s+$/, '');
   const block = renderText(sig);
   if (!block) return b;
   if (b && b.indexOf(block) !== -1) return b;      // already signed
-  return b + '\n\n' + block;
+  return dropSignoffText(b, sig) + '\n\n' + block;
 }
 
 function appendHtml(html, sig, opts = {}) {
@@ -106,7 +130,7 @@ function appendHtml(html, sig, opts = {}) {
   const block = renderHtml(sig, opts);
   if (!block) return h;
   if (h && h.indexOf(block) !== -1) return h;
-  return h + '<br><br>' + block;
+  return dropSignoffHtml(h, sig) + '<br><br>' + block;
 }
 
 module.exports = {
