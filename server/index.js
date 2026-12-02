@@ -1301,7 +1301,7 @@ app.get('/api/health', (req, res) => {
 
 // ── Auth routes ────────────────────────────────────────────────
 app.post('/api/auth/signup', async (req, res) => {
-  const { name, email, password, role, trial, tier, period, tryToken } = req.body;
+  const { name, email, password, role, trial, tier, period, tryToken, agreed } = req.body;
   if (!name || !email || !password || !role)
     return res.status(400).json({ error: 'All fields required' });
   if (!['agent', 'university'].includes(role))
@@ -1336,6 +1336,17 @@ app.post('/api/auth/signup', async (req, res) => {
     } catch (e) {
       console.error('[signup] referral attribution failed (ignored):', e.message);
     }
+  }
+
+  // The service agreement (/agreement): who accepted which version, and when.
+  if (agreed === true || agreed === 'true') {
+    try {
+      await store.pool.query(`ALTER TABLE users ADD COLUMN IF NOT EXISTS agreement_version TEXT`);
+      await store.pool.query(`ALTER TABLE users ADD COLUMN IF NOT EXISTS agreement_accepted_at TIMESTAMPTZ`);
+      await store.pool.query(`ALTER TABLE users ADD COLUMN IF NOT EXISTS agreement_ip TEXT`);
+      await store.pool.query(`UPDATE users SET agreement_version = $2, agreement_accepted_at = NOW(), agreement_ip = $3 WHERE id = $1`,
+        [id, AGREEMENT_VERSION, String(req.headers['x-forwarded-for'] || req.ip || '').split(',')[0].trim().slice(0, 60)]);
+    } catch (e) { console.error('[signup] agreement record failed:', e.message); }
   }
 
   req.session.userId = id;
@@ -12697,6 +12708,13 @@ app.get('/privacy', (req, res) => {
 // ── Terms of service ─────────────────────────────────────────
 app.get('/terms', (req, res) => {
   res.sendFile(path.join(__dirname, '..', 'public', 'terms.html'));
+});
+
+// The Master Services Agreement every agent accepts at sign-up (a checkbox on
+// the form; /api/auth/signup records the version and time). Dec 2026.
+const AGREEMENT_VERSION = '2026-12-02';
+app.get('/agreement', (req, res) => {
+  res.sendFile(path.join(__dirname, 'views', 'agreement.html'));
 });
 
 // ── Unsubscribe ──────────────────────────────────────────────

@@ -1823,6 +1823,10 @@ tbody td{padding:11px 14px;vertical-align:middle}
               </button>
             </div>
           </div>
+          <label style="display:flex;gap:8px;align-items:flex-start;font-size:12px;line-height:1.5;margin:4px 0 12px;cursor:pointer;opacity:.9">
+            <input type="checkbox" id="signupAgree" style="margin-top:3px">
+            <span>I agree to the NILDash <a href="/agreement" target="_blank" rel="noopener" style="color:#16a34a">Service Agreement</a>, including how athlete data is protected.</span>
+          </label>
           <button class="btn-primary" id="signupBtn" onclick="doSignup()">Create Account</button>
           <div class="auth-error" id="signupError"></div>
         </div>
@@ -5939,6 +5943,9 @@ async function doSignup() {
   const btn = document.getElementById('signupBtn');
   const err = document.getElementById('signupError');
   err.textContent = '';
+  // The service agreement must be accepted (the box under the form).
+  const _agree = document.getElementById('signupAgree');
+  if (_agree && !_agree.checked) { err.textContent = 'Please agree to the Service Agreement to continue.'; return; }
   btn.disabled = true; btn.textContent = 'Creating account...';
   try {
     const _email = document.getElementById('signupEmail').value.trim();
@@ -5958,6 +5965,7 @@ async function doSignup() {
         // The plan picked on the homepage plan cards (tiered pricing on only).
         tier: window.__mktPlan ? window.__mktPlan.tier : undefined,
         period: window.__mktPlan ? window.__mktPlan.period : undefined,
+        agreed: !!(_agree && _agree.checked),
       }),
     });
     const data = await r.json();

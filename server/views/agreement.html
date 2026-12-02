@@ -1,0 +1,446 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Service Agreement | NILDash</title>
+<link rel="icon" type="image/png" href="/images/nildash-icon-120x120.png">
+<link rel="apple-touch-icon" href="/images/nildash-icon-120x120.png">
+<link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@300;400;500;600;700;800;900&display=swap" rel="stylesheet">
+<style>
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+
+:root{
+  --bg:#0A0E1A;
+  --surface:#141929;
+  --surface2:#1E2540;
+  --border:rgba(255,255,255,0.08);
+  --border2:rgba(255,255,255,0.14);
+  --text:#F0F4FF;
+  --muted:rgba(240,244,255,0.45);
+  --accent:#84CC16;
+  --accent-dark:#6BAE10;
+  --green:#16a34a;
+}
+
+html{scroll-behavior:smooth}
+
+body{
+  background:var(--bg);
+  color:var(--text);
+  font-family:'DM Sans',sans-serif;
+  font-size:15px;
+  line-height:1.75;
+  min-height:100vh;
+}
+
+/* ── Header ──────────────────────────────────────────────── */
+.site-header{
+  background:var(--surface);
+  border-bottom:1px solid var(--border);
+  padding:0 24px;
+  position:sticky;
+  top:0;
+  z-index:100;
+}
+.header-inner{
+  max-width:800px;
+  margin:0 auto;
+  height:60px;
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:16px;
+}
+.wordmark{
+  font-family:'DM Sans',sans-serif;
+  font-size:19px;
+  font-weight:900;
+  letter-spacing:-0.5px;
+  color:#fff;
+  text-decoration:none;
+  line-height:1;
+  display:flex;
+  flex-direction:column;
+}
+.wordmark em{
+  font-style:normal;
+  color:var(--accent);
+}
+.wordmark-sub{
+  font-size:7.5px;
+  font-weight:600;
+  letter-spacing:2.5px;
+  text-transform:uppercase;
+  color:rgba(255,255,255,0.3);
+  margin-top:3px;
+}
+.back-link{
+  display:inline-flex;
+  align-items:center;
+  gap:6px;
+  color:var(--muted);
+  font-size:12px;
+  font-weight:500;
+  text-decoration:none;
+  padding:7px 14px;
+  border:1px solid var(--border);
+  border-radius:6px;
+  transition:color 0.15s, border-color 0.15s, background 0.15s;
+  white-space:nowrap;
+}
+.back-link:hover{
+  color:var(--text);
+  border-color:var(--border2);
+  background:var(--surface2);
+}
+.back-link svg{flex-shrink:0}
+
+/* ── Page wrapper ────────────────────────────────────────── */
+.page{
+  max-width:800px;
+  margin:0 auto;
+  padding:56px 24px 96px;
+}
+
+/* ── Hero ────────────────────────────────────────────────── */
+.hero{
+  margin-bottom:52px;
+  padding-bottom:36px;
+  border-bottom:1px solid var(--border);
+}
+.hero-eyebrow{
+  font-size:10px;
+  font-weight:700;
+  letter-spacing:0.16em;
+  text-transform:uppercase;
+  color:var(--accent);
+  margin-bottom:14px;
+}
+.hero-title{
+  font-size:clamp(28px,5vw,42px);
+  font-weight:900;
+  letter-spacing:-0.03em;
+  color:#fff;
+  line-height:1.1;
+  margin-bottom:14px;
+}
+.hero-meta{
+  font-size:13px;
+  color:var(--muted);
+  display:flex;
+  flex-wrap:wrap;
+  gap:4px 20px;
+}
+.hero-meta span{display:inline-flex;align-items:center;gap:5px}
+
+/* ── Section ─────────────────────────────────────────────── */
+.section{
+  margin-bottom:44px;
+}
+.section:last-of-type{
+  margin-bottom:0;
+}
+.section-number{
+  font-size:9px;
+  font-weight:700;
+  letter-spacing:0.14em;
+  text-transform:uppercase;
+  color:var(--accent);
+  margin-bottom:8px;
+}
+.section-title{
+  font-size:18px;
+  font-weight:800;
+  color:#fff;
+  letter-spacing:-0.02em;
+  margin-bottom:16px;
+  padding-bottom:10px;
+  border-bottom:1px solid var(--border);
+}
+.section p{
+  color:rgba(240,244,255,0.80);
+  margin-bottom:14px;
+  font-size:14.5px;
+}
+.section p:last-child{
+  margin-bottom:0;
+}
+.section ul,.section ol{
+  color:rgba(240,244,255,0.80);
+  padding-left:20px;
+  margin-bottom:14px;
+  font-size:14.5px;
+}
+.section ul li,.section ol li{
+  margin-bottom:7px;
+  padding-left:4px;
+}
+.section ul li:last-child,.section ol li:last-child{
+  margin-bottom:0;
+}
+.highlight-box{
+  background:var(--surface);
+  border:1px solid var(--border);
+  border-left:3px solid var(--accent);
+  border-radius:0 8px 8px 0;
+  padding:16px 20px;
+  margin:18px 0;
+  font-size:13.5px;
+  color:rgba(240,244,255,0.85);
+  line-height:1.6;
+}
+.highlight-box strong{
+  color:#fff;
+  font-weight:700;
+}
+
+/* ── Contact card ────────────────────────────────────────── */
+.contact-card{
+  background:var(--surface);
+  border:1px solid var(--border2);
+  border-radius:10px;
+  padding:24px 28px;
+  margin-top:20px;
+  display:flex;
+  flex-wrap:wrap;
+  gap:8px 32px;
+}
+.contact-row{
+  display:flex;
+  align-items:center;
+  gap:8px;
+  font-size:13.5px;
+  color:rgba(240,244,255,0.75);
+}
+.contact-row a{
+  color:var(--accent);
+  text-decoration:none;
+  transition:color 0.15s;
+}
+.contact-row a:hover{color:var(--accent-dark)}
+
+/* ── Footer ──────────────────────────────────────────────── */
+.page-footer{
+  margin-top:64px;
+  padding-top:28px;
+  border-top:1px solid var(--border);
+  display:flex;
+  flex-wrap:wrap;
+  align-items:center;
+  justify-content:space-between;
+  gap:12px;
+  font-size:12px;
+  color:var(--muted);
+}
+.page-footer a{
+  color:var(--muted);
+  text-decoration:none;
+  transition:color 0.15s;
+}
+.page-footer a:hover{color:var(--text)}
+
+@media(max-width:600px){
+  .page{padding:36px 18px 72px}
+  .hero{margin-bottom:36px;padding-bottom:28px}
+  .section-title{font-size:16px}
+  .contact-card{padding:18px 20px}
+}
+</style>
+</head>
+<body>
+
+<!-- ── Header ──────────────────────────────────────────────────── -->
+<header class="site-header">
+  <div class="header-inner">
+    <a href="/" class="wordmark">
+      <img src="/images/nildash-logo-header.png" alt="NILDash" style="height:40px;width:auto;">
+    </a>
+    <a href="/" class="back-link">
+      <svg width="13" height="13" viewBox="0 0 13 13" fill="none" xmlns="http://www.w3.org/2000/svg">
+        <path d="M8 2L4 6.5L8 11" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+      </svg>
+      Back to NILDash
+    </a>
+  </div>
+</header>
+
+<!-- ── Page ────────────────────────────────────────────────────── -->
+<main class="page">
+
+  <div class="hero">
+    <div class="hero-eyebrow">Legal</div>
+    <h1 class="hero-title">Master Services Agreement</h1>
+    <div class="hero-meta">
+      <span>
+        <svg width="13" height="13" viewBox="0 0 13 13" fill="none"><rect x="1" y="2" width="11" height="10" rx="1.5" stroke="currentColor" stroke-width="1.2"/><path d="M1 5h11" stroke="currentColor" stroke-width="1.2"/><path d="M4 1v2M9 1v2" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"/></svg>
+        Version 2026-12-02 · Last updated: December 2, 2026
+      </span>
+      <span>
+        <svg width="13" height="13" viewBox="0 0 13 13" fill="none"><circle cx="6.5" cy="6.5" r="5.5" stroke="currentColor" stroke-width="1.2"/><path d="M6.5 4v3l2 1.5" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"/></svg>
+        Compton Group LLC
+      </span>
+    </div>
+  </div>
+
+    <div class="section">
+    <div class="section-number">Section 01</div>
+    <h2 class="section-title">Agreement</h2>
+    <p>
+      This Master Services Agreement (the "Agreement") is between <strong>Compton Group LLC</strong>, a Georgia limited liability company doing business as NILDash ("NILDash"), and the agent or agency that creates an account (the "Client"). It takes effect when the Client checks the box agreeing to it at sign-up, or signs it. It sits alongside the <a href="/terms" style="color:var(--accent);text-decoration:none;">Terms of Service</a> and the <a href="/privacy" style="color:var(--accent);text-decoration:none;">Privacy Policy</a>. Where they conflict, this Agreement controls for Clients.
+    </p>
+    <p>
+      This Agreement is a plain-language summary of how we work together. If your agency needs a signed copy with an order form, email <a href="mailto:john@comptongroupllc.com" style="color:var(--accent);text-decoration:none;">john@comptongroupllc.com</a>.
+    </p>
+  </div>
+
+  <div class="section">
+    <div class="section-number">Section 02</div>
+    <h2 class="section-title">The Service</h2>
+    <p>
+      <strong>Done-for-you NIL outreach.</strong> NILDash finds businesses that may be a good fit for each of the Client's athletes, finds a contact at each, drafts first-touch outreach from the pitch the Client approves, and sends approved outreach and follow-ups from the email account the Client connects. The Client approves the pitch and may review any message before it goes out.
+    </p>
+    <p>
+      <strong>Done-for-you portal outreach.</strong> For a Client's athlete entering the college football transfer portal, NILDash ranks programs by need at the athlete's position, builds a one-page profile the Client approves, and sends introductions from the Client's connected email to staff at the programs the Client chooses.
+    </p>
+    <p>
+      NILDash may improve or change features over time. It will not make a change that materially reduces the core Service during a paid term without telling the Client first.
+    </p>
+  </div>
+
+  <div class="section">
+    <div class="section-number">Section 03</div>
+    <h2 class="section-title">License and users</h2>
+    <p>
+      During the term, NILDash grants the Client a non-exclusive, non-transferable right for its authorized users to use the Service for the Client's own business. Each login belongs to one person and may not be shared. The Client can add or remove team members at any time.
+    </p>
+    <p>
+      The Client will not resell or sublicense the Service; copy, reverse engineer, or build a competing product from it; bulk-export NILDash's business database for use outside the Service; or use the Service to send spam or to break any law.
+    </p>
+  </div>
+
+  <div class="section">
+    <div class="section-number">Section 04</div>
+    <h2 class="section-title">Client responsibilities</h2>
+    <p>
+      The Client keeps its logins secure and is responsible for what its users do in the Service.
+    </p>
+    <p>
+      The Client confirms it represents the athletes it adds, has the right to share their information, and may send outreach on their behalf.
+    </p>
+    <p>
+      The Client is responsible for NIL and recruiting compliance for its athletes, including school, conference, state and NIL Go reporting rules and, for high school athletes, their state association's rules.
+    </p>
+  </div>
+
+  <div class="section">
+    <div class="section-number">Section 05</div>
+    <h2 class="section-title">Fees and free trial</h2>
+    <p>
+      <strong>Free trial.</strong> New Clients get 14 days free. No payment card is required to start. When the trial ends, the Client chooses a paid plan or its access pauses. Nothing is charged automatically.
+    </p>
+    <p>
+      <strong>Fees.</strong> After the trial, the Client pays the monthly or yearly fee for the plan it chooses on the website, billed in advance through Stripe, unless a different price was agreed in writing. Plans are priced by the number of athletes on the roster. Fees are in US dollars and do not include taxes.
+    </p>
+    <p>
+      <strong>Price changes.</strong> NILDash gives at least 30 days' notice by email before changing a Client's price. The Client can cancel before the new price applies.
+    </p>
+    <p>
+      <strong>Late payment.</strong> If a payment fails and is not fixed within 10 days of notice, NILDash may pause access until it is paid.
+    </p>
+  </div>
+
+  <div class="section">
+    <div class="section-number">Section 06</div>
+    <h2 class="section-title">Term and cancellation</h2>
+    <p>
+      This Agreement continues month to month, or year to year on a yearly plan, until either party ends it. The Client can cancel at any time with written notice, email included. Cancellation takes effect at the end of the current paid period. Fees already paid are not refunded.
+    </p>
+    <p>
+      Either party may end this Agreement right away if the other materially breaks it and does not fix the problem within 10 days of written notice. When it ends, NILDash stops sending for the Client and disconnects the Client's email account.
+    </p>
+  </div>
+
+  <div class="section">
+    <div class="section-number">Section 07</div>
+    <h2 class="section-title">Confidentiality</h2>
+    <p>
+      Each party keeps the other's non-public business information confidential, uses it only to carry out this Agreement, and shares it only with people who need it and are bound to keep it confidential. This does not cover information that is already public, already known, or required to be disclosed by law. These duties last for 2 years after the Agreement ends.
+    </p>
+  </div>
+
+  <div class="section">
+    <div class="section-number">Section 08</div>
+    <h2 class="section-title">Your data and security</h2>
+    <p>
+      <strong>The Client owns Client Data</strong>: athlete names and rosters, media kit content, connected email accounts, contacts and messages. NILDash uses Client Data only to provide the Service to that Client. NILDash never sells Client Data, never shares it with other clients, and never uses a Client's roster to market to those athletes or to other agencies.
+    </p>
+    <p>
+      <strong>Access.</strong> Access to Client Data is limited to NILDash's owner and anyone working for NILDash who needs it to run the Service and is bound by confidentiality. Each Client's data is kept separate from other Clients' data.
+    </p>
+    <p>
+      <strong>Security.</strong> NILDash uses reasonable safeguards, including encrypted connections, password-protected accounts, and secure token-based connections to the Client's email account. NILDash never stores the Client's email password. The Client can disconnect its email account at any time.
+    </p>
+    <p>
+      <strong>Deletion.</strong> Within 30 days after the Agreement ends, or sooner if the Client asks in writing, NILDash deletes Client Data, except what it must keep by law or for billing records. The Client can ask for an export first.
+    </p>
+    <p>
+      <strong>Service providers.</strong> NILDash uses a small number of providers to run the Service: hosting (Railway), payments (Stripe), system email (Resend), AI writing and research (Anthropic), and contact search and email verification tools. Each receives only what it needs.
+    </p>
+    <p>
+      <strong>Incidents.</strong> If NILDash learns Client Data was accessed without authorization, it will tell the Client within 72 hours and take reasonable steps to contain it.
+    </p>
+    <p>
+      NILDash's business database and outreach results, apart from Client Data, belong to NILDash. Anonymous, combined usage data that does not identify the Client or its athletes may be used to improve the Service.
+    </p>
+  </div>
+
+  <div class="section">
+    <div class="section-number">Section 09</div>
+    <h2 class="section-title">NILDash is not an agent</h2>
+    <p>
+      NILDash is a software and outreach service. It is not an athlete agent. It does not represent athletes, negotiate deals, set prices, or sign contracts for anyone. It sends first-touch outreach and follow-ups only. All negotiation, pricing, contracting and compliance decisions belong to the Client. NILDash does not guarantee that any outreach will get a reply or lead to a deal or a transfer.
+    </p>
+  </div>
+
+  <div class="section">
+    <div class="section-number">Section 10</div>
+    <h2 class="section-title">Ownership</h2>
+    <p>
+      NILDash owns the Service, its software and templates. The Client owns Client Data and its own brand, logos and pitch language, and lets NILDash use them only to provide the Service, including showing the Client's brand on media kits and profiles.
+    </p>
+  </div>
+
+  <div class="section">
+    <div class="section-number">Section 11</div>
+    <h2 class="section-title">Warranties and liability</h2>
+    <p>
+      Each party confirms it has the authority to agree to this Agreement. NILDash will provide the Service in a professional manner; otherwise the Service is provided "as is," without a promise that it will be error-free or always available.
+    </p>
+    <p>
+      Neither party is liable for indirect, incidental or lost-profit damages, including lost deals. Each party's total liability is limited to the fees the Client paid in the 12 months before the claim. These limits do not apply to a breach of the confidentiality or data sections, misuse of the Service under the license section, or fraud or willful misconduct.
+    </p>
+    <p>
+      Each party will defend the other against third-party claims caused by its own breach of this Agreement or its violation of law. The Client is responsible for claims arising from its athletes' deals and compliance.
+    </p>
+  </div>
+
+  <div class="section">
+    <div class="section-number">Section 12</div>
+    <h2 class="section-title">General</h2>
+    <p>
+      Georgia law governs this Agreement. Disputes go to the state or federal courts in Gwinnett County, Georgia. Notices go by email; NILDash's address is <a href="mailto:john@comptongroupllc.com" style="color:var(--accent);text-decoration:none;">john@comptongroupllc.com</a>. This Agreement, any signed order form, and the plan chosen on the website are the whole agreement; a signed order form wins where it differs. Neither party may transfer this Agreement without the other's consent, except to a buyer of all or most of its business. The parties are independent businesses. The confidentiality, data, ownership, liability and general sections survive the end of this Agreement.
+    </p>
+  </div>
+
+  <!-- Footer -->
+  <footer class="page-footer">
+    <span>© 2026 Compton Group LLC. All rights reserved.</span>
+    <address style="font-style:normal;font-size:11px;line-height:1.6;opacity:.7;flex-basis:100%;order:3">Compton Group LLC<br>3000 Northwoods Pkwy, Suite 115, Norcross, GA 30071<br><a href="mailto:contact@mynildash.com" style="color:inherit">contact@mynildash.com</a></address>
+    <a href="/">← Return to NILDash</a>
+  </footer>
+
+</main>
+
+</body>
+</html>
