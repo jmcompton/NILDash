@@ -17384,6 +17384,18 @@ try {
   console.warn('[portal] roster sweep failed to start:', e.message);
 }
 
+// ── The day-10 trial call (services/trialReminder) ──────────────────────────
+// Hourly: any no-card trial with 4 days left emails JohnMark once to call them.
+try {
+  const TR = require('./services/trialReminder');
+  if (TR.on()) {
+    const trTick = () => { TR.tick(store.pool).catch((e) => console.error('[trial-reminder] tick failed:', e.message)); };
+    setTimeout(trTick, 5 * 60 * 1000);
+    setInterval(trTick, 60 * 60 * 1000);
+    console.log('[trial-reminder] scheduled: hourly, 4 days before a trial ends');
+  }
+} catch (e) { console.warn('[trial-reminder] failed to start:', e.message); }
+
 // ── The Portal Room staff refresh (services/portalRoom/staffRefresh) ────────
 // The contact book's staff pages, re-read a slice a night (11pm to 1am
 // Central): schools with a new head coach first, then the longest unread.
