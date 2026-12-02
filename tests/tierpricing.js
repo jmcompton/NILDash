@@ -376,7 +376,7 @@ async function main() {
   // ── THE PAGE AND THE ASSISTANT ──────────────────────────────────────
   OUT.push('-- the page and the assistant --');
   const H = fs.readFileSync(REPO + 'public/index.html', 'utf8');
-  ok('the homepage keeps its $99 text for when pricing is off', /<div class="cost">\$99<span>\/month<\/span><\/div>/.test(H) && /<div class="price">\$99<span>\/month<\/span><\/div>/.test(H));
+  ok('the homepage shows the plan prices even before checkout switches (Dec 2026)', /<div class="cost">From \$299<span>\/month<\/span><\/div>/.test(H) && /<div class="price">From \$299<span>\/month<\/span><\/div>/.test(H) && !/\$99<span>\/month/.test(H));
   ok('a hidden plans section with the monthly/yearly toggle', /<section id="agent-plans" class="pricing" style="display:none">/.test(H)
     && /data-period="monthly"/.test(H) && /data-period="yearly"/.test(H));
   ok('the approved lines', H.includes('Every plan includes every feature: daily pitches for every athlete, automatic sending, your own pitch script, the CRM and media kits.')
