@@ -30,6 +30,10 @@ const NEVER = [
   // athlete (Nov 30 2026: a sand and stone supplier, a paving contractor and a
   // highway builder for a Chiefs linebacker).
   [/\b(sand\s*(&|and)\s*(stone|gravel)|aggregates?|asphalt|paving|ready[- ]?mix|concrete|excavat\w*|general contractors?|construction (co|company|inc|group|llc|corp)\b|industrial|wholesale|freight|logistics|manufactur\w*|steel|machin(e shop|ing)|fabricat\w*|quarry)\b/i, 'sells to other businesses, not to the people who follow an athlete'],
+  // Clinics and hospitals (Zane Hampton, Nov 30 2026: "stay away from the
+  // physical therapy"). Dec 1: Jamond Dubose's queue held four, and the pitch
+  // to one claimed his safety had "an established interest in physical therapy".
+  [/\b(physical therap\w*|physiotherap\w*|\bpt clinic|chiropract\w*|orthop(a)?edic\w*|sports ?med(icine)?|hospital|medical (center|centre|group|clinic)|health system|urgent)\b/i, 'a clinic or hospital is not a sponsor for an athlete'],
   [/\b(dmv|courthouse|city hall|county clerk|police|sheriff|fire department|post office|social security)\b/i, 'a government office is not a sponsor'],
 ];
 const BEAUTY = /\b(beauty|cosmetics?|makeup|make-up|skincare|skin care|lash(es)?|brow|nail polish|lip (gloss|oil|balm)|haircare for women|women'?s)\b/i;

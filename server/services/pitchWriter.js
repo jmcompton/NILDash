@@ -1198,7 +1198,13 @@ function currentSeasonOnly(text, now) {
   if (new Set(all).size < 2) return s;
   const latest = Math.max(...all);
   const parts = s.split(/(?<=[.;])\s+/);
-  return parts.filter((p) => { const ys = yearsIn(p); return !ys.length || ys.includes(latest); }).join(' ').trim();
+  // Only when the latest season HAS numbers does an older season give way. A
+  // pro whose 2026 line is "back with the Giants in 2026" keeps his 2023 and
+  // 2024 seasons; a career line (drafted, career, all-conference) always stays.
+  const numbers = (t) => /\d/.test(String(t).replace(/\bclass of\s+20\d\d\b/gi, '').replace(/\b20\d\d\b/g, ''));
+  if (!parts.some((p) => yearsIn(p).includes(latest) && numbers(p))) return s;
+  const career = /\b(career|drafted|draft|all-\w+|award|champion|record|ranked|named)\b/i;
+  return parts.filter((p) => { const ys = yearsIn(p); return !ys.length || ys.includes(latest) || career.test(p); }).join(' ').trim();
 }
 
 // The brands the athlete asked for (athleteBrands), as plain names.
@@ -1664,6 +1670,13 @@ const UNCHECKED = [
   [/\b(build(ing|s)?|grow(ing|s)?|establish(ing|es)?|mak(ing|es) a name)\b[^.]{0,30}\b(presence|brand|name|profile|following|platform)\b/i, 'says the athlete is "building a presence"'],
   [/\bexactly the kind of\b|\bthe kind of (customer|audience|person)\b|\bnatural fit\b|\bperfect (fit|match)\b/i, 'calls it a "natural fit" or "exactly the kind of"'],
   [/\b(loves?|is a (big |huge )?fan of|frequents?|eats at|shops at|swears by|regular at)\b/i, 'says the athlete likes or uses the business'],
+  // Dec 1 2026, Jamond Dubose's queue: "an established interest in physical
+  // therapy", "an active presence in the Houston market", and "started all 16
+  // games in each of the past two seasons" for a safety whose last two seasons
+  // were 16 starts and 7.
+  [/\b(established|longtime|long-standing|genuine|strong|deep|personal|keen) interest in\b/i, 'says what the athlete is interested in'],
+  [/\b(active|strong|visible|known) presence\b|\bpresence in the\b/i, 'says the athlete has a "presence"'],
+  [/\b(each of )?the (past|last) (two|three|four|\d+) (seasons|years)\b/i, 'sums up seasons in its own words ("the past two seasons")'],
 ];
 function uncheckedClaims(text, athlete) {
   // "I would love to discuss" is the agent talking, not a claim about the athlete.

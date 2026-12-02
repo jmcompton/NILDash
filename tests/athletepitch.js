@@ -31,6 +31,9 @@ const evan = 'Class of 2028. 1,227 receiving yards through 10 games in 2026. Had
 const cur = PW.currentSeasonOnly(evan, '2026-12-01');
 ok('last season is dropped', !/2025|900/.test(cur), cur);
 ok('the class year, this season and the undated facts stay', /Class of 2028/.test(cur) && /1,227/.test(cur) && /No\. 1/.test(cur), cur);
+const pin = 'Back with the New York Giants in 2026. Started all 16 games in 2023 and in 2024, with 85 tackles each season. Drafted by the New York Jets in 2021.';
+ok('a pro with no 2026 numbers keeps his earlier seasons', PW.currentSeasonOnly(pin, '2026-12-01') === pin, PW.currentSeasonOnly(pin, '2026-12-01'));
+ok('a career line stays when an old season goes', /Drafted/.test(PW.currentSeasonOnly('1,227 yards in 2026. 900 yards in 2025. Drafted in 2021 class rankings.', '2026-12-01')) && !/900/.test(PW.currentSeasonOnly('1,227 yards in 2026. 900 yards in 2025.', '2026-12-01')));
 ok('one season on file is left alone', PW.currentSeasonOnly('Class of 2028. 1,227 yards in 2026.', '2026-12-01') === 'Class of 2028. 1,227 yards in 2026.');
 
 // ── Brands the athlete asked for ─────────────────────────────────────────────
@@ -82,5 +85,13 @@ ok('"7 Brew" is coffee, not alcohol', !PB.BLOCKED.test('7 Brew') && PB.BLOCKED.t
   ok('a business the agent chose is not skipped for lack of a connection', /Do not skip it/.test(PW.framedPrompt({ athlete: eli, business: { name: 'Boomarang Diner', agentNamed: true } }, fr))
     && /return instead/.test(PW.framedPrompt({ athlete: eli, business: { name: 'Other Diner' } }, fr)));
   ok('the nightly writer tells it which businesses the agent chose', (q.match(/agentNamed: !!cand\.agentTarget/g) || []).length === 2);
+  const PF = require('../server/services/poorFit');
+  for (const nm of ['Proclinix Sports Physical Therapy & Chiropractic', 'Metro SportsMed', 'Houston Methodist Sports Medicine', 'Sterling Ridge Orthopaedics & Sports Medicine'])
+    ok(nm + ' is not offered', !!PF.reason({ name: nm, category: 'health', lane: 'local', sport: 'football' }), nm);
+  ok('a gym is still offered', !PF.reason({ name: 'Ethos Training Systems', category: 'gym', lane: 'local', sport: 'football' }));
+  const pinA = { name: 'Jason Pinnock', stats: 'Started all 16 games for the Giants in the 2023 and 2024 seasons.' };
+  for (const line of ['He has an established interest in physical therapy and recovery.', 'He is an active presence in the Houston market.', 'He started all 16 games in each of the past two seasons.'])
+    ok('sent back: ' + line, PW.uncheckedClaims(line, pinA).length === 1, PW.uncheckedClaims(line, pinA));
+  ok('his record itself passes', PW.uncheckedClaims('He started all 16 games for the Giants in the 2023 and 2024 seasons.', pinA).length === 0);
   console.log(`athletepitch: ${n} passed`);
 })().catch((e) => { console.error(e); process.exit(1); });
