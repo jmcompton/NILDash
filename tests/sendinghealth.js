@@ -45,7 +45,9 @@ const KEY = 'v=DKIM1; k=rsa; p=' + 'A'.repeat(60);
   r = await SH.check('dana@riverbendagency.com', { resolver: dns({ 'riverbendagency.com': ['v=spf1 include:_spf.google.com ~all', 'v=spf1 a mx ~all'] }, { 'riverbendagency.com': ['aspmx.l.google.com'] }) });
   ok('two SPF records: a fix (both are ignored)', r.level === 'fix' && /has 2 SPF records/.test(r.fixes[0].say));
   r = await SH.check('dana@riverbendagency.com', { resolver: dns({ 'riverbendagency.com': ['v=spf1 include:_spf.google.com ~all'], 'google._domainkey.riverbendagency.com': [KEY] }, { 'riverbendagency.com': ['aspmx.l.google.com'] }) });
-  ok('only DMARC missing: it can send, with a warning', r.level === 'warn' && r.fixes.length === 1 && r.fixes[0].what === 'DMARC' && /can send, but should add DMARC/.test(r.summary), r);
+  // Dec 1 2026: DMARC is required of bulk senders only (about 5,000 a day). With
+  // SPF and DKIM passing, a missing DMARC is a note and the domain is good.
+  ok('only DMARC missing, SPF and DKIM passing: good, with an optional note', r.level === 'good' && r.fixes.length === 1 && r.fixes[0].what === 'DMARC' && r.fixes[0].level === 'note' && /only required of senders of about 5,000/.test(r.summary), r);
   r = await SH.check('someagent@gmail.com', { resolver: { resolveTxt: async () => { throw new Error('should not look'); }, resolveMx: async () => { throw new Error('should not look'); } } });
   ok('a gmail.com address has nothing to set up, and DNS is not asked', r.level === 'good' && r.free === true && /signs its own mail/.test(r.summary));
   r = await SH.check('dana@riverbendagency.com', { resolver: { resolveTxt: async () => { const e = new Error('timeout'); e.code = 'ETIMEOUT'; throw e; }, resolveMx: async () => { const e = new Error('timeout'); e.code = 'ETIMEOUT'; throw e; } } });
@@ -88,12 +90,12 @@ const KEY = 'v=DKIM1; k=rsa; p=' + 'A'.repeat(60);
   console.log('-- what Client accounts shows --');
   const resolver = dns({ 'riverbendagency.com': ['v=spf1 include:_spf.google.com ~all'], 'google._domainkey.riverbendagency.com': [KEY] }, { 'riverbendagency.com': ['aspmx.l.google.com'] });
   const ov = await SH.overview(P, { resolver, mb: {}, graph: graphFor('F-INBOX'), minAgeMs: 0 });
-  ok('an agent with a mailbox: the verdict, the fix and the last test; an agent without one is not listed', ov.ag1 && ov.ag1.level === 'warn' && ov.ag1.fixes[0].what === 'DMARC' && ov.ag1.tests.length === 1 && ov.ag1.tests[0].result === 'failed' && !ov.ag2, ov);
+  ok('an agent with a mailbox: the verdict, the fix and the last test; an agent without one is not listed', ov.ag1 && ov.ag1.level === 'good' && ov.ag1.fixes[0].what === 'DMARC' && ov.ag1.fixes[0].level === 'note' && ov.ag1.tests.length === 1 && ov.ag1.tests[0].result === 'failed' && !ov.ag2, ov);
   let asked = 0;
   await SH.domainFor(P, 'ag1', { deps: { resolver: { resolveTxt: async () => { asked++; return []; }, resolveMx: async () => { asked++; return []; } } } });
   ok('the domain is read once a day, not on every page load', asked === 0);
   await SH.domainFor(P, 'ag1', { force: true, deps: { resolver } });
-  ok('  unless he asks for it again', (await P.query(`SELECT level FROM sending_health WHERE agent_id = 'ag1'`)).rows[0].level === 'warn');
+  ok('  unless he asks for it again', (await P.query(`SELECT level FROM sending_health WHERE agent_id = 'ag1'`)).rows[0].level === 'good');
 
   console.log('-- admin only, and never to a business --');
   const SRC = fs.readFileSync(REPO + 'server/index.js', 'utf8');

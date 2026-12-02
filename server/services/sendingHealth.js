@@ -38,7 +38,7 @@ async function txt(resolver, name) {
   catch (e) { if (['ENOTFOUND', 'ENODATA', 'NXDOMAIN', 'ESERVFAIL'].includes(e.code)) return []; throw e; }
 }
 
-// -> { domain, level: 'good'|'warn'|'fix'|'unknown', summary, provider, spf, dkim, dmarc, fixes: [..] }
+// -> { domain, level: 'good'|'warn'|'fix'|'unknown', summary, (a fix may be level 'note': shown, not counted) provider, spf, dkim, dmarc, fixes: [..] }
 async function check(email, deps = {}) {
   const resolver = deps.resolver || dnsP;
   const domain = domainOf(email);
@@ -81,13 +81,23 @@ async function check(email, deps = {}) {
 
   const dmarc = { found: dmarcRecs.length > 0, record: dmarcRecs[0] || null, policy: null };
   if (dmarc.found) dmarc.policy = ((/\bp\s*=\s*(none|quarantine|reject)/i.exec(dmarc.record) || [])[1] || '').toLowerCase() || null;
+  // DMARC is required of BULK senders only: Gmail asks it of anyone sending
+  // about 5,000 a day; every sender needs SPF or DKIM (support.google.com/a/
+  // answer/81126). An agent sends a few dozen. With SPF and DKIM passing, a
+  // missing DMARC is a note, not a warning to chase an agent about (Dec 1 2026:
+  // Jamond Dubose's domain, and nobody to add the record).
+  else if (spf.found && spf.count === 1 && spf.coversProvider !== false && dkim.found) fixes.push({ level: 'note', what: 'DMARC',
+    say: `${domain} has no DMARC record. Gmail and Yahoo require one only from senders of about 5,000 emails a day; SPF and DKIM both pass, which is what they require at this volume.`,
+    do: `Optional: add a TXT record named _dmarc.${domain}: v=DMARC1; p=none; rua=mailto:postmaster@${domain}` });
   else fixes.push({ level: 'warn', what: 'DMARC', say: `${domain} has no DMARC record. Gmail and Yahoo now expect one from anyone sending regularly.`,
     do: `Add a TXT record named _dmarc.${domain}: v=DMARC1; p=none; rua=mailto:postmaster@${domain}` });
 
-  const level = fixes.some((f) => f.level === 'fix') ? 'fix' : fixes.length ? 'warn' : 'good';
-  const summary = level === 'good' ? `${domain} is set up to reach the inbox: SPF, DKIM and DMARC are all in place.`
+  const counted = fixes.filter((f) => f.level !== 'note');
+  const level = counted.some((f) => f.level === 'fix') ? 'fix' : counted.length ? 'warn' : 'good';
+  const summary = level === 'good' ? (dmarc.found ? `${domain} is set up to reach the inbox: SPF, DKIM and DMARC are all in place.`
+    : `${domain} is set up to reach the inbox: SPF and DKIM are in place. DMARC is only required of senders of about 5,000 emails a day.`)
     : level === 'fix' ? `${domain} needs a fix before pitches go out: ${fixes.filter((f) => f.level === 'fix').map((f) => f.what).join(' and ')}.`
-      : `${domain} can send, but should add ${fixes.map((f) => f.what).join(' and ')}.`;
+      : `${domain} can send, but should add ${counted.map((f) => f.what).join(' and ')}.`;
   return { domain, level, summary, provider: prov ? prov.name : null, spf, dkim, dmarc, fixes };
 }
 
