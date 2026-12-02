@@ -768,7 +768,7 @@ function agentHasAccess(user) {
   if (user.subscription_status === 'trialing' || user.subscription_status === 'active') return true;
   // The no-card 14-day trial (signup with ?trial=14, SALES_TRIAL_ON): access
   // until trial_ends_at, set once at signup. Past that date the agent needs a
-  // subscription (the $99 plan) or a comp. Plain signups never get this date.
+  // subscription or a comp. Plain signups never get this date.
   if (user.trial_ends_at && new Date(user.trial_ends_at) > new Date()) return true;
   return false;
 }
@@ -1129,14 +1129,14 @@ async function createAgentCheckoutSession(user, opts = {}) {
   let offer = null;
   try { offer = await require('./services/priceOffers').forEmail(store.pool, user.email); }
   catch (e) { console.error('[checkout] price offer lookup failed:', e.message); }
-  // AFTER A NO-CARD TRIAL: an agent who started the free 14-day trial was told
-  // it is $99 a month after, so they get the $99 plan, never the tier price.
-  // Days left on their trial carry over, so subscribing early costs them nothing.
-  if (!offer && user.trial_ends_at) {
+  // AFTER A NO-CARD TRIAL: they subscribe to the plan that fits their roster
+  // (tiered pricing). Days left on their free trial carry over, so subscribing
+  // early costs them nothing until the trial would have ended.
+  if (user.trial_ends_at) {
     const left = Math.ceil((new Date(user.trial_ends_at).getTime() - Date.now()) / 86400000);
-    offer = { match: 'no-card-trial', plan: 'legacy99', trial_days: left > 0 ? left : 0 };
+    if (left > 0) opts = { ...opts, trialDays: Math.max(Number(opts.trialDays) || 0, left) };
   }
-  if (offer && offer.plan === 'legacy99' && (Pricing.ON() || offer.match === 'no-card-trial')) {
+  if (offer && offer.plan === 'legacy99' && Pricing.ON()) {
     if (agentPrice) {
       const days = Math.max(Number(opts.trialDays) || 0, Number(offer.trial_days) || 0);
       const s0 = await stripe.checkout.sessions.create({
@@ -1361,9 +1361,9 @@ app.post('/api/auth/signup', async (req, res) => {
         // THE NO-CARD 14-DAY TRIAL (Dec 2026): "Start 14-day trial" no longer
         // sends the agent to Stripe. They get trial_ends_at = now + 14 days and
         // go straight into the app; agentHasAccess honors it. On day 15 access
-        // pauses and the subscribe button sells the $99 plan (see
-        // createAgentCheckoutSession, "after a no-card trial"). Nothing is ever
-        // charged without the agent entering a card themselves.
+        // pauses and the subscribe button sells the plan that fits their roster
+        // (see createAgentCheckoutSession, "after a no-card trial"). Nothing is
+        // ever charged without the agent entering a card themselves.
         if (trialDays) {
           const trialEnds = new Date(Date.now() + trialDays * 86400000).toISOString();
           await store.pool.query('UPDATE users SET trial_ends_at = $2 WHERE id = $1', [id, trialEnds]);
@@ -1371,7 +1371,7 @@ app.post('/api/auth/signup', async (req, res) => {
           console.log(`[signup] ${id} started a no-card ${trialDays}-day trial, ends ${trialEnds}`);
           // Tell JohnMark right away so he can reach out with next steps.
           SA.alert({ subject: `NILDash trial started: ${user.name} (${user.email})`,
-            text: `${user.name} <${user.email}> started the 14-day free trial (no card).\nTrial ends: ${new Date(trialEnds).toDateString()}.\nAfter that, subscribing sells the $99 plan.` })
+            text: `${user.name} <${user.email}> started the 14-day free trial (no card).\nTrial ends: ${new Date(trialEnds).toDateString()}.\nAfter that they pick the plan that fits their roster.` })
             .catch((e) => console.error('[signup] trial alert:', e.message));
           return res.json({ id: user.id, name: user.name, email: user.email, role: user.role, trialEndsAt: trialEnds });
         }

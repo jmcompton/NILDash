@@ -846,7 +846,7 @@ async function morningSection(pool, { now } = {}) {
 // ── THE 14-DAY TRIAL (SALES_TRIAL_ON) ───────────────────────────────────────
 // A signup that came through "Start 14-day trial" (?trial=14 on the signup
 // link, from /try or the homepage) gets a 14-day trial with NO card
-// (server/index.js signup): trial_ends_at, then the $99 plan if they subscribe. The plan is whatever the agent checkout
+// (server/index.js signup): trial_ends_at, then the plan that fits their roster. The plan is whatever the agent checkout
 // sells: STRIPE_AGENT_PRICE_ID, or with tiered pricing on (services/pricing,
 // PRICING_V2_ON) the tier picked or the smallest that fits. The trial days
 // ride on either the same way (createAgentCheckoutSession).
@@ -881,7 +881,7 @@ async function tryPage(pool) {
     ? `<a class="btn primary" href="${esc(book)}">Book 15 minutes with ${esc(senderName().split(/\s+/)[0])}</a>`
     : `<a class="btn primary" href="mailto:${esc(MB.fromAddress())}?subject=${encodeURIComponent('15 minutes on NILDash')}">Email ${esc(senderName().split(/\s+/)[0])} for 15 minutes</a>`;
   const trialBtn = TRIAL_ON()
-    ? `<a class="btn ghost" href="/?signin=agent&amp;tab=signup&amp;trial=${TRIAL_DAYS}">Start 14-day trial</a><p class="fine">No card needed. 14 days free, then $99 a month if you want to keep going.</p>`
+    ? `<a class="btn ghost" href="/?signin=agent&amp;tab=signup&amp;trial=${TRIAL_DAYS}">Start 14-day trial</a><p class="fine">No card needed. 14 days free, then pick the plan that fits your roster.</p>`
     : '';
   return html.replace('<!--BOOK-->', bookBtn).replace('<!--TRIAL-->', trialBtn);
 }

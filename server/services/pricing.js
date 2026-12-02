@@ -5,11 +5,12 @@
 // feature; only the athlete count differs. Yearly is ten months of the monthly
 // price (two months free).
 //
-//   Starter  up to 10 athletes   $149/month   $1,490/year
-//   Growth   up to 20 athletes   $249/month   $2,490/year   (most popular)
-//   Pro      up to 30 athletes   $349/month   $3,490/year
-//   Agency   up to 50 athletes   $499/month   $4,990/year
-//            plus $8 per athlete per month over 50 ($80/year on yearly)
+//   Starter  up to 10 athletes   $299/month   $2,990/year
+//   Growth   up to 25 athletes   $499/month   $4,990/year   (most popular)
+//   Pro      up to 50 athletes   $799/month   $7,990/year
+//   Agency   50+ athletes        $999/month   $9,990/year, covers up to 75,
+//            plus $12 per athlete per month over 75 ($120/year on yearly)
+// (Dec 2026: done-for-you pricing, approved by JohnMark. Was 149/249/349/499.)
 //
 // OFF UNTIL THE FOUNDER TURNS IT ON. ON() needs PRICING_V2_ON truthy AND every
 // tier's monthly and yearly Stripe price id in the env. Until then checkout
@@ -28,14 +29,14 @@
 const truthy = (v) => /^(1|true|yes|on)$/i.test(String(v == null ? '' : v).trim());
 
 const TIERS = [
-  { key: 'starter', name: 'Starter', athletes: 10, monthly: 149, yearly: 1490 },
-  { key: 'growth', name: 'Growth', athletes: 20, monthly: 249, yearly: 2490, popular: true },
-  { key: 'pro', name: 'Pro', athletes: 30, monthly: 349, yearly: 3490 },
-  { key: 'agency', name: 'Agency', athletes: 50, monthly: 499, yearly: 4990, extra: { monthly: 8, yearly: 80 } },
+  { key: 'starter', name: 'Starter', athletes: 10, monthly: 299, yearly: 2990 },
+  { key: 'growth', name: 'Growth', athletes: 25, monthly: 499, yearly: 4990, popular: true },
+  { key: 'pro', name: 'Pro', athletes: 50, monthly: 799, yearly: 7990 },
+  { key: 'agency', name: 'Agency', athletes: 75, monthly: 999, yearly: 9990, extra: { monthly: 12, yearly: 120 } },
 ];
 const TIER_KEYS = TIERS.map((t) => t.key);
 const PERIODS = ['monthly', 'yearly'];
-const AGENCY_INCLUDED = 50;
+const AGENCY_INCLUDED = 75;
 
 const tier = (key) => TIERS.find((t) => t.key === String(key || '').toLowerCase()) || null;
 const validTier = (key) => (tier(key) ? tier(key).key : null);

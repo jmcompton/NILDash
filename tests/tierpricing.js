@@ -136,28 +136,28 @@ async function main() {
 
   // ── THE TABLE ─────────────────────────────────────────────────────────
   OUT.push('-- the table --');
-  const tf = [[0, 'starter'], [1, 'starter'], [10, 'starter'], [11, 'growth'], [20, 'growth'], [21, 'pro'], [30, 'pro'], [31, 'agency'], [50, 'agency'], [80, 'agency']];
+  const tf = [[0, 'starter'], [1, 'starter'], [10, 'starter'], [11, 'growth'], [25, 'growth'], [26, 'pro'], [50, 'pro'], [51, 'agency'], [75, 'agency'], [80, 'agency']];
   const badTf = tf.filter(([n, k]) => Pricing.tierFor(n) !== k);
-  ok('tierFor: 10 starter, 11 growth, 20 growth, 21 pro, 30 pro, 31 agency, 80 agency', badTf.length === 0, badTf);
+  ok('tierFor: 10 starter, 11 growth, 25 growth, 26 pro, 50 pro, 51 agency, 80 agency', badTf.length === 0, badTf);
   const T = Pricing.TIERS.map((t) => [t.key, t.athletes, t.monthly, t.yearly].join(':')).join(' ');
-  ok('the approved prices', T === 'starter:10:149:1490 growth:20:249:2490 pro:30:349:3490 agency:50:499:4990', T);
+  ok('the approved prices', T === 'starter:10:299:2990 growth:25:499:4990 pro:50:799:7990 agency:75:999:9990', T);
   ok('yearly is two months free on every tier', Pricing.TIERS.every((t) => t.yearly === t.monthly * 10));
-  ok('Agency extra: $8 a month, $80 a year', Pricing.tier('agency').extra.monthly === 8 && Pricing.tier('agency').extra.yearly === 80);
+  ok('Agency extra: $12 a month, $120 a year', Pricing.tier('agency').extra.monthly === 12 && Pricing.tier('agency').extra.yearly === 120);
   const li1 = Pricing.lineItems('starter', 'monthly', 4);
   ok('lineItems starter monthly: one item, the starter monthly price', li1.length === 1 && li1[0].price === 'price_tp_starter_monthly' && li1[0].quantity === 1, li1);
   const li2 = Pricing.lineItems('growth', 'yearly', 15);
   ok('lineItems growth yearly: the yearly price', li2.length === 1 && li2[0].price === 'price_tp_growth_yearly', li2);
-  const li3 = Pricing.lineItems('agency', 'monthly', 50);
-  ok('lineItems agency at 50: no extra item', li3.length === 1 && li3[0].price === 'price_tp_agency_monthly', li3);
-  const li4 = Pricing.lineItems('agency', 'monthly', 57);
-  ok('lineItems agency at 57: the extra price, quantity 7', li4.length === 2 && li4[1].price === 'price_tp_agency_extra_monthly' && li4[1].quantity === 7, li4);
-  const li5 = Pricing.lineItems('agency', 'yearly', 51);
-  ok('lineItems agency yearly at 51: the yearly extra, quantity 1', li5.length === 2 && li5[1].price === 'price_tp_agency_extra_yearly' && li5[1].quantity === 1, li5);
+  const li3 = Pricing.lineItems('agency', 'monthly', 75);
+  ok('lineItems agency at 75: no extra item', li3.length === 1 && li3[0].price === 'price_tp_agency_monthly', li3);
+  const li4 = Pricing.lineItems('agency', 'monthly', 82);
+  ok('lineItems agency at 82: the extra price, quantity 7', li4.length === 2 && li4[1].price === 'price_tp_agency_extra_monthly' && li4[1].quantity === 7, li4);
+  const li5 = Pricing.lineItems('agency', 'yearly', 76);
+  ok('lineItems agency yearly at 76: the yearly extra, quantity 1', li5.length === 2 && li5[1].price === 'price_tp_agency_extra_yearly' && li5[1].quantity === 1, li5);
   delete process.env.STRIPE_PRICE_AGENCY_EXTRA_MONTHLY;
-  let threw = null; try { Pricing.lineItems('agency', 'monthly', 60); } catch (e) { threw = e.message; }
-  ok('agency over 50 with no extra price: refused, not undercharged', /extra athlete monthly price is not set/.test(threw || ''), threw);
+  let threw = null; try { Pricing.lineItems('agency', 'monthly', 85); } catch (e) { threw = e.message; }
+  ok('agency over 75 with no extra price: refused, not undercharged', /extra athlete monthly price is not set/.test(threw || ''), threw);
   setEnv('1', IDS);
-  ok('limit message, word for word', Pricing.limitMessage('starter') === 'Your Starter plan covers 10 athletes. Move to Growth for up to 20.', Pricing.limitMessage('starter'));
+  ok('limit message, word for word', Pricing.limitMessage('starter') === 'Your Starter plan covers 10 athletes. Move to Growth for up to 25.', Pricing.limitMessage('starter'));
   ok('no dashes or exclamation marks in any limit message', ['starter', 'growth', 'pro', 'agency'].every((k) => !/[!—–]/.test(Pricing.limitMessage(k))));
 
   // ── WHO IS LIMITED ────────────────────────────────────────────────────
@@ -169,8 +169,8 @@ async function main() {
   ok('legacy seat rule unchanged (basic 10, old pro 20)', Seats.seatLimitFor(legacy).limit === 10 && Seats.seatLimitFor(legacyPro).limit === 20);
   const st = { ...legacy, plan_tier: 'starter', plan_period: 'monthly' };
   ok('v2 starter: limit 10', Pricing.limitFor(st) === 10 && Seats.seatLimitFor(st).limit === 10);
-  ok('v2 growth: limit 20 (not the old ten-seat default)', Seats.seatLimitFor({ ...st, plan_tier: 'growth' }).limit === 20);
-  ok('v2 pro: 30, not the old pro 20', Seats.seatLimitFor({ ...st, plan_tier: 'pro', plan_period: 'yearly' }).limit === 30);
+  ok('v2 growth: limit 25 (not the old ten-seat default)', Seats.seatLimitFor({ ...st, plan_tier: 'growth' }).limit === 25);
+  ok('v2 pro: 50, not the old pro 20', Seats.seatLimitFor({ ...st, plan_tier: 'pro', plan_period: 'yearly' }).limit === 50);
   ok('v2 agency: no ceiling (extra billed)', Pricing.limitFor({ ...st, plan_tier: 'agency' }) === null && Seats.seatLimitFor({ ...st, plan_tier: 'agency' }).limit === null);
   ok('admin on a v2 plan: not limited', Pricing.limitFor({ ...st, email: 'johnmarkcompton@gmail.com' }) === null && Pricing.limitFor({ ...st, role: 'admin' }) === null);
   setEnv(null, IDS);
@@ -184,7 +184,7 @@ async function main() {
   await mkUser('tp-growth', { customer: 'cus_tp_growth', status: 'inactive' });
   await roster('tp-growth', 12);
   await mkUser('tp-agency', { customer: 'cus_tp_agency', status: 'inactive' });
-  await roster('tp-agency', 55);
+  await roster('tp-agency', 80);
   await mkUser('tp-starter10', { tier: 'starter', period: 'monthly', customer: 'cus_tp_s10', sub: 'sub_tp_s10' });
   await roster('tp-starter10', 10);
   await mkUser('tp-starter9', { tier: 'starter', period: 'monthly', customer: 'cus_tp_s9', sub: 'sub_tp_s9' });
@@ -194,7 +194,7 @@ async function main() {
   await mkUser('tp-legacy10', { tier: 'basic', customer: 'cus_tp_legacy10', sub: 'sub_tp_legacy10' });
   await roster('tp-legacy10', 10);
   await mkUser('tp-agencyfull', { tier: 'agency', period: 'monthly', customer: 'cus_tp_af', sub: 'sub_tp_af' });
-  await roster('tp-agencyfull', 50);
+  await roster('tp-agencyfull', 75);
 
   clearLog();
   const S = await boot({ PRICING_V2_ON: '1', ...IDS });
@@ -202,7 +202,7 @@ async function main() {
     ok('the server boots', S.up, S.err().slice(-500));
     const pr = await (await fetch(S.base + '/api/pricing')).json();
     ok('GET /api/pricing: on, four tiers with key, name, athletes, monthly, yearly, extra', pr.on === true && pr.tiers.length === 4
-      && ['key', 'name', 'athletes', 'monthly', 'yearly', 'extra'].every((k) => k in pr.tiers[0]) && pr.tiers[3].extra.monthly === 8, pr);
+      && ['key', 'name', 'athletes', 'monthly', 'yearly', 'extra'].every((k) => k in pr.tiers[0]) && pr.tiers[3].extra.monthly === 12, pr);
     ok('GET /api/pricing: no price id anywhere in it', !/price_|STRIPE/.test(JSON.stringify(pr)));
 
     // Checkout.
@@ -234,7 +234,7 @@ async function main() {
     const a = await S.login('tp-agency');
     r = await post(a, '/api/agent/create-checkout', { tier: 'agency', period: 'monthly' });
     c = lastCall('checkout.create');
-    ok('checkout, Agency with 55 athletes: base plus 5 extra athletes', r.status === 200 && c.args.line_items.length === 2
+    ok('checkout, Agency with 80 athletes: base plus 5 extra athletes', r.status === 200 && c.args.line_items.length === 2
       && c.args.line_items[0].price === 'price_tp_agency_monthly' && c.args.line_items[1].price === 'price_tp_agency_extra_monthly'
       && c.args.line_items[1].quantity === 5, c && c.args.line_items);
 
@@ -251,8 +251,8 @@ async function main() {
     r = await post(s10, '/api/athletes', ADD);
     j = await r.json();
     ok('the 11th athlete on Starter: 402', r.status === 402, [r.status, j]);
-    ok('  in plain words', j.error === 'Your Starter plan covers 10 athletes. Move to Growth for up to 20.', j.error);
-    ok('  with {upgrade: {tier, monthly}}', j.upgrade && j.upgrade.tier === 'growth' && j.upgrade.monthly === 249 && j.code === 'PLAN_LIMIT', j.upgrade);
+    ok('  in plain words', j.error === 'Your Starter plan covers 10 athletes. Move to Growth for up to 25.', j.error);
+    ok('  with {upgrade: {tier, monthly}}', j.upgrade && j.upgrade.tier === 'growth' && j.upgrade.monthly === 499 && j.code === 'PLAN_LIMIT', j.upgrade);
     ok('  and nothing was added', (await countOf('tp-starter10')) === 10);
     const s9 = await S.login('tp-starter9');
     r = await post(s9, '/api/athletes', ADD);
@@ -274,7 +274,7 @@ async function main() {
     fs.writeFileSync(SUB, JSON.stringify({ id: 'sub_tp_af', status: 'active', items: { data: [{ id: 'si_af1', price: { id: 'price_tp_agency_monthly' }, quantity: 1 }] }, metadata: {} }));
     const af = await S.login('tp-agencyfull');
     r = await post(af, '/api/athletes', ADD);
-    ok('the 51st athlete on Agency: added, no 402', r.status === 201 && (await countOf('tp-agencyfull')) === 51, r.status);
+    ok('the 76th athlete on Agency: added, no 402', r.status === 201 && (await countOf('tp-agencyfull')) === 76, r.status);
     let up = null;
     for (let i = 0; i < 20 && !up; i++) { await sleep(200); up = lastCall('subscriptions.update'); }
     ok('  and the extra-athlete item goes on the subscription, quantity 1, prorated', up && up.args.id === 'sub_tp_af'
@@ -329,8 +329,8 @@ async function main() {
       clearLog();
       const cr = await post(tu, '/api/agent/create-checkout', {});
       const cc = lastCall('checkout.create');
-      ok('  subscribing after a no-card trial sells the $99 plan, the days left carried over', cr.status === 200 && cc
-        && cc.args.line_items[0].price === 'price_tp_legacy_99' && cc.args.subscription_data.trial_period_days === 14, [cr.status, cc && cc.args]);
+      ok('  subscribing after a no-card trial sells the roster plan, the days left carried over', cr.status === 200 && cc
+        && cc.args.line_items[0].price === 'price_tp_starter_monthly' && cc.args.subscription_data.trial_period_days === 14, [cr.status, cc && cc.args]);
     }
   } finally {
     S.srv.kill('SIGTERM');
@@ -394,8 +394,8 @@ async function main() {
   ok('assistant, pricing off: the $99 wording', /\$99 a month per agent/.test(AK.pricingText()));
   setEnv('1', IDS);
   const on = AK.pricingText();
-  ok('assistant, pricing on: the four plans', /Starter: up to 10 athletes, \$149 a month or \$1,490 a year/.test(on)
-    && /Agency: up to 50 athletes, \$499 a month or \$4,990 a year, plus \$8 a month/.test(on) && !/price_/.test(on), on);
+  ok('assistant, pricing on: the four plans', /Starter: up to 10 athletes, \$299 a month or \$2,990 a year/.test(on)
+    && /Agency: up to 75 athletes, \$999 a month or \$9,990 a year, plus \$12 a month/.test(on) && !/price_/.test(on), on);
 
   console.log(OUT.join('\n'));
   const total = OUT.filter((l) => /^(PASS|FAIL) /.test(l)).length;
