@@ -1362,7 +1362,7 @@ tbody td{padding:11px 14px;vertical-align:middle}
       <a class="audcard" id="for-agents" href="#signin">
         <div class="who">Agents</div>
         <div class="what">Run a roster of clients. Find brands, find the decision maker, send the pitch, track the deal.</div>
-        <div class="cost">$99<span>/month</span></div>
+        <div class="cost">From $299<span>/month</span></div>
       </a>
       <!-- Free, and /athletes rather than /athlete-signup. The athlete portal has
            no paywall: BILLING_ENABLED is off, so verify-email hands out permanent
@@ -1504,16 +1504,15 @@ tbody td{padding:11px 14px;vertical-align:middle}
   </div>
   <div class="pcards three">
     <div class="pcard feat">
-      <div class="ptag">Founding Agent</div>
-      <div class="price">$99<span>/month</span></div>
-      <div class="mono" style="color:var(--accent);font-size:13px;margin-top:8px">Cancel anytime. No contract.</div>
+      <div class="ptag">Agent</div>
+      <div class="price">From $299<span>/month</span></div>
+      <div class="mono" style="color:var(--accent);font-size:13px;margin-top:8px">Four plans by roster size. 14 days free, no card. Cancel anytime.</div>
       <ul>
-        <li><span class="ck">&#10003;</span> Unlimited clients and deals</li>
-        <li><span class="ck">&#10003;</span> Deal Scan, Contact Ladder, and AI Outreach</li>
-        <li><span class="ck">&#10003;</span> Programs directory and rate tools</li>
-        <li><span class="ck">&#10003;</span> Pipeline, Media Kits, and tracking</li>
-        <li><span class="ck">&#10003;</span> Founding rate locked in for as long as you stay</li>
-        <li><span class="ck">&#10003;</span> 14 days free to start, no card needed</li>
+        <li><span class="ck">&#10003;</span> Starter: up to 10 athletes, $299/month</li>
+        <li><span class="ck">&#10003;</span> Growth: up to 25 athletes, $499/month (most popular)</li>
+        <li><span class="ck">&#10003;</span> Pro: up to 50 athletes, $799/month</li>
+        <li><span class="ck">&#10003;</span> Agency: 50+ athletes, $999/month</li>
+        <li><span class="ck">&#10003;</span> Every plan includes every feature</li>
       </ul>
       <a class="btn primary" href="/?signin=agent&amp;tab=signup&amp;trial=14" style="width:100%;justify-content:center">Start 14-day free trial &#8594;</a>
     </div>
@@ -1588,7 +1587,7 @@ tbody td{padding:11px 14px;vertical-align:middle}
   <div class="acards">
     <a class="ac" href="#" onclick="mktOpenAuth('agent');return false">
       <span class="ico">AG</span>
-      <div><div class="t">Agent</div><div class="d">Run a roster of clients. Find brands, reach the decision maker, track every deal. $99/month.</div></div>
+      <div><div class="t">Agent</div><div class="d">Run a roster of clients. Find brands, reach the decision maker, track every deal. From $299/month.</div></div>
       <span class="arr">&#8594;</span>
     </a>
     <a class="ac" href="/athletes">
@@ -5938,11 +5937,16 @@ function loadPricing() {
     window.__pricingP = fetch(`${API_BASE}/api/pricing`, { credentials: 'include' })
       .then((r) => (r.ok ? r.json() : { on: false, tiers: [] }))
       .catch(() => ({ on: false, tiers: [] }))
-      .then((d) => { __pricing = (d && d.on && Array.isArray(d.tiers) && d.tiers.length) ? d : { on: false, tiers: [] }; return __pricing; });
+      .then((d) => {
+        // display: the plan table the homepage shows even while checkout still sells the one plan.
+        window.__pricingDisplay = (d && Array.isArray(d.display)) ? d.display : [];
+        __pricing = (d && d.on && Array.isArray(d.tiers) && d.tiers.length) ? d : { on: false, tiers: [] }; return __pricing; });
   }
   return window.__pricingP;
 }
 function pricingOn() { return !!(__pricing && __pricing.on); }
+// The tiers to SHOW on the homepage: the live ones when on, else the display table.
+function shownTiers() { return pricingOn() ? __pricing.tiers : (window.__pricingDisplay || []); }
 function _planMoney(n) { return '$' + Number(n).toLocaleString('en-US'); }
 function _planEsc(x) { return String(x == null ? '' : x).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); }
 function pricingTier(key) { return ((__pricing && __pricing.tiers) || []).find((t) => t.key === key) || null; }
@@ -5958,7 +5962,7 @@ function _planPrice(t, period) {
 }
 function _planCount(t, period) {
   if (!t.extra) return 'Up to ' + t.athletes + ' athletes';
-  return 'Up to ' + t.athletes + ' athletes, then ' + (period === 'yearly' ? _planMoney(t.extra.yearly) + ' a year' : _planMoney(t.extra.monthly) + ' a month') + ' for each one after';
+  return '50+ athletes: covers up to ' + t.athletes + ', then ' + (period === 'yearly' ? _planMoney(t.extra.yearly) + ' a year' : _planMoney(t.extra.monthly) + ' a month') + ' for each one after';
 }
 
 // The homepage plan cards, with the monthly or yearly toggle.
@@ -5970,18 +5974,22 @@ function mktSetPlanPeriod(p) {
 }
 function renderMktPlans() {
   const box = document.getElementById('agentPlanCards');
-  if (!box || !pricingOn()) return;
+  const tiers = shownTiers();
+  if (!box || !tiers.length) return;
   const per = __mktPlanPeriod;
-  box.innerHTML = __pricing.tiers.map((t) => '<div class="pcard' + (t.popular ? ' feat' : '') + '">'
+  box.innerHTML = tiers.map((t) => '<div class="pcard' + (t.popular ? ' feat' : '') + '">'
     + '<div class="ptag">' + _planEsc(t.name) + (t.popular ? '<span class="pop">Most popular</span>' : '') + '</div>'
     + '<div class="price">' + _planPrice(t, per) + '</div>'
     + '<div class="pnote">' + (per === 'yearly' ? 'Two months free' : 'or ' + _planMoney(t.yearly) + ' a year') + '</div>'
     + '<ul>'
     + '<li><span class="ck">&#10003;</span> ' + _planEsc(_planCount(t, per)) + '</li>'
     + '<li><span class="ck">&#10003;</span> Every feature included</li>'
+    + '<li><span class="ck">&#10003;</span> 14 days free, no card needed</li>'
     + '<li><span class="ck">&#10003;</span> Cancel anytime. No contract.</li>'
     + '</ul>'
-    + '<a class="btn ' + (t.popular ? 'primary' : 'ghost') + '" href="#signin" style="width:100%;justify-content:center" onclick="mktPickPlan(\'' + t.key + '\');return false">Get started &#8594;</a>'
+    + (pricingOn()
+      ? '<a class="btn ' + (t.popular ? 'primary' : 'ghost') + '" href="#signin" style="width:100%;justify-content:center" onclick="mktPickPlan(\'' + t.key + '\');return false">Get started &#8594;</a>'
+      : '<a class="btn ' + (t.popular ? 'primary' : 'ghost') + '" href="/?signin=agent&amp;tab=signup&amp;trial=14" style="width:100%;justify-content:center">Start 14-day free trial &#8594;</a>')
     + '</div>').join('');
 }
 function mktPickPlan(tier) {
@@ -5992,25 +6000,27 @@ function mktPickPlan(tier) {
 // Every hard-coded "$99/month" on the page, replaced from the price list.
 // Only when on; the static text is what shows otherwise.
 function applyPricingCopy() {
-  if (!pricingOn()) return;
-  const from = _planMoney(__pricing.tiers[0].monthly);
+  const tiers = shownTiers();
+  if (!tiers.length) return;
+  const from = _planMoney(tiers[0].monthly);
   const aud = document.querySelector('#for-agents .cost');
   if (aud) aud.innerHTML = 'From ' + from + '<span>/month</span>';
   const feat = document.querySelector('#pricing .pcard.feat');
   if (feat) {
     feat.innerHTML = '<div class="ptag">Agent</div>'
       + '<div class="price">From ' + from + '<span>/month</span></div>'
-      + '<div class="mono" style="color:var(--accent);font-size:13px;margin-top:8px">Four plans by roster size. Cancel anytime.</div>'
+      + '<div class="mono" style="color:var(--accent);font-size:13px;margin-top:8px">Four plans by roster size. 14 days free, no card. Cancel anytime.</div>'
       + '<ul>'
-      + __pricing.tiers.map((t) => '<li><span class="ck">&#10003;</span> ' + _planEsc(t.name) + ': up to ' + t.athletes + ' athletes, ' + _planMoney(t.monthly) + '/month</li>').join('')
+      + tiers.map((t) => '<li><span class="ck">&#10003;</span> ' + _planEsc(t.name) + ': ' + (t.extra ? '50+ athletes' : 'up to ' + t.athletes + ' athletes') + ', ' + _planMoney(t.monthly) + '/month' + (t.popular ? ' (most popular)' : '') + '</li>').join('')
       + '<li><span class="ck">&#10003;</span> Every plan includes every feature</li>'
       + '</ul>'
       + '<a class="btn primary" href="#agent-plans" style="width:100%;justify-content:center">See the plans &#8594;</a>';
   }
   const row = document.querySelector('#signin .acards .ac .d');
-  if (row && /\$99\/month/.test(row.textContent)) row.textContent = row.textContent.replace('$99/month', 'From ' + from + '/month');
+  if (row && /\$\d+\/month/.test(row.textContent)) row.textContent = row.textContent.replace(/(From )?\$\d+\/month/, 'From ' + from + '/month');
   const plans = document.getElementById('agent-plans');
   if (plans) { plans.style.display = ''; renderMktPlans(); }
+  if (!pricingOn()) return;   // checkout still sells the one plan: leave its button as is
   const btn = document.getElementById('agentSubscribeBtn');
   if (btn && !btn.disabled) btn.textContent = 'Subscribe, from ' + from + '/mo';
 }

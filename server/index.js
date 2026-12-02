@@ -1283,7 +1283,9 @@ app.post('/api/agent/change-plan', requireAuth, async (req, res) => {
 // dollars only; no Stripe price id ever leaves the server.
 app.get('/api/pricing', (req, res) => {
   const on = Pricing.ON();
-  res.json({ on, tiers: on ? Pricing.publicTiers() : [] });
+  // display: the plan table for the homepage, shown even before checkout
+  // sells it (Dec 2026: the site shows the new prices while Stripe catches up).
+  res.json({ on, tiers: on ? Pricing.publicTiers() : [], display: Pricing.publicTiers() });
 });
 
 // ── Health ─────────────────────────────────────────────────────
