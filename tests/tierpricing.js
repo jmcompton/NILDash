@@ -320,9 +320,18 @@ async function main() {
       body: JSON.stringify({ name: 'Trial Tom', email: 'tp-trial-on@tier-test.test', password: PASS, role: 'agent', trial: '14', tier: 'growth', period: 'yearly' }) });
     j = await r.json();
     c = lastCall('checkout.create');
-    ok('14-day trial signup, pricing on: trial kept, the picked plan sold', r.status === 200 && !!j.checkoutUrl && c
-      && c.args.subscription_data.trial_period_days === 14 && c.args.line_items[0].price === 'price_tp_growth_yearly'
-      && c.args.subscription_data.metadata.tier === 'growth' && c.args.subscription_data.metadata.trial_days === '14', c && c.args);
+    ok('14-day trial signup, pricing on: no card, no checkout, 14 days of access', r.status === 200 && !j.checkoutUrl && !c
+      && !!j.trialEndsAt && Math.round((new Date(j.trialEndsAt).getTime() - Date.now()) / 86400000) === 14, [r.status, j, c && c.args]);
+    {
+      const ck = (r.headers.get('set-cookie') || '').split(';')[0];
+      const tu = (path, opts = {}) => fetch(S.base + path, { redirect: 'manual', ...opts, headers: { Cookie: ck, 'Content-Type': 'application/json', ...(opts.headers || {}) } });
+      ok('  the trial agent gets in without a card', (await tu('/api/portal/meta')).status === 200);
+      clearLog();
+      const cr = await post(tu, '/api/agent/create-checkout', {});
+      const cc = lastCall('checkout.create');
+      ok('  subscribing after a no-card trial sells the $99 plan, the days left carried over', cr.status === 200 && cc
+        && cc.args.line_items[0].price === 'price_tp_legacy_99' && cc.args.subscription_data.trial_period_days === 14, [cr.status, cc && cc.args]);
+    }
   } finally {
     S.srv.kill('SIGTERM');
     await sleep(500);
@@ -357,9 +366,8 @@ async function main() {
     const sr = await fetch(O.base + '/api/auth/signup', { method: 'POST', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ name: 'Trial Tia', email: 'tp-trial-off@tier-test.test', password: PASS, role: 'agent', trial: '14' }) });
     const tc = lastCall('checkout.create');
-    ok('14-day trial signup, pricing off: the $99 price with the 14-day trial, as before', sr.status === 200 && tc
-      && tc.args.line_items[0].price === 'price_tp_legacy_99' && tc.args.subscription_data.trial_period_days === 14
-      && JSON.stringify(tc.args.subscription_data.metadata) === JSON.stringify({ trial_days: '14' }), tc && tc.args);
+    const sj = await sr.json();
+    ok('14-day trial signup, pricing off: no card, no checkout, 14 days of access', sr.status === 200 && !tc && !sj.checkoutUrl && !!sj.trialEndsAt, [sr.status, sj, tc && tc.args]);
   } finally {
     O.srv.kill('SIGTERM');
     await sleep(300);

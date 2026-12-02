@@ -815,9 +815,10 @@ async function numbers(pool, from, to) {
       COUNT(*) FILTER (WHERE kind = 'complaint')::int AS complaints,
       COUNT(*) FILTER (WHERE kind = 'booked')::int AS booked
     FROM sales_events WHERE ${day('at')}`);
-  // A trial counts once Stripe has it (the checkout finished).
+  // A trial counts once it started: no-card trials have trial_ends_at; older
+  // card trials count once Stripe has them.
   const trials = await one(`SELECT COUNT(*)::int AS n FROM sales_trials t JOIN users u ON u.id = t.user_id
-      WHERE ${day('t.created_at')} AND (u.stripe_subscription_id IS NOT NULL OR u.subscription_status IN ('trialing', 'active'))`);
+      WHERE ${day('t.created_at')} AND (u.trial_ends_at IS NOT NULL OR u.stripe_subscription_id IS NOT NULL OR u.subscription_status IN ('trialing', 'active'))`);
   const drafted = await one(`SELECT COUNT(*)::int AS n, COUNT(*) FILTER (WHERE lane = 'agency')::int AS agencies, COUNT(*) FILTER (WHERE lane = 'school')::int AS schools FROM sales_prospects WHERE ${day('created_at')}`);
   return { from, to, sent: sends.first + sends.followups, firstEmails: sends.first, followups: sends.followups, ...ev,
     trials: trials.n, drafted: drafted.n, draftedAgencies: drafted.agencies, draftedSchools: drafted.schools };
@@ -844,8 +845,8 @@ async function morningSection(pool, { now } = {}) {
 
 // ── THE 14-DAY TRIAL (SALES_TRIAL_ON) ───────────────────────────────────────
 // A signup that came through "Start 14-day trial" (?trial=14 on the signup
-// link, from /try or the homepage) gets a 14-day Stripe trial: card at
-// checkout, first charge on day 15. The plan is whatever the agent checkout
+// link, from /try or the homepage) gets a 14-day trial with NO card
+// (server/index.js signup): trial_ends_at, then the $99 plan if they subscribe. The plan is whatever the agent checkout
 // sells: STRIPE_AGENT_PRICE_ID, or with tiered pricing on (services/pricing,
 // PRICING_V2_ON) the tier picked or the smallest that fits. The trial days
 // ride on either the same way (createAgentCheckoutSession).
@@ -880,7 +881,7 @@ async function tryPage(pool) {
     ? `<a class="btn primary" href="${esc(book)}">Book 15 minutes with ${esc(senderName().split(/\s+/)[0])}</a>`
     : `<a class="btn primary" href="mailto:${esc(MB.fromAddress())}?subject=${encodeURIComponent('15 minutes on NILDash')}">Email ${esc(senderName().split(/\s+/)[0])} for 15 minutes</a>`;
   const trialBtn = TRIAL_ON()
-    ? `<a class="btn ghost" href="/?signin=agent&amp;tab=signup&amp;trial=${TRIAL_DAYS}">Start 14-day trial</a><p class="fine">Card at signup. The first charge is on day 15; cancel before then and you pay nothing.</p>`
+    ? `<a class="btn ghost" href="/?signin=agent&amp;tab=signup&amp;trial=${TRIAL_DAYS}">Start 14-day trial</a><p class="fine">No card needed. 14 days free, then $99 a month if you want to keep going.</p>`
     : '';
   return html.replace('<!--BOOK-->', bookBtn).replace('<!--TRIAL-->', trialBtn);
 }

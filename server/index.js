@@ -766,10 +766,9 @@ function agentHasAccess(user) {
   // Real Stripe subscription drives access. 'trialing' = inside the paid trial
   // (card already captured, auto-charges at trial end); 'active' = paying.
   if (user.subscription_status === 'trialing' || user.subscription_status === 'active') return true;
-  // Legacy grace ONLY: an existing local trial that has not yet lapsed keeps its
-  // owner from being cut off mid-stream. New signups no longer get a local trial
-  // (they get a Stripe trial subscription), so this cannot mint free access going
-  // forward. Past this date the user needs a card (subscription) or a comp.
+  // The no-card 14-day trial (signup with ?trial=14, SALES_TRIAL_ON): access
+  // until trial_ends_at, set once at signup. Past that date the agent needs a
+  // subscription (the $99 plan) or a comp. Plain signups never get this date.
   if (user.trial_ends_at && new Date(user.trial_ends_at) > new Date()) return true;
   return false;
 }
@@ -1101,8 +1100,8 @@ async function agentCheckoutPlan(user, asked = {}) {
 // Checkout session. Card is collected up front even though the trial is free, so
 // the auto-charge at trial end always has a payment method. Returns the URL.
 // opts.trialDays: the 14-day trial (SALES_TRIAL_ON, services/salesAutopilot
-// trialDaysFor): the card is still taken at checkout and the first charge
-// is on day 15. Without it, nothing about checkout changes.
+// trialDaysFor): no longer used at signup (the trial there is card-free, see
+// /api/auth/signup); kept for callers that still pass it.
 // opts.tier / opts.period (tiered pricing on only), or user.signupPlan from the
 // signup form: the plan to sell; when absent or not valid for the roster,
 // agentCheckoutPlan picks it. Off, they
@@ -1130,7 +1129,14 @@ async function createAgentCheckoutSession(user, opts = {}) {
   let offer = null;
   try { offer = await require('./services/priceOffers').forEmail(store.pool, user.email); }
   catch (e) { console.error('[checkout] price offer lookup failed:', e.message); }
-  if (offer && offer.plan === 'legacy99' && Pricing.ON()) {
+  // AFTER A NO-CARD TRIAL: an agent who started the free 14-day trial was told
+  // it is $99 a month after, so they get the $99 plan, never the tier price.
+  // Days left on their trial carry over, so subscribing early costs them nothing.
+  if (!offer && user.trial_ends_at) {
+    const left = Math.ceil((new Date(user.trial_ends_at).getTime() - Date.now()) / 86400000);
+    offer = { match: 'no-card-trial', plan: 'legacy99', trial_days: left > 0 ? left : 0 };
+  }
+  if (offer && offer.plan === 'legacy99' && (Pricing.ON() || offer.match === 'no-card-trial')) {
     if (agentPrice) {
       const days = Math.max(Number(opts.trialDays) || 0, Number(offer.trial_days) || 0);
       const s0 = await stripe.checkout.sessions.create({
@@ -1352,6 +1358,19 @@ app.post('/api/auth/signup', async (req, res) => {
         user.signupPlan = { tier, period };
         const SA = require('./services/salesAutopilot');
         const trialDays = SA.trialDaysFor(trial);
+        // THE NO-CARD 14-DAY TRIAL (Dec 2026): "Start 14-day trial" no longer
+        // sends the agent to Stripe. They get trial_ends_at = now + 14 days and
+        // go straight into the app; agentHasAccess honors it. On day 15 access
+        // pauses and the subscribe button sells the $99 plan (see
+        // createAgentCheckoutSession, "after a no-card trial"). Nothing is ever
+        // charged without the agent entering a card themselves.
+        if (trialDays) {
+          const trialEnds = new Date(Date.now() + trialDays * 86400000).toISOString();
+          await store.pool.query('UPDATE users SET trial_ends_at = $2 WHERE id = $1', [id, trialEnds]);
+          SA.recordTrial(store.pool, user, tryToken ? 'pitches' : 'signup').catch((e) => console.error('[signup] trial record:', e.message));
+          console.log(`[signup] ${id} started a no-card ${trialDays}-day trial, ends ${trialEnds}`);
+          return res.json({ id: user.id, name: user.name, email: user.email, role: user.role, trialEndsAt: trialEnds });
+        }
         const checkoutUrl = await createAgentCheckoutSession(user, { trialDays });
         if (trialDays) SA.recordTrial(store.pool, user, tryToken ? 'pitches' : 'signup').catch((e) => console.error('[signup] trial record:', e.message));
         return res.json({ id: user.id, name: user.name, email: user.email, role: user.role, checkoutUrl });

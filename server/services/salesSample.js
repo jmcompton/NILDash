@@ -345,7 +345,7 @@ ${cards}
 <section class="cta"><h2>Get this every morning for every athlete you represent</h2>
 <p class="fine">NILDash does this overnight for every athlete you represent: the business, the person who decides, a verified email and a drafted pitch. You edit, approve and send. NILDash finds and writes; you and your athletes decide every deal.</p>
 <div class="btns">${bookBtn}${trial}</div>
-${SA.TRIAL_ON() ? '<p class="fine">Card at signup. The first charge is on day 15; cancel before then and you pay nothing.</p>' : ''}
+${SA.TRIAL_ON() ? '<p class="fine">No card needed. 14 days free, then $99 a month if you want to keep going.</p>' : ''}
 </section>
 <p class="fine">Representation is from public reporting. This sample was built on ${esc(String(s.builtAt || '').slice(0, 10))} and does not update.</p>
 </main></body></html>`;
