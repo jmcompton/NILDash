@@ -31,7 +31,8 @@ ok(PF.reason({ name: 'Clarkson Construction Company', lane: 'local' }), 'a highw
 ok(PF.reason({ name: 'Midwest Asphalt Paving', category: 'services', lane: 'local' }), 'a paving contractor is refused');
 ok(!PF.reason({ name: 'Concrete Coffee', category: 'coffee', lane: 'local' }), 'a coffee shop is consumer-facing whatever its name');
 ok(!PF.reason({ name: 'Steel City Pizza', category: 'restaurant', lane: 'local' }), 'a pizza place too');
-ok(!PF.reason({ name: 'Integrity Roofing & Construction', category: 'services', lane: 'local' }), 'a roofer that sells to homeowners is kept');
+// Zane Hampton, Nov 30 2026: "roofing and construction can probably get skipped."
+ok(PF.reason({ name: 'Integrity Roofing & Construction', category: 'services', lane: 'local' }), 'a roofer is not offered (Zane)');
 
 // The local-only mix.
 ok(DM.mixFor('local_only').local === 5 && DM.mixFor('local_only').social === 0 && DM.mixFor('local_only').national === 0, 'five local seats');

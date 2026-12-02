@@ -93,5 +93,13 @@ ok('"7 Brew" is coffee, not alcohol', !PB.BLOCKED.test('7 Brew') && PB.BLOCKED.t
   for (const line of ['He has an established interest in physical therapy and recovery.', 'He is an active presence in the Houston market.', 'He started all 16 games in each of the past two seasons.'])
     ok('sent back: ' + line, PW.uncheckedClaims(line, pinA).length === 1, PW.uncheckedClaims(line, pinA));
   ok('his record itself passes', PW.uncheckedClaims('He started all 16 games for the Giants in the 2023 and 2024 seasons.', pinA).length === 0);
+  // Dec 2 2026: Montorie Foster Jr.
+  const mont = { name: 'Montorie Foster Jr.', notes: 'Licensed real estate agent. Super Bowl LX champion.' };
+  const lic = 'I am reaching out because our Seattle Seahawks Wide Receiver, Montorie Foster Jr., is a licensed real estate agent. We think he would be a great fit to represent X.';
+  const pr = (brand, cat) => PW.framedBodyProblems(lic.replace('X', brand), { athlete: mont, business: { name: brand, category: cat } }, fr).join(';');
+  ok('the license belongs in the Redfin pitch', !/real estate license/.test(pr('Redfin', 'realestate')) && !/real estate license/.test(pr('Realtor.com', null)), pr('Redfin', 'realestate'));
+  ok('not in the New Balance pitch', /his real estate license, which has nothing to do with New Balance/.test(pr('New Balance', 'apparel')), pr('New Balance', 'apparel'));
+  ok('"no active endorsement partnerships on file" is sent back', /on file/.test(PW.framedBodyProblems('Montorie Foster Jr. is a Super Bowl LX champion. He currently has no active endorsement partnerships on file, which means New Balance would have his full focus.', { athlete: mont, business: { name: 'New Balance' } }, fr).join(';')));
+  ok('a design-build firm is not offered', !!PF.reason({ name: 'Schulte Design Build', lane: 'local', sport: 'football' }) && !!PF.reason({ name: 'Ace Roofing', lane: 'local', sport: 'football' }));
   console.log(`athletepitch: ${n} passed`);
 })().catch((e) => { console.error(e); process.exit(1); });
