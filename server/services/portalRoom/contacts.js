@@ -26,14 +26,26 @@ function pick(rows, test) {
   return hits[0];
 }
 
+// An email a staff page prints next to a coach is often his assistant's
+// (Dec 2026: Maryland's head coach row carried artauber@umd.edu). Shown, but
+// labelled, when the address does not carry the person's name.
+function emailIsTheirs(email, name) {
+  const local = String(email || '').split('@')[0].toLowerCase().replace(/[^a-z]/g, '');
+  const parts = String(name || '').toLowerCase().replace(/[^a-z\s]/g, ' ').split(/\s+/).filter((w) => w.length >= 3);
+  if (!local || !parts.length) return true;
+  return parts.some((w) => local.includes(w));
+}
 function person(label, why, r) {
   if (!r) return null;
-  return { label, why, name: r.name, title: r.title || null, email: r.email || null, phone: r.phone || null, source: r.source_url || null };
+  const email = r.email || null;
+  const theirs = email ? emailIsTheirs(email, r.name) : true;
+  return { label, why, name: r.name, title: r.title || null, email, emailNote: theirs ? null : 'Listed by his name on the staff page; likely reaches his assistant or office',
+    phone: r.phone || null, source: r.source_url || null };
 }
 
 // rows: program_staff rows for the school (current only). contact: the
 // program_contact row or null.
-function build({ school, group, rows = [], contact = null, staffUrl = null }) {
+function build({ school, group, rows = [], contact = null, staffUrl = null, change = null }) {
   const t = (r) => String(r.title || '');
   const assocHc = (r) => /assistant head coach|associate head coach/i.test(t(r));
   // The program map files "Associate Head Coach / Wide Receivers" under
@@ -52,13 +64,24 @@ function build({ school, group, rows = [], contact = null, staffUrl = null }) {
     person('General manager / football ops', 'Runs the roster and the money', take(pick(cur, (r) => r.role === 'general_manager'))),
     person('Player personnel', 'Evaluates portal players and builds the board', take(pick(cur, (r) => r.role === 'player_personnel'))),
     person(`Position coach (${group})`, `Coaches the ${P.LABEL[group] ? P.LABEL[group].toLowerCase() : 'room'} he would join`,
-      take(pick(cur, (r) => coachRe && coachRe.test(t(r)) && !isTrueHc(r) && !/coordinator/i.test(t(r)) && !/analyst|graduate assistant|\bga\b|quality control|intern/i.test(t(r))))
+      // The room's own coach first ("Wide Receivers Coach"), then an
+      // assistant in that room ("Assistant Wide Receivers Coach").
+      take(pick(cur, (r) => coachRe && coachRe.test(t(r)) && !isTrueHc(r) && !/coordinator/i.test(t(r)) && !/^\s*assistant\b|\bassistant\s+[a-z ]*coach\b/i.test(t(r)) && !/analyst|graduate assistant|\bga\b|quality control|intern/i.test(t(r))))
+      || take(pick(cur, (r) => coachRe && coachRe.test(t(r)) && !isTrueHc(r) && !/coordinator/i.test(t(r)) && !/analyst|graduate assistant|\bga\b|quality control|intern/i.test(t(r))))
       || take(pick(cur, (r) => coachRe && coachRe.test(t(r)) && !isTrueHc(r) && !/analyst|graduate assistant|quality control|intern/i.test(t(r))))),
     person(side === 'special' ? 'Special teams coordinator' : `${side === 'offense' ? 'Offensive' : 'Defensive'} coordinator`, 'Signs off on who plays on his side of the ball',
       coordRe ? take(pick(cur, (r) => coordRe.test(t(r)) && !/assistant (offensive|defensive|special teams) coordinator|analyst/i.test(t(r)))) : null),
     person('Recruiting', 'Portal intake usually runs through recruiting', take(pick(cur, (r) => r.role === 'recruiting'))),
-    person('Head coach', 'Final say', take(pick(cur.filter((r) => (r.status || 'current') === 'current'), isTrueHc))),
+    change ? null : person('Head coach', 'Final say', take(pick(cur.filter((r) => (r.status || 'current') === 'current'), isTrueHc))),
   ].filter(Boolean);
+  // A head coaching change (services/portalRoom/coachingChanges): the old head
+  // coach is never offered as the call, and the staff below him is flagged.
+  if (change) {
+    const fmt = (d) => { const x = new Date(String(d) + 'T12:00:00Z'); return isNaN(x) ? '' : x.toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' }); };
+    list.push(change.newCoach
+      ? { label: 'Head coach (new)', why: 'Final say. He is hiring his staff now', name: change.newCoach, title: `Hired to replace ${change.coach || 'the old head coach'}`, email: null, emailNote: null, phone: null, source: change.source || null }
+      : { label: 'Head coach', why: 'Job open: search underway', name: change.interim ? `${change.interim} (interim)` : 'Open', title: `${change.coach || 'The head coach'} ${change.how === 'fired' ? 'was fired' : change.how === 'resigned' ? 'resigned' : 'left'} ${fmt(change.date)}`, email: null, emailNote: null, phone: null, source: change.source || null });
+  }
 
   const office = contact && (contact.office_phone || contact.football_office_phone) ? {
     phone: contact.office_phone || contact.football_office_phone,
@@ -74,6 +97,9 @@ function build({ school, group, rows = [], contact = null, staffUrl = null }) {
     contacts: list, office, collective, recruitingEmail,
     withEmail: list.filter((x) => x.email).length,
     note: cur.length ? null : 'No staff page read for this school yet.',
+    staffChanging: change ? (change.newCoach
+      ? `New head coach ${change.newCoach} is building his staff. Assistants listed here may not stay: confirm before you call.`
+      : `Head coach job is open. Assistants listed here may leave with the old staff: confirm before you call.`) : null,
   };
 }
 
@@ -85,7 +111,9 @@ async function forSchool(store, school, group) {
     const r = await store.pool.query(`SELECT staff_url FROM program_source WHERE school = $1 AND sport = 'football'`, [school]);
     staffUrl = r.rows[0] ? r.rows[0].staff_url : null;
   } catch (_) { /* no program map */ }
-  return build({ school, group, rows, contact, staffUrl });
+  let change = null;
+  try { change = (await require('./coachingChanges').load(store.pool)).get(school) || null; } catch (_) { /* none on file */ }
+  return build({ school, group, rows, contact, staffUrl, change });
 }
 
-module.exports = { build, forSchool };
+module.exports = { build, forSchool, emailIsTheirs };

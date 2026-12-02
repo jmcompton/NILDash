@@ -17,11 +17,28 @@
 // coaches, so they would show a coaching change at nearly every school. A
 // change here is one somebody reported, with the report linked.
 
+// The 2026-27 carousel through Dec 2, 2026, checked against ESPN's and CBS
+// Sports' trackers. newCoach is the hire once announced; the morning news
+// watch (coachingWatch) and the admin route add the rest as it moves.
+const SRC = 'https://www.espn.com/college-football/story/_/id/50358611/2026-cfb-coaching-carousel-firings-hirings';
 const SEEDED = [
-  { school: 'Maryland', coach: 'Mike Locksley', how: 'fired', date: '2026-10-21', source: 'https://sports.yahoo.com/articles/college-football-coaching-carousel-tracker-163144469.html' },
-  { school: 'NC State', coach: 'Dave Doeren', how: 'fired', date: '2026-10-23', interim: 'Todd Goebbel', source: 'http://www.cfbeveryday.com/head-coach-changes-during-season/2026/9/28/head-coaches-fired-or-resigned-during-the-season-2026' },
-  { school: 'Baylor', coach: 'Dave Aranda', how: 'fired', date: '2026-10-24', interim: 'Joe Klanderman', source: 'http://www.cfbeveryday.com/head-coach-changes-during-season/2026/9/28/head-coaches-fired-or-resigned-during-the-season-2026' },
-  { school: 'Sam Houston', coach: 'Phil Longo', how: 'fired', date: '2026-10-28', source: 'https://www.saturdaydownsouth.com/news/college-football/conference-usa-team-announces-firing-of-head-coach/' },
+  { school: 'Maryland', coach: 'Mike Locksley', how: 'fired', date: '2026-10-21', source: SRC },
+  { school: 'NC State', coach: 'Dave Doeren', how: 'fired', date: '2026-10-24', newCoach: 'Philip Rivers', source: SRC },
+  { school: 'Baylor', coach: 'Dave Aranda', how: 'fired', date: '2026-10-25', newCoach: 'Jeff Traylor', source: SRC },
+  { school: 'Sam Houston', coach: 'Phil Longo', how: 'fired', date: '2026-10-28', source: SRC },
+  { school: 'Florida State', coach: 'Mike Norvell', how: 'fired', date: '2026-11-01', newCoach: 'Glenn Schumann', source: SRC },
+  { school: 'UTEP', coach: 'Scotty Walden', how: 'fired', date: '2026-11-16', source: SRC },
+  { school: 'Arkansas State', coach: 'Butch Jones', how: 'fired', date: '2026-11-17', source: SRC },
+  { school: 'TCU', coach: 'Sonny Dykes', how: 'fired', date: '2026-11-22', newCoach: 'Jason Eck', source: SRC },
+  { school: 'Eastern Michigan', coach: 'Chris Creighton', how: 'fired', date: '2026-11-25', source: SRC },
+  { school: 'Akron', coach: 'Joe Moorhead', how: 'resigned', date: '2026-11-27', newCoach: 'Tim Tyrrell', source: SRC },
+  { school: 'New Mexico State', coach: 'Tony Sanchez', how: 'fired', date: '2026-11-29', source: SRC },
+  { school: 'Cincinnati', coach: 'Scott Satterfield', how: 'fired', date: '2026-11-29', source: SRC },
+  { school: 'UTSA', coach: 'Jeff Traylor', how: 'left', date: '2026-11-29', source: SRC },
+  { school: 'California', coach: 'Tosh Lupoi', how: 'fired', date: '2026-11-30', newCoach: 'Ron Rivera', source: SRC },
+  { school: 'Northern Illinois', coach: 'Rob Harley (interim)', how: 'left', date: '2026-11-30', newCoach: 'Pete Rossomando', source: SRC },
+  { school: 'Colorado State', coach: 'Jim Mora', how: 'fired', date: '2026-12-01', source: SRC },
+  { school: 'New Mexico', coach: 'Jason Eck', how: 'left', date: '2026-12-01', source: SRC },
 ];
 
 const RECENT_DAYS = 150;   // a change this old still shapes this offseason's roster
@@ -48,7 +65,15 @@ async function load(pool, { now = new Date(), sport = 'football' } = {}) {
     try {
       await ensureTable(pool);
       const r = await pool.query(`SELECT school, coach, how, change_date::text AS date, interim, new_coach, source FROM portal_coaching_changes WHERE sport = $1`, [sport]);
-      for (const x of r.rows) if (recent(x.date, now)) out.set(x.school, { school: x.school, coach: x.coach, how: x.how, date: x.date, interim: x.interim, newCoach: x.new_coach, source: x.source, via: 'added' });
+      for (const x of r.rows) {
+        if (!recent(x.date, now)) continue;
+        // A table row wins, but a hire the seed already knows about fills in
+        // a row the morning watch wrote before the hire (same coach out).
+        const seed = out.get(x.school);
+        const sameCoach = seed && seed.coach && x.coach && seed.coach.split(' ').pop().toLowerCase() === String(x.coach).split(' ').pop().toLowerCase();
+        out.set(x.school, { school: x.school, coach: x.coach, how: x.how, date: x.date, interim: x.interim || (sameCoach ? seed.interim || null : null),
+          newCoach: x.new_coach || (sameCoach ? seed.newCoach || null : null), source: x.source, via: 'added' });
+      }
     } catch (e) { console.warn('[portal] coaching changes table:', e.message); }
   }
   return out;

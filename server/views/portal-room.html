@@ -464,7 +464,7 @@ input[type=checkbox] { min-height: 0; width: 20px; height: 20px; }
   // THE CONTACT BOOK
   function personRow(p) {
     const bits = [];
-    if (p.email) bits.push(`<a href="mailto:${esc(p.email)}">${esc(p.email)}</a>`);
+    if (p.email) bits.push(`<a href="mailto:${esc(p.email)}">${esc(p.email)}</a>${p.emailNote ? ` <span title="${esc(p.emailNote)}">(office)</span>` : ''}`);
     if (p.phone) bits.push(`<a href="${esc(telHref(p.phone))}">${esc(p.phone)}</a>`);
     if (safeUrl(p.source)) bits.push(`<a href="${esc(safeUrl(p.source))}" target="_blank" rel="noopener">source</a>`);
     return `<div class="person"><div><div class="who">${esc(p.label)}</div><div class="why">${esc(p.why)}</div></div>
@@ -498,6 +498,7 @@ input[type=checkbox] { min-height: 0; width: 20px; height: 20px; }
     } else if (room && room.read) {
       html += `<div class="leaving">No seniors or older in his room on the roster.</div>`;
     }
+    if (c.staffChanging) html += `<div class="leaving"><b>Staff changing:</b> ${esc(c.staffChanging)}</div>`;
     html += c.contacts.length ? c.contacts.map(personRow).join('') : `<p class="status">${esc(c.note || 'No staff on file for this school yet.')}</p>`;
     const extra = [];
     if (c.office) extra.push(`Football office: <a href="${esc(telHref(c.office.phone))}">${esc(c.office.phone)}</a>`);
