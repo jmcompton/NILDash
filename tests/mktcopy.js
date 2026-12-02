@@ -74,7 +74,7 @@ console.log('\n-- 1. THE PAGE IS AUDIENCE NEUTRAL --');
   ok('the hero eyebrow no longer says NIL agents',
     !/eyebrow">The AI command center for NIL agents/.test(TEXT),
     (TEXT.match(/eyebrow">The AI command center[^<]*/) || [])[0]);
-  ok('it is neutral', /eyebrow">The AI command center for NIL</.test(TEXT));
+  ok('it names the service (Dec 2026: done-for-you is the main thing we sell)', /eyebrow">Done-for-you outreach for sports agents</.test(TEXT));
 
   // No copy anywhere that frames the product as agents-only.
   const agentOnly = [
@@ -98,7 +98,7 @@ console.log('\n-- 1. THE PAGE IS AUDIENCE NEUTRAL --');
   const cardHtml = cards[1];
   ok('three cards, one per audience', (cardHtml.match(/class="audcard"/g) || []).length === 3,
     (cardHtml.match(/class="audcard"/g) || []).length);
-  ok('agents at $99', /id="for-agents"[\s\S]*?\$99<span>\/month<\/span>/.test(cardHtml));
+  ok('agents from $299', /id="for-agents"[\s\S]*?From \$299<span>\/month<\/span>/.test(cardHtml));
   ok('athletes are free', /id="for-athletes"[\s\S]*?Free<span>no card required<\/span>/.test(cardHtml));
   ok('and no price is claimed for them anywhere in the card',
     !/id="for-athletes"[\s\S]*?\$\d/.test(cardHtml));
@@ -126,7 +126,7 @@ console.log('\n-- 1. THE PAGE IS AUDIENCE NEUTRAL --');
   const pricing = TEXT.slice(TEXT.indexOf('<section id="pricing"'), TEXT.indexOf('</section>', TEXT.indexOf('<section id="pricing"')));
   ok('three pricing cards', (pricing.match(/class="pcard[ "]/g) || []).length === 3,
     (pricing.match(/class="pcard[ "]/g) || []).length);
-  ok('agent $99', /\$99<span>\/month<\/span>/.test(pricing));
+  ok('agent from $299', /From \$299<span>\/month<\/span>/.test(pricing));
   ok('athlete free', /Free<span>no card required<\/span>/.test(pricing));
   // The page must not price something the server gives away. BILLING_ENABLED
   // defaults off, and verify-email short-circuits to free access above the Stripe
@@ -145,12 +145,12 @@ console.log('\n-- 1. THE PAGE IS AUDIENCE NEUTRAL --');
 console.log('\n-- 2. THE HEADLINE NAMES WHAT WE DO --');
 {
   ok('the category headline is gone', !/NIL is a business\.<br>/.test(TEXT));
-  ok('it names finding the business', /Find the local business\./.test(TEXT));
-  ok('AND the person who can say yes', /And the person who can say yes\./.test(TEXT));
-  ok('the accent split is kept, same as before', /<span class="a">And the person who can say yes\.<\/span>/.test(TEXT));
+  ok('it says we do the work', /We find the deals and send the outreach\./.test(TEXT));
+  ok('AND who takes the calls', /You take the calls\./.test(TEXT));
+  ok('the accent split is kept, same as before', /<span class="a">You take the calls\.<\/span>/.test(TEXT));
   // The auth screen carried the same category line; leaving it would contradict the
   // hero one scroll away.
-  ok('the sub copy leads with the differentiator', /Any tool can list brands\./.test(TEXT));
+  ok('the sub copy leads with the service', /Every morning NILDash finds local businesses/.test(TEXT));
 
   console.log('  · and it does not promise more than the ladder delivers');
   const sub = /<p class="sub">([\s\S]*?)<\/p>/.exec(TEXT)[1];
@@ -159,9 +159,9 @@ console.log('\n-- 2. THE HEADLINE NAMES WHAT WE DO --');
   // case as the case.
   ok('it no longer guarantees an email and a phone',
     !/with a direct email, a phone number/.test(sub), sub);
-  ok('it says it tells you how to reach them', /tells you how to reach them/.test(sub), sub);
-  ok('and that it is honest when there is no direct line',
-    /honest when there is no direct line/.test(sub), sub);
+  ok('it says it finds the person who decides', /finds the person who decides/.test(sub), sub);
+  ok('and that the agent approves before anything sends',
+    /You approve it first/.test(sub), sub);
   // The claim has to be true of the product, not just nice to read: the fallback
   // tier really is a shared line, and the ladder really does refuse to invent an
   // address.
@@ -286,7 +286,7 @@ console.log('\n-- THE SIGNIN SECTION SPEAKS TO ALL THREE --');
     && /class="t">Athlete</.test(sec) && /class="t">Team or league</.test(sec));
   // The prices here must agree with the cards in the hero, or the page argues with
   // itself one scroll apart.
-  ok('the agent price matches the hero', /\$99\/month/.test(sec));
+  ok('the agent price matches the hero', /From \$299\/month/.test(sec));
   ok('the athlete row says free, with no price', /Free, no card required/.test(sec) && !/\$25/.test(sec));
   ok('and teams quote no number at all', !/#contact-teams[\s\S]*?\$\d/.test(sec));
   // Distinct monograms: Agent and Athlete both start with A, so a single letter
@@ -367,7 +367,7 @@ console.log('\n-- THE AUTH SCREEN DOES NOT CONTRADICT THE PAGE BEHIND IT --');
   ok('the headline matches the hero word for word', strip(ah1) === strip(h1), [strip(ah1), strip(h1)]);
   ok('and the sub does too', strip(asub) === strip(sub), [strip(asub), strip(sub)]);
   ok('the accent split is kept, in this screen palette',
-    /<span class="a">And the person who can say yes\.<\/span>/.test(ah1)
+    /<span class="a">You take the calls\.<\/span>/.test(ah1)
     && /\.auth-headline \.a\{color:#16a34a\}/.test(IDX));
 
   // The numbers are ours, and still checked against the code that produces them.
