@@ -1351,9 +1351,10 @@ tbody td{padding:11px 14px;vertical-align:middle}
     <h1 class="h1">Find the local business.<br><span class="a">And the person who can say yes.</span></h1>
     <p class="sub">Any tool can list brands. NILDash searches eight sources to find the owner or manager behind one, tells you how to reach them, and is honest when there is no direct line. Then it writes the outreach and tracks the deal.</p>
     <div class="cta-row">
-      <a class="btn primary" href="#signin">Get started &#8594;</a>
+      <a class="btn primary" href="/?signin=agent&amp;tab=signup&amp;trial=14">Start 14-day free trial &#8594;</a>
       <a class="btn ghost" href="#features">See how it works</a>
     </div>
+    <p class="mono" style="color:var(--accent);font-size:13px;margin-top:10px">No card needed. 14 days free, then $99 a month if you keep going.</p>
 
     <!-- One card per audience, each with its own price. The site used to speak
          only to agents and price only for agents. -->
@@ -1512,8 +1513,9 @@ tbody td{padding:11px 14px;vertical-align:middle}
         <li><span class="ck">&#10003;</span> Programs directory and rate tools</li>
         <li><span class="ck">&#10003;</span> Pipeline, Media Kits, and tracking</li>
         <li><span class="ck">&#10003;</span> Founding rate locked in for as long as you stay</li>
+        <li><span class="ck">&#10003;</span> 14 days free to start, no card needed</li>
       </ul>
-      <a class="btn primary" href="#signin" style="width:100%;justify-content:center">Get started &#8594;</a>
+      <a class="btn primary" href="/?signin=agent&amp;tab=signup&amp;trial=14" style="width:100%;justify-content:center">Start 14-day free trial &#8594;</a>
     </div>
     <div class="pcard">
       <div class="ptag">Athlete</div>
@@ -5405,6 +5407,16 @@ function mktOpenAuth(role) {
     // From a free sample (/pitches): their email is already known.
     var em = qs.get('email'), box = document.getElementById('signupEmail');
     if (em && box && !box.value && /^[^@\s]+@[^@\s]+\.[a-z]{2,}$/i.test(em)) box.value = em;
+    // The 14-day free trial link (?trial=14): say so on the form, plainly.
+    var sb = document.getElementById('signupBtn');
+    if (role === 'agent' && qs.get('trial') === '14' && sb && !document.getElementById('trialNote')) {
+      var n = document.createElement('p');
+      n.id = 'trialNote';
+      n.style.cssText = 'font-size:13px;margin:0 0 10px;opacity:.85';
+      n.textContent = '14-day free trial. No card needed. You will hear from JohnMark about next steps before it ends.';
+      sb.parentNode.insertBefore(n, sb);
+      sb.textContent = 'Start free trial';
+    }
   };
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', go); else go();
 })();

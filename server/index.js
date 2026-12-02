@@ -1369,6 +1369,10 @@ app.post('/api/auth/signup', async (req, res) => {
           await store.pool.query('UPDATE users SET trial_ends_at = $2 WHERE id = $1', [id, trialEnds]);
           SA.recordTrial(store.pool, user, tryToken ? 'pitches' : 'signup').catch((e) => console.error('[signup] trial record:', e.message));
           console.log(`[signup] ${id} started a no-card ${trialDays}-day trial, ends ${trialEnds}`);
+          // Tell JohnMark right away so he can reach out with next steps.
+          SA.alert({ subject: `NILDash trial started: ${user.name} (${user.email})`,
+            text: `${user.name} <${user.email}> started the 14-day free trial (no card).\nTrial ends: ${new Date(trialEnds).toDateString()}.\nAfter that, subscribing sells the $99 plan.` })
+            .catch((e) => console.error('[signup] trial alert:', e.message));
           return res.json({ id: user.id, name: user.name, email: user.email, role: user.role, trialEndsAt: trialEnds });
         }
         const checkoutUrl = await createAgentCheckoutSession(user, { trialDays });

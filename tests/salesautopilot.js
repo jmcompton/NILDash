@@ -395,9 +395,9 @@ async function main() {
   ok('?trial=14 gives 14 days with SALES_TRIAL_ON, nothing otherwise', SA.trialDaysFor('14') === 14 && SA.trialDaysFor('30') === 0 && SA.trialDaysFor(undefined) === 0
     && (process.env.SALES_TRIAL_ON = 'false', SA.trialDaysFor('14') === 0) && (process.env.SALES_TRIAL_ON = 'true', true));
   const idx = src('server/index.js');
-  ok('the trial takes no card: signup sets trial_ends_at and skips Stripe', /if \(trialDays\) \{[\s\S]{0,200}UPDATE users SET trial_ends_at = \$2 WHERE id = \$1[\s\S]{0,400}return res\.json\(\{ id: user\.id[^}]*trialEndsAt: trialEnds \}\);\s*\}/.test(idx));
+  ok('the trial takes no card: signup sets trial_ends_at and skips Stripe', /if \(trialDays\) \{[\s\S]{0,200}UPDATE users SET trial_ends_at = \$2 WHERE id = \$1[\s\S]{0,1200}return res\.json\(\{ id: user\.id[^}]*trialEndsAt: trialEnds \}\);\s*\}/.test(idx));
   ok('  after the trial the checkout sells the $99 plan, days left carried over', /offer = \{ match: 'no-card-trial', plan: 'legacy99', trial_days: left > 0 \? left : 0 \};/.test(idx));
-  ok('  signup passes the trial through, and plain signup is unchanged', /const trialDays = SA\.trialDaysFor\(trial\);[\s\S]{0,1400}const checkoutUrl = await createAgentCheckoutSession\(user, \{ trialDays \}\);/.test(idx)
+  ok('  signup passes the trial through, and plain signup is unchanged', /const trialDays = SA\.trialDaysFor\(trial\);[\s\S]{0,2400}const checkoutUrl = await createAgentCheckoutSession\(user, \{ trialDays \}\);/.test(idx)
     && /trial: \(function \(\) \{ try \{ return new URLSearchParams\(window\.location\.search\)\.get\('trial'\)/.test(src('public/index.html')));
   const tryHtml = await SA.tryPage(P());
   ok('/try books 15 minutes with JohnMark and starts the trial', /href="https:\/\/calendly\.com\/johnmark\/15min">Book 15 minutes with JohnMark/.test(tryHtml) && /href="\/\?signin=agent&amp;tab=signup&amp;trial=14">Start 14-day trial/.test(tryHtml)
