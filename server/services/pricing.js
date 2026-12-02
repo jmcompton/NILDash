@@ -44,19 +44,24 @@ const validPeriod = (p) => (PERIODS.includes(String(p || '').toLowerCase()) ? St
 
 // STRIPE_PRICE_<TIER>_<PERIOD>, read fresh each time so a test (or a redeploy
 // with new env) is seen without a restart of this module.
+// The env wins. Without it, the ids setupStripe() created and stored (below)
+// are used, so the founder never has to paste ten price ids into the host.
+const _stored = { prices: {}, on: false };
 function priceId(tierKey, period) {
   const t = validTier(tierKey), p = validPeriod(period);
   if (!t || !p) return '';
-  return String(process.env[`STRIPE_PRICE_${t.toUpperCase()}_${p.toUpperCase()}`] || '').trim();
+  return String(process.env[`STRIPE_PRICE_${t.toUpperCase()}_${p.toUpperCase()}`] || _stored.prices[`${t}_${p}`] || '').trim();
 }
 function extraPriceId(period) {
   const p = validPeriod(period);
   if (!p) return '';
-  return String(process.env[`STRIPE_PRICE_AGENCY_EXTRA_${p.toUpperCase()}`] || '').trim();
+  return String(process.env[`STRIPE_PRICE_AGENCY_EXTRA_${p.toUpperCase()}`] || _stored.prices[`agency_extra_${p}`] || '').trim();
 }
 
+// PRICING_V2_ON=off in the env always turns it off, whatever is stored.
 function ON() {
-  if (!truthy(process.env.PRICING_V2_ON)) return false;
+  const env = String(process.env.PRICING_V2_ON == null ? '' : process.env.PRICING_V2_ON).trim();
+  if (env ? !truthy(env) : !_stored.on) return false;
   return TIERS.every((t) => PERIODS.every((p) => !!priceId(t.key, p)));
 }
 
@@ -158,6 +163,63 @@ function _setStripeForTests(fn) { _stripeFactory = typeof fn === 'function' ? fn
 async function ensureColumns(pool) {
   await pool.query(`ALTER TABLE users ADD COLUMN IF NOT EXISTS plan_tier TEXT`);
   await pool.query(`ALTER TABLE users ADD COLUMN IF NOT EXISTS plan_period TEXT`);
+  await pool.query(`CREATE TABLE IF NOT EXISTS pricing_stripe (key TEXT PRIMARY KEY, value TEXT NOT NULL, updated_at TIMESTAMPTZ DEFAULT NOW())`);
+  await loadStored(pool);
+}
+
+// ── THE PRICES IN STRIPE, MADE BY THE APP (Dec 2 2026) ──────────────────────
+// JohnMark: "can you get the stripe done for me". The ten prices are created
+// in Stripe by the server itself, with its own key, and their ids are kept in
+// pricing_stripe: nobody copies an id or opens the host's variables. Each price
+// carries a lookup key with its amount in it, so running this twice creates
+// nothing twice, and a changed amount makes a new price and leaves the old one
+// for whoever is already paying it.
+async function loadStored(pool) {
+  const r = await pool.query(`SELECT key, value FROM pricing_stripe`).catch(() => ({ rows: [] }));
+  const prices = {}; let on = false;
+  for (const row of r.rows) { if (row.key === 'on') on = row.value === '1'; else prices[row.key] = row.value; }
+  _stored.prices = prices; _stored.on = on;
+  return { prices: Object.keys(prices).length, on };
+}
+function wantedPrices() {
+  const out = [];
+  for (const t of TIERS) {
+    for (const p of PERIODS) out.push({ key: `${t.key}_${p}`, tier: t.key, name: `NILDash ${t.name}`, period: p, dollars: t[p],
+      blurb: t.key === 'agency' ? `50+ athletes (covers ${AGENCY_INCLUDED})` : `Up to ${t.athletes} athletes` });
+    if (t.extra) for (const p of PERIODS) out.push({ key: `${t.key}_extra_${p}`, tier: `${t.key}_extra`, name: 'NILDash Agency extra athlete', period: p, dollars: t.extra[p],
+      blurb: `Each athlete over ${AGENCY_INCLUDED} on Agency` });
+  }
+  return out;
+}
+const lookupKey = (w) => `nildash_${w.key}_${w.dollars}`;
+// -> { ok, created: [...], found: [...], on }. opts.turnOn switches checkout to the tiers.
+async function setupStripe(pool, opts = {}, deps = {}) {
+  await pool.query(`CREATE TABLE IF NOT EXISTS pricing_stripe (key TEXT PRIMARY KEY, value TEXT NOT NULL, updated_at TIMESTAMPTZ DEFAULT NOW())`);
+  const s = deps.stripe || stripe();
+  const created = [], found = [], products = {};
+  for (const w of wantedPrices()) {
+    const lk = lookupKey(w);
+    const have = await s.prices.list({ lookup_keys: [lk], active: true, limit: 1 });
+    let id = have && have.data && have.data[0] ? have.data[0].id : null;
+    if (id) found.push(w.key);
+    else {
+      if (!products[w.tier]) {
+        const ps = await s.products.search({ query: `metadata['nildash_plan']:'${w.tier}'` }).catch(() => null);
+        products[w.tier] = ps && ps.data && ps.data[0] ? ps.data[0].id
+          : (await s.products.create({ name: w.name, description: w.blurb, metadata: { product: 'nildash', nildash_plan: w.tier } })).id;
+      }
+      const price = await s.prices.create({ product: products[w.tier], currency: 'usd', unit_amount: w.dollars * 100,
+        recurring: { interval: w.period === 'yearly' ? 'year' : 'month' }, lookup_key: lk,
+        metadata: { product: 'nildash', nildash_plan: w.tier, period: w.period } });
+      id = price.id; created.push(w.key);
+    }
+    await pool.query(`INSERT INTO pricing_stripe (key, value) VALUES ($1, $2) ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = NOW()`, [w.key, id]);
+  }
+  if (opts.turnOn === true || opts.turnOn === false) {
+    await pool.query(`INSERT INTO pricing_stripe (key, value) VALUES ('on', $1) ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = NOW()`, [opts.turnOn ? '1' : '0']);
+  }
+  await loadStored(pool);
+  return { ok: true, created, found, on: ON(), prices: wantedPrices().map((w) => ({ plan: w.key, dollars: w.dollars, per: w.period })) };
 }
 
 async function athleteCount(pool, userId) {
@@ -229,5 +291,5 @@ module.exports = {
   TIERS, TIER_KEYS, PERIODS, AGENCY_INCLUDED,
   ON, tier, validTier, validPeriod, priceId, extraPriceId, tierFor, nextTier, lineItems,
   isV2, isAdmin, tierLimit, limitFor, limitMessage, publicTiers,
-  stripe, _setStripeForTests, ensureColumns, athleteCount, syncAgencyExtra, changePlan,
+  stripe, _setStripeForTests, ensureColumns, loadStored, setupStripe, wantedPrices, athleteCount, syncAgencyExtra, changePlan,
 };

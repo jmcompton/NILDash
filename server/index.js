@@ -700,6 +700,17 @@ app.get('/api/admin/decisions/:agentId', async (req, res) => {
     res.json({ counts: l.counts, blocked: Object.fromEntries(l.blocked), votes: Object.fromEntries(l.votes), approved: l.approved.slice(0, 40), skipped: l.skipped.slice(0, 40) });
   } catch (e) { console.error('[admin/decisions]', e.message); res.status(500).json({ error: 'Could not read that.' }); }
 });
+// Create the tier prices in Stripe (idempotent) and, with { turnOn: true },
+// switch checkout to them. No price id or key leaves the server.
+app.post('/api/admin/pricing/stripe-setup', async (req, res) => {
+  try {
+    const admin = await _realAdmin(req);
+    if (!admin) return res.status(403).json({ error: 'Forbidden' });
+    const b = req.body || {};
+    const out = await require('./services/pricing').setupStripe(store.pool, { turnOn: typeof b.turnOn === 'boolean' ? b.turnOn : undefined });
+    res.json(out);
+  } catch (e) { console.error('[pricing/stripe-setup]', e.message); res.status(500).json({ error: 'Stripe setup failed: ' + String(e.message || '').slice(0, 200) }); }
+});
 app.post('/api/admin/work-as', async (req, res) => {
   try {
     const admin = await _realAdmin(req);

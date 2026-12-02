@@ -1591,6 +1591,19 @@
       "sent_at": "TIMESTAMPTZ",
       "week": "DATE"
     },
+    "portal_staff_refresh": {
+      "attempted_at": "TIMESTAMPTZ",
+      "error": "TEXT",
+      "kept_old": "BOOLEAN DEFAULT FALSE",
+      "records": "INT",
+      "refreshed_at": "TIMESTAMPTZ",
+      "school": "TEXT"
+    },
+    "portal_staff_refresh_runs": {
+      "run_date": "DATE",
+      "started_at": "TIMESTAMPTZ DEFAULT NOW()",
+      "summary": "JSONB"
+    },
     "portal_sweep_runs": {
       "run_date": "DATE",
       "started_at": "TIMESTAMPTZ DEFAULT NOW()",
@@ -1628,6 +1641,11 @@
       "note": "TEXT",
       "plan": "TEXT DEFAULT 'legacy99'",
       "trial_days": "INTEGER DEFAULT 14"
+    },
+    "pricing_stripe": {
+      "key": "TEXT",
+      "updated_at": "TIMESTAMPTZ DEFAULT NOW()",
+      "value": "TEXT"
     },
     "program_contact": {
       "collective_email": "TEXT",
