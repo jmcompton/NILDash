@@ -91,7 +91,7 @@ async function main() {
   await P().query(`UPDATE users SET business_street = '1 Test St', business_city = 'Testville', business_state = 'AL', business_zip = '35201' WHERE id = $1`, [AG]);   // the agent's own address (canSpam.senderAddress)
   const mk = (id, data) => P().query(`INSERT INTO athletes (id,agent_id,data) VALUES ($1,$2,$3::jsonb)`, [id, AG, JSON.stringify(data)]);
   const PRO = { name: 'Pat Surtain', sport: 'football', position: 'Cornerback', athleteType: 'pro',
-    city: 'Denver, CO', team: 'Denver Broncos', stats: '2024 Defensive Player of the Year' };
+    city: 'Denver, CO', team: 'Denver Broncos', stats: '2025 Defensive Player of the Year' };
   await mk('pro-a1', PRO);                                                         // a pro, complete
   await mk('pro-a2', { ...PRO, name: 'No State Pro', city: 'Denver' });             // a pro, city without a state
   await mk('pro-a3', { ...PRO, name: 'Young Pro', dob: '2010-01-01' });             // a pro whose DOB says minor
@@ -252,7 +252,7 @@ async function main() {
   OUT.push('', '-- the pro variant of the writer: name, position, team, known for --');
   const d = PW.describeAthlete({ ...PRO, year: 'Junior', partnershipCount: 0 });
   ok('leads with the position and the team', /Plays: Cornerback football for the Denver Broncos/.test(d), d);
-  ok('  says what they are known for', /Known for: 2024 Defensive Player of the Year/.test(d), d);
+  ok('  says what they are known for', /Known for: 2025 Defensive Player of the Year/.test(d), d);
   ok('  says where they are based', /Based in: Denver, CO/.test(d), d);
   ok('  NEVER names a class year, even one left on the record', !/Junior/.test(d), d);
   ok('  never names a school', !/School:|\bat\b .*University/.test(d), d);

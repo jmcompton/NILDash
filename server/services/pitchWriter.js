@@ -1220,9 +1220,28 @@ function businessIsAsked(a, businessName) {
   return askedBrands(a).some((x) => { const k = _bnorm(x); return k && (k === b || (k.length >= 4 && (b.includes(k) || k.includes(b)))); });
 }
 
+// ── NOTHING FROM TWO SEASONS AGO ────────────────────────────────────────────
+// JohnMark, Dec 2 2026: "We need 2026 data in the pitches. We should never be
+// going back to 2 years ago." A sentence of the record whose only years are two
+// or more years old (2024 and before, in 2026) never reaches the writer, and a
+// pitch that names such a year is sent back. A class year and a year to come
+// are not seasons.
+function oldYearsIn(t, now) {
+  const thisYear = (now ? new Date(now) : new Date()).getFullYear();
+  return (String(t || '').replace(/\bclass of\s+20\d\d\b/gi, '').match(/\b(19|20)\d\d\b/g) || []).map(Number).filter((y) => y <= thisYear - 2);
+}
+function dropOldSeasons(text, now) {
+  const s = String(text || '');
+  if (!s) return s;
+  const thisYear = (now ? new Date(now) : new Date()).getFullYear();
+  const yrs = (t) => (String(t).replace(/\bclass of\s+20\d\d\b/gi, '').match(/\b(19|20)\d\d\b/g) || []).map(Number);
+  return s.split(/(?<=[.;])\s+/).filter((p) => { const ys = yrs(p); return !ys.length || ys.some((y) => y > thisYear - 2); }).join(' ').trim();
+}
+
 function describeAthlete(a0) {
   const a = { ...(a0 || {}) };
-  if (a.stats) a.stats = currentSeasonOnly(a.stats);
+  if (a.stats) a.stats = dropOldSeasons(currentSeasonOnly(a.stats));
+  if (a.notes) a.notes = dropOldSeasons(a.notes);
   const L = [];
   const isPro = a.athleteType === 'pro';
   L.push('Name: ' + a.name);
@@ -1607,6 +1626,7 @@ RULES:
 - For a professional athlete never say NIL, college or student-athlete.
 - Never say the athlete is "building", "building out", "growing" or "looking to add" partnerships, endorsements or a portfolio, and never refer to "this year" or "this season". Say what the athlete already is and has.
 - Never call it an "opportunity", and never offer to "learn more".
+- Use this season's facts first, last season's if there are none. Never name a year two or more seasons ago.
 - Pick the one or two facts that fit THIS business. A credential outside sports (a real estate license, teaching) goes in ONLY when the business is in that field: the license for Redfin or Realtor.com, never for New Balance or a grocery store.
 - The agent's pattern may say the athlete is a "fanatic" of the business. Never write that, or that they love, use or shop there, unless THE ATHLETE block says so in those words: write "we think <first name> would be a great fit to represent <business>" instead.
 - Never mention what is or is not "on file", and never say the athlete has no partnerships or would give the business his "full focus".
@@ -1737,6 +1757,7 @@ function framedBodyProblems(body, ctx, frame) {
     if (cred.test(t) && !field.test(String((ctx.business && ctx.business.name) || '') + ' ' + String((ctx.business && ctx.business.category) || '')))
       problems.push(`mentions ${label}, which has nothing to do with ${(ctx.business && ctx.business.name) || 'this business'}`);
   }
+  { const old = oldYearsIn(t); if (old.length) problems.push(`cites ${old[0]}, two or more seasons ago: use this season or last`); }
   // The agent's pattern sets the floor: Zane's middle for a creator is one line.
   const minN = patternSentences(frame) <= 1 ? 1 : 2;
   if (n < minN) problems.push(`${n} sentence in the middle, minimum is ${minN === 1 ? 'one' : 'two'}`);
@@ -1988,7 +2009,7 @@ async function learnedAngles(pool, categoryKey, opts = {}) {
 }
 
 module.exports = {
-  writePitch, writeFramed, framedPrompt, framedBodyProblems, currentSeasonOnly, businessIsAsked, askedBrands, framedAthlete, uncheckedClaims, lintMessage, autoRepair, containsPrice, verifyAthleteFacts, checkEvidence, evidenceOf, BUSINESS_CLAIMS,
+  writePitch, writeFramed, framedPrompt, framedBodyProblems, currentSeasonOnly, dropOldSeasons, oldYearsIn, businessIsAsked, askedBrands, framedAthlete, uncheckedClaims, lintMessage, autoRepair, containsPrice, verifyAthleteFacts, checkEvidence, evidenceOf, BUSINESS_CLAIMS,
   playbookFor, describeBusiness, describeAthlete,
   buildPrompt, sentenceCount, stripSignOff, learnedAngles,
   signsOffAs, repairSignOff, firstNameOf, askProblem, repairAsk,
