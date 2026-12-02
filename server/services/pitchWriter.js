@@ -1607,6 +1607,8 @@ RULES:
 - For a professional athlete never say NIL, college or student-athlete.
 - Never say the athlete is "building", "building out", "growing" or "looking to add" partnerships, endorsements or a portfolio, and never refer to "this year" or "this season". Say what the athlete already is and has.
 - Never call it an "opportunity", and never offer to "learn more".
+- Pick the one or two facts that fit THIS business. A credential outside sports (a real estate license, teaching) goes in ONLY when the business is in that field: the license for Redfin or Realtor.com, never for New Balance or a grocery store.
+- Never mention what is or is not "on file", and never say the athlete has no partnerships or would give the business his "full focus".
 - If THE ATHLETE block lists this business among the brands the athlete has asked to work with, you may say "<business> is a dream partnership of his" (or hers). Never say that, or that they asked for it, about any other business.`;
 
 function framedPrompt(ctx, frame) {
@@ -1692,6 +1694,11 @@ function uncheckedClaims(text, athlete) {
 }
 
 const _LEAGUES = /\b(NFL|NBA|MLB|NHL|WNBA|NCAA|ESPN|HBO|UFC|PGA|LPGA|NASCAR|HVAC|BBQ|USA)\b/g;
+// A credential outside sports belongs only in a pitch to a business in that field.
+const SIDE_CREDENTIALS = [
+  [/\breal estate\b|\brealtor\b/i, /real ?estate|realt|realty|redfin|zillow|apartments|homes?\b|propert|mortgage|housing|rent|realestate/i, 'his real estate license'],
+  [/\bsubstitute teach\w*|\bteacher\b|\bteaching\b/i, /school|educat|tutor|learn|teach|academy|classroom/i, 'his teaching'],
+];
 function patternSentences(frame) {
   return frame && frame.body ? sentenceCount(String(frame.body)) : 2;
 }
@@ -1717,6 +1724,15 @@ function framedBodyProblems(body, ctx, frame) {
       && !(introNamesAthlete(frame, ctx.athlete) && /^never names the athlete/.test(x)));
   const n = sentenceCount(t);
   if (n > 4) problems.push(`${n} sentences in the middle, maximum is four`);
+  // Dec 2 2026, Montorie Foster Jr.'s New Balance pitch: "He currently has no
+  // active endorsement partnerships on file, which means New Balance would have
+  // his full focus." And his real estate license in every pitch, grocery included.
+  if (/\bon file\b|\bno (active |current )?(endorsement |brand |nil )?(partnerships?|deals?|sponsors?)\b|\b(full|undivided) (focus|attention)\b/i.test(t))
+    problems.push('talks about what is on file or that he has no partners');
+  for (const [cred, field, label] of SIDE_CREDENTIALS) {
+    if (cred.test(t) && !field.test(String((ctx.business && ctx.business.name) || '') + ' ' + String((ctx.business && ctx.business.category) || '')))
+      problems.push(`mentions ${label}, which has nothing to do with ${(ctx.business && ctx.business.name) || 'this business'}`);
+  }
   // The agent's pattern sets the floor: Zane's middle for a creator is one line.
   const minN = patternSentences(frame) <= 1 ? 1 : 2;
   if (n < minN) problems.push(`${n} sentence in the middle, minimum is ${minN === 1 ? 'one' : 'two'}`);

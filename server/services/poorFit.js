@@ -29,6 +29,9 @@ const NEVER = [
   // Sells to builders and other businesses, not to the people who follow an
   // athlete (Nov 30 2026: a sand and stone supplier, a paving contractor and a
   // highway builder for a Chiefs linebacker).
+  // Zane Hampton, Nov 30 2026: "roofing and construction can probably get
+  // skipped". Dec 2: Schulte Design Build still reached Montorie's queue.
+  [/\b(design[- ]?build\w*|home ?builders?|custom homes|remodel\w*|renovation\w*|roofing|roofers?|contracting|contractors?)\b/i, 'a builder, roofer or contractor is not a fit for an athlete (Zane, Nov 30 2026)'],
   [/\b(sand\s*(&|and)\s*(stone|gravel)|aggregates?|asphalt|paving|ready[- ]?mix|concrete|excavat\w*|general contractors?|construction (co|company|inc|group|llc|corp)\b|industrial|wholesale|freight|logistics|manufactur\w*|steel|machin(e shop|ing)|fabricat\w*|quarry)\b/i, 'sells to other businesses, not to the people who follow an athlete'],
   // Clinics and hospitals (Zane Hampton, Nov 30 2026: "stay away from the
   // physical therapy"). Dec 1: Jamond Dubose's queue held four, and the pitch
