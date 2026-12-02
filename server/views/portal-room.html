@@ -505,6 +505,7 @@ input[type=checkbox] { min-height: 0; width: 20px; height: 20px; }
     if (c.recruitingEmail) extra.push(`Recruiting email: <a href="mailto:${esc(c.recruitingEmail.email)}">${esc(c.recruitingEmail.email)}</a>`);
     if (c.collective) extra.push(`Collective: ${esc(c.collective.name || '')}${c.collective.email ? ` <a href="mailto:${esc(c.collective.email)}">${esc(c.collective.email)}</a>` : ''}`);
     if (safeUrl(c.staffUrl)) extra.push(`<a href="${esc(safeUrl(c.staffUrl))}" target="_blank" rel="noopener">Full staff page</a>`);
+    if (c.staffCheckedAt) extra.push(`Staff page checked ${esc(new Date(c.staffCheckedAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric' }))}`);
     if (extra.length) html += `<p class="fine">${extra.join(' · ')}</p>`;
     html += `<div class="row"><button class="btn small ghost" type="button" data-copy="${esc(key)}">Copy contacts</button></div>`;
     box.innerHTML = html;

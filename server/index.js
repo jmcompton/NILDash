@@ -17366,6 +17366,24 @@ try {
   console.warn('[portal] roster sweep failed to start:', e.message);
 }
 
+// ── The Portal Room staff refresh (services/portalRoom/staffRefresh) ────────
+// The contact book's staff pages, re-read a slice a night (11pm to 1am
+// Central): schools with a new head coach first, then the longest unread.
+// Off with PORTAL_STAFF_REFRESH=off.
+try {
+  const PSR = require('./services/portalRoom/staffRefresh');
+  if (!PSR.on()) {
+    console.log('[portal] staff refresh is OFF (PORTAL_STAFF_REFRESH=off)');
+  } else {
+    const psrTick = () => { PSR.tick(store.pool, store).catch((e) => console.error('[portal] staff refresh tick failed:', e.message)); };
+    setTimeout(psrTick, 6 * 60 * 1000);
+    setInterval(psrTick, 15 * 60 * 1000);
+    console.log(`[portal] staff refresh scheduled: 11pm-1am Central, ${PSR.SLICE} schools a night, new head coaches first`);
+  }
+} catch (e) {
+  console.warn('[portal] staff refresh failed to start:', e.message);
+}
+
 // ── The athlete market pools (services/marketPools) ─────────────────────────
 // Every athlete market gets a Places pool whether or not anyone ran Deal Scan:
 // once a night, 10pm to midnight Central, before the 1am fill. Empty markets

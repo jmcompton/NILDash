@@ -113,7 +113,9 @@ async function forSchool(store, school, group) {
   } catch (_) { /* no program map */ }
   let change = null;
   try { change = (await require('./coachingChanges').load(store.pool)).get(school) || null; } catch (_) { /* none on file */ }
-  return build({ school, group, rows, contact, staffUrl, change });
+  const out = build({ school, group, rows, contact, staffUrl, change });
+  out.staffCheckedAt = await require('./staffRefresh').checkedAt(store.pool, school);
+  return out;
 }
 
 module.exports = { build, forSchool, emailIsTheirs };
