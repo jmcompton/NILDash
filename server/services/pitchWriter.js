@@ -1608,6 +1608,7 @@ RULES:
 - Never say the athlete is "building", "building out", "growing" or "looking to add" partnerships, endorsements or a portfolio, and never refer to "this year" or "this season". Say what the athlete already is and has.
 - Never call it an "opportunity", and never offer to "learn more".
 - Pick the one or two facts that fit THIS business. A credential outside sports (a real estate license, teaching) goes in ONLY when the business is in that field: the license for Redfin or Realtor.com, never for New Balance or a grocery store.
+- The agent's pattern may say the athlete is a "fanatic" of the business. Never write that, or that they love, use or shop there, unless THE ATHLETE block says so in those words: write "we think <first name> would be a great fit to represent <business>" instead.
 - Never mention what is or is not "on file", and never say the athlete has no partnerships or would give the business his "full focus".
 - If THE ATHLETE block lists this business among the brands the athlete has asked to work with, you may say "<business> is a dream partnership of his" (or hers). Never say that, or that they asked for it, about any other business.`;
 
@@ -1672,6 +1673,9 @@ const UNCHECKED = [
   [/\b(build(ing|s)?|grow(ing|s)?|establish(ing|es)?|mak(ing|es) a name)\b[^.]{0,30}\b(presence|brand|name|profile|following|platform)\b/i, 'says the athlete is "building a presence"'],
   [/\bexactly the kind of\b|\bthe kind of (customer|audience|person)\b|\bnatural fit\b|\bperfect (fit|match)\b/i, 'calls it a "natural fit" or "exactly the kind of"'],
   [/\b(loves?|is a (big |huge )?fan of|frequents?|eats at|shops at|swears by|regular at)\b/i, 'says the athlete likes or uses the business'],
+  // Dec 2 2026: Zane's template line "is a [Business] fanatic" was filled in
+  // as "Cooper McDonald is a Huckberry fanatic". Nothing on record said so.
+  [/\b(fanatic|obsessed|die-?hard|devotee|loyal customer|longtime customer|big believer)\b/i, 'says the athlete is a fan or customer of the business'],
   // Dec 1 2026, Jamond Dubose's queue: "an established interest in physical
   // therapy", "an active presence in the Houston market", and "started all 16
   // games in each of the past two seasons" for a safety whose last two seasons

@@ -110,5 +110,6 @@ ok('"7 Brew" is coffee, not alcohol', !PB.BLOCKED.test('7 Brew') && PB.BLOCKED.t
   const named = await PB.targetsFor({ name: 'Cooper', targetBrands: ['Lucchese'] }, { tried: ['lucchese'], oneShot: async () => '[]' });
   ok('a brand the agent named is still tried', named.length === 1 && named[0].brand_name === 'Lucchese');
   ok('when the first batch is spent, the fill asks for more before the generic pool', /const more = \(await moreNationalBrands\(\[\.\.\.knownBrands\]\)\)/.test(q));
+  ok('"is a Huckberry fanatic" is sent back', PW.uncheckedClaims('Cooper McDonald is a Huckberry fanatic.', { name: 'Cooper McDonald' }).length === 1);
   console.log(`athletepitch: ${n} passed`);
 })().catch((e) => { console.error(e); process.exit(1); });
