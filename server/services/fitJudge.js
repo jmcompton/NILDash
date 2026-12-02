@@ -41,6 +41,7 @@ For a college athlete, the best fits are the places students and fans in that co
 For a professional athlete, the best fits are well-known local institutions and businesses with real marketing budgets.
 
 Use ONLY what is given about the athlete. Do not use anything you remember about them. Judge the business from its name and type.
+If the agent's own approvals and skips are listed, they come first: a business like one they skipped is a 2 or lower, a business like one they approved is a 4 or 5.
 
 Return ONLY JSON: [{"n": 1, "score": 4, "why": "eight words or fewer"}, ...] with one entry for every business, in order.`;
 
@@ -56,6 +57,8 @@ function athleteLines(a) {
   if (partners.length) L.push('Current partners: ' + partners.join(', '));
   if (Array.isArray(a.contentNiche) && a.contentNiche.length) L.push('Posts about: ' + a.contentNiche.join(', '));
   if (a.productWants) L.push('Wants to work with: ' + String(a.productWants).slice(0, 200));
+  // What the agent approved and skipped (services/decisionLessons), last.
+  if (a._lessons) L.push('\n' + String(a._lessons).slice(0, 4000));
   return L.join('\n');
 }
 

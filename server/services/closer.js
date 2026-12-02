@@ -685,8 +685,12 @@ async function approveBatch(pool, agentId, opts = {}) {
 // that is simply gone: a pitch approved in the dashboard three minutes ago is
 // an expected outcome for an emailed link, not an error.
 const SKIP_REASON = 'you skipped it';
-async function skipDraft(pool, agentId, id) {
+// opts.why: why it was skipped, when it was not the business (services/
+// decisionLessons): 'wording', 'wrong_athlete', 'duplicate', 'already_contacted',
+// or 'fit'. Absent means the agent did not want this business.
+async function skipDraft(pool, agentId, id, opts = {}) {
   if (!id) return { ok: false, reason: 'no draft named' };
+  const _why = require('./decisionLessons').normWhy(opts && opts.why);
   const r = await pool.query(
     `UPDATE outreach_logs
         SET cadence_stopped_at = NOW(), cadence_stop_reason = $3, updated_at = NOW()
@@ -696,6 +700,11 @@ async function skipDraft(pool, agentId, id) {
     [String(id), agentId, SKIP_REASON]);
   const row = r.rows[0];
   if (!row) return { ok: false, reason: 'not an open draft any more' };
+  if (_why) {
+    await require('./decisionLessons').ensureColumns(pool).catch(() => {});
+    await pool.query(`UPDATE outreach_logs SET skip_why = $2 WHERE id = $1`, [row.id, _why])
+      .catch((e) => console.error('[closer] could not record why ' + row.id + ' was skipped:', e.message));
+  }
 
   // ── THE QUEUE SLOT GOES BACK ───────────────────────────────────────────
   // Approving frees the nightly slot as 'sent'. Skipping is the agent acting
@@ -733,9 +742,10 @@ async function skipDraft(pool, agentId, id) {
     category: (qr && qr.business_category)
       || BC.categoryOf({ brand_name: row.brand_name || (qr && qr.brand_name) || null }).category,
     lane: qr ? qr.lane : null,
+    reason: _why,
   });
 
-  return { ok: true, skipped: true, id: row.id, brand: row.brand_name, athleteId: row.athlete_id };
+  return { ok: true, skipped: true, id: row.id, brand: row.brand_name, athleteId: row.athlete_id, why: _why };
 }
 
 // ── RELEASE: the job that actually sends ─────────────────────────────────────

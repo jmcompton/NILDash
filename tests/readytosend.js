@@ -189,7 +189,7 @@ async function main() {
     /cadence_stopped_at = NOW\(\), cadence_stop_reason = \$3/.test(SKIP_SRC)
     && /SKIP_REASON = 'you skipped it'/.test(SKIP_SRC) && !/DELETE FROM outreach_logs/.test(SKIP_SRC), null);
   ok('  and the route calls that one function, rather than keeping its own copy',
-    /Closer\.skipDraft\(store\.pool, agentId, req\.params\.id\)/.test(SRC)
+    /Closer\.skipDraft\(store\.pool, agentId, req\.params\.id(, \{ why \})?\)/.test(SRC)
     && !/cadence_stop_reason = 'you skipped it'/.test(SRC), null);
 
   // Run the real handler.

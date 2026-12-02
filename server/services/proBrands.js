@@ -57,6 +57,7 @@ function athleteLines(a) {
   if (partners.length) L.push('Current partners (never suggest these): ' + partners.join(', '));
   if (Array.isArray(a.contentNiche) && a.contentNiche.length) L.push('Posts about: ' + a.contentNiche.join(', '));
   if (a.productWants) L.push('Wants to work with: ' + String(a.productWants).slice(0, 200));
+  if (a._lessons) L.push(String(a._lessons).slice(0, 4000).replace('Score a business like the approved ones 4 or 5. Score a business like the skipped ones 2 or lower.', 'Suggest brands like the approved ones. Never suggest one like the skipped ones.'));
   { const asked = listOf(a.athleteBrands).map((x) => String(x.brand).trim()); if (asked.length) L.push('Has asked to work with (already on the list, suggest others like them): ' + asked.join(', ')); }
   return L.join('\n');
 }

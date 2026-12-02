@@ -4694,9 +4694,15 @@ async function recordCardSkip(row) {
   try {
     await pool.query(
       `INSERT INTO card_skips (agent_id, athlete_id, brand_key, identity_key, brand_name, category, lane)
-       VALUES ($1,$2,$3,$4,$5,$6,$7)`,
+       VALUES ($1,$2,$3,$4,$5,$6,$7) RETURNING id`,
       [String(r.agentId), String(r.athleteId), r.brandKey || null, r.identityKey || null,
-        r.brandName || null, r.category || null, r.lane || null]);
+        r.brandName || null, r.category || null, r.lane || null]).then(async (ins) => {
+      // Why, when it was not the business (services/decisionLessons).
+      if (r.reason && ins && ins.rows[0]) {
+        await pool.query(`ALTER TABLE card_skips ADD COLUMN IF NOT EXISTS reason TEXT`).catch(() => {});
+        await pool.query(`UPDATE card_skips SET reason = $2 WHERE id = $1`, [ins.rows[0].id, String(r.reason)]).catch(() => {});
+      }
+    });
     return true;
   } catch (e) {
     console.error('[card-skips] could not record a skip:', e.message);
@@ -4722,9 +4728,14 @@ async function loadSkipSignals(agentId, athleteId) {
   const out = { identities: new Set(), athleteCats: new Map(), agentCats: new Map() };
   if (!agentId) return out;
   try {
+    // A skip for the wording, the wrong athlete or a duplicate is not about the
+    // business: it keeps that one business away from this athlete, but it does
+    // not count against its KIND (services/decisionLessons).
+    await pool.query(`ALTER TABLE card_skips ADD COLUMN IF NOT EXISTS reason TEXT`).catch(() => {});
+    const NOT_FIT = require('./services/decisionLessons').NOT_ABOUT_FIT;
     const mine = await pool.query(
-      `SELECT identity_key, category FROM card_skips
-        WHERE athlete_id = $1 AND agent_id = $2`, [String(athleteId || ''), String(agentId)]);
+      `SELECT identity_key, CASE WHEN COALESCE(reason, '') = ANY($3::text[]) THEN NULL ELSE category END AS category FROM card_skips
+        WHERE athlete_id = $1 AND agent_id = $2`, [String(athleteId || ''), String(agentId), NOT_FIT]);
     for (const r of mine.rows) {
       if (r.identity_key) out.identities.add(r.identity_key);
       if (r.category) out.athleteCats.set(r.category, (out.athleteCats.get(r.category) || 0) + 1);
@@ -4736,8 +4747,9 @@ async function loadSkipSignals(agentId, athleteId) {
          FROM card_skips
         WHERE agent_id = $1 AND category IS NOT NULL
           AND skipped_at > NOW() - ($3 || ' days')::interval
+          AND NOT (COALESCE(reason, '') = ANY($4::text[]))
         GROUP BY category`,
-      [String(agentId), SKIP_HALF_LIFE_DAYS, String(AGENT_SKIP_WINDOW_DAYS)]);
+      [String(agentId), SKIP_HALF_LIFE_DAYS, String(AGENT_SKIP_WINDOW_DAYS), NOT_FIT]);
     for (const r of across.rows) out.agentCats.set(r.category, Number(r.w) || 0);
   } catch (e) {
     // A ranking input that cannot be read is absent, not fatal: the slate is

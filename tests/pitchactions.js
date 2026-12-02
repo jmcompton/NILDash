@@ -140,7 +140,7 @@ async function main() {
   ok('Closer.skipDraft exists and is exported', typeof Closer.skipDraft === 'function');
   const idx = src('server/index.js');
   ok('THE DASHBOARD ROUTE CALLS IT rather than running its own SQL',
-    /Closer\.skipDraft\(store\.pool, agentId, req\.params\.id\)/.test(idx)
+    /Closer\.skipDraft\(store\.pool, agentId, req\.params\.id(, \{ why \})?\)/.test(idx)
     && !/cadence_stop_reason = 'you skipped it'/.test(idx));
   ok('THE EMAIL ROUTE CALLS THE SAME FUNCTION',
     /Closer\.skipDraft\(store\.pool, agentId, row\.pitch_id\)/.test(idx));

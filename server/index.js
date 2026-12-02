@@ -679,6 +679,27 @@ app.post('/api/admin/clients/managed', async (req, res) => {
     res.json(out);
   } catch (e) { console.error('[admin/clients/managed]', e.message); res.status(500).json({ error: 'Could not save that.' }); }
 });
+// Tag skips that were not about the business (services/decisionLessons), so
+// the nightly picks do not learn the wrong thing from them.
+app.post('/api/admin/decisions/skip-why', async (req, res) => {
+  try {
+    const admin = await _realAdmin(req);
+    if (!admin) return res.status(403).json({ error: 'Forbidden' });
+    const b = req.body || {};
+    const out = await require('./services/decisionLessons').tagSkips(store.pool, b.agentId, b.ids, b.why);
+    res.status(out.ok ? 200 : 400).json(out);
+  } catch (e) { console.error('[admin/decisions/skip-why]', e.message); res.status(500).json({ error: 'Could not save that.' }); }
+});
+// What the nightly picks will learn from for one agent: the approvals, the
+// skips, and the kinds of business now stopped.
+app.get('/api/admin/decisions/:agentId', async (req, res) => {
+  try {
+    const admin = await _realAdmin(req);
+    if (!admin) return res.status(403).json({ error: 'Forbidden' });
+    const l = await require('./services/decisionLessons').load(store.pool, req.params.agentId);
+    res.json({ counts: l.counts, blocked: Object.fromEntries(l.blocked), votes: Object.fromEntries(l.votes), approved: l.approved.slice(0, 40), skipped: l.skipped.slice(0, 40) });
+  } catch (e) { console.error('[admin/decisions]', e.message); res.status(500).json({ error: 'Could not read that.' }); }
+});
 app.post('/api/admin/work-as', async (req, res) => {
   try {
     const admin = await _realAdmin(req);
@@ -2550,13 +2571,13 @@ app.post('/api/agent/closer/approve', requireAuth, require('./services/sendTimin
 app.patch('/api/agent/closer/draft/:id', requireAuth, async (req, res) => {
   try {
     const agentId = req.session.userId;
-    const { body, skip } = req.body || {};
+    const { body, skip, why } = req.body || {};
 
     if (skip === true) {
       // ONE SKIP, TWO DOORS. The body of this used to live here and nowhere
       // else; one-tap Skip from the digest email does the identical thing, and
       // "the identical thing" has to be the same function or the two drift.
-      const out = await Closer.skipDraft(store.pool, agentId, req.params.id);
+      const out = await Closer.skipDraft(store.pool, agentId, req.params.id, { why });
       if (!out.ok) return res.status(404).json({ error: 'Draft not found' });
       // Logged with its channel, so dashboard skips and emailed skips can be
       // compared rather than guessed at (services/pitchActions).

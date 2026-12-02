@@ -1305,7 +1305,25 @@ async function _fillAthlete(pool, ctx, nightFaults) {
   const FJ = require('../services/fitJudge');
   const _fitAthlete = { ...(ctx.athleteRow || {}), ...profile, creator: !!(ctx.athleteRow || {}).creator, instagram: (ctx.athleteRow || {}).instagram, tiktok: (ctx.athleteRow || {}).tiktok, notes: (ctx.athleteRow || {}).notes, stats: (ctx.athleteRow || {}).stats || profile.stats,
     partnerships: (ctx.athleteRow || {}).partnerships, contentNiche: (ctx.athleteRow || {}).contentNiche, productWants: (ctx.athleteRow || {}).productWants };
-  const judgeFit = async (sl) => {
+  // ── WHAT THE AGENT HAS APPROVED AND SKIPPED (services/decisionLessons) ────
+  // Read once per athlete per fill. The examples go to the fit judge and the
+  // national-brand picker; a kind of business skipped again and again and never
+  // approved is not offered at all.
+  const DL = require('../services/decisionLessons');
+  const _lessons = dry ? null : await DL.load(pool, agentId).catch(() => null);
+  if (_lessons && (_lessons.counts.approved || _lessons.counts.skipped)) {
+    _fitAthlete._lessons = _lessons.text;
+    say(`${athleteName}: learning from ${_lessons.counts.approved} approved and ${_lessons.counts.skipped} skipped pitches`
+      + (_lessons.blocked.size ? `; not offering ${[..._lessons.blocked.keys()].join(', ')}` : ''));
+  }
+  const judgeFit = async (sl0) => {
+    let sl = sl0;
+    if (sl && Array.isArray(sl.picks) && _lessons && _lessons.blocked.size) {
+      const b = DL.applyBlocks(sl.picks, _lessons);
+      for (const d of b.dropped) { say(`${d.brand}: skipped, the agent keeps turning this kind down (${d.why})`);
+        tried.push({ brand: d.brand, result: 'skipped', stage: 'fit', reason: 'the agent keeps skipping this kind: ' + d.why, lane: 'local', places: { found: false }, risk: 'normal' }); }
+      sl = { ...sl, picks: b.picks };
+    }
     if (!sl || !Array.isArray(sl.picks) || !FJ.ON() || dry) return sl;
     const r = await FJ.rank(sl.picks, _fitAthlete, { oneShot: (p2, sys, mt) => scanMeter.label(
       { site: 'fit-judge', agentId, athleteId }, () => ai.oneShot(p2, sys, mt, ai.MODEL_FAST)) }).catch(() => null);
