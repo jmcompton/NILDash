@@ -47,6 +47,8 @@ function athleteLines(a) {
     const reach = [n(a.instagram) && (n(a.instagram) + ' Instagram followers'), n(a.tiktok) && (n(a.tiktok) + ' TikTok followers')].filter(Boolean);
     if (reach.length) L.push('Audience: ' + reach.join(', '));
     L.push('Choose brands that sponsor creators in this niche: the brands a viewer of this content would expect to see in it.');
+    // JohnMark, Dec 3 2026: a creator's brands are "social media brands that are nationally recognized".
+    L.push('Every brand must be nationally recognized: a name this audience already knows from creator and influencer sponsorships on social media. No small, regional or unknown companies.');
   } else
   L.push('Professional ' + [a.position, a.sport].filter(Boolean).join(', ') + (a.team ? ' for the ' + a.team : ''));
   if (a.city) L.push('Market: ' + a.city);
@@ -85,17 +87,31 @@ function fromAgent(a) {
 
 // avoid: brands already tried for this athlete (Dec 2 2026: Cameron Schmidt was
 // handed the same seven every night, none reachable, and the night stopped).
+// THE ANSWER, EVEN WHEN IT WAS CUT OFF (Dec 3 2026). Ten brands with a reason
+// each ran right at the old 1,400-token limit. An answer cut one word short
+// had no closing bracket, was read as nothing, and the creator's night ended
+// with no brands at all (Cayden Kubler, two days running). Now the limit is
+// higher, and a cut-off answer still gives every brand that was finished.
+const MAX_TOKENS = 3000;
+function parseList(raw) {
+  const s = String(raw || '').replace(/```json/gi, '').replace(/```/g, '');
+  const i = s.indexOf('[');
+  if (i < 0) return [];
+  const j = s.lastIndexOf(']');
+  if (j > i) { try { const a = JSON.parse(s.slice(i, j + 1)); if (Array.isArray(a)) return a; } catch (e) { /* fall through to the salvage */ } }
+  const out = [];
+  for (const m of s.slice(i).match(/\{[^{}]*\}/g) || []) { try { out.push(JSON.parse(m)); } catch (e) { /* an unfinished one */ } }
+  return out;
+}
+
 async function suggest(a, { oneShot, avoid = [] } = {}) {
   if (typeof oneShot !== 'function') return [];
   try {
     const av = [...new Set((avoid || []).map((x) => String(x || '').trim()).filter(Boolean))].slice(0, 80);
     const raw = await oneShot('THE ATHLETE\n' + athleteLines(a || {})
-      + (av.length ? '\n\nALREADY TRIED FOR THIS ATHLETE: never name any of these, or another name for the same company:\n' + av.join(', ') : ''), SYSTEM, 1400);
-    const s = String(raw || '').replace(/```json/gi, '').replace(/```/g, '');
-    const i = s.indexOf('['), j = s.lastIndexOf(']');
-    if (i < 0 || j <= i) return [];
-    const arr = JSON.parse(s.slice(i, j + 1));
-    if (!Array.isArray(arr)) return [];
+      + (av.length ? '\n\nALREADY TRIED FOR THIS ATHLETE: never name any of these, or another name for the same company:\n' + av.join(', ') : ''), SYSTEM, MAX_TOKENS);
+    const arr = parseList(raw);
+    if (!arr.length) console.warn('[pro-brands] no brands read from the answer (' + String(raw || '').length + ' chars)');
     return arr.map((x) => ({
       brand: String((x && x.brand) || '').trim().slice(0, 80),
       website: x && x.website && /^[a-z0-9.-]+\.[a-z]{2,}$/i.test(String(x.website).trim()) ? String(x.website).trim().toLowerCase() : null,
@@ -135,4 +151,4 @@ async function targetsFor(a, { oneShot, skip = [], tried = [] } = {}) {
   return out;
 }
 
-module.exports = { targetsFor, suggest, fromAgent, listOf, BLOCKED, athleteLines, SYSTEM, MAX_TARGETS };
+module.exports = { targetsFor, suggest, parseList, MAX_TOKENS, fromAgent, listOf, BLOCKED, athleteLines, SYSTEM, MAX_TARGETS };

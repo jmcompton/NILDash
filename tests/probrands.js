@@ -81,6 +81,13 @@ const mont = { name: 'Montorie Foster Jr.', athleteType: 'pro', sport: 'Football
   ok('a college athlete with named brands gets the local_named mix', /_namedTargets \? 'local_named'/.test(job) && /_proOneShot = !_proAthlete \? null/.test(job));
   ok('the fill gives a pro the pro mix and their named brands', /_proAthlete \? 'pro'/.test(job) && /proBrands'\)\.targetsFor\(_fitAthlete/.test(job) && /cand\.agentTarget \? null : await Fit\.research/.test(job));
   ok('a card for a named brand does not read a fit that was never researched', !/_mixFit\.reasons\.slice/.test(job) && /const _reasons = \(_mixFit && Array\.isArray\(_mixFit\.reasons\)/.test(job));
+  // An answer cut off mid-way still gives its finished brands (Dec 3 2026).
+  { const cut = '[{"brand":"Shure","website":"shure.com","category":"audio gear","why":"He hosts a radio show."},{"brand":"Ridge","website":"ridge.com","category":"accessories","why":"Creator sponsor."},{"brand":"Manscap';
+    const got = await PB.suggest({ name: 'C', creator: true }, { oneShot: async () => cut });
+    ok('two finished brands are kept, the unfinished one dropped', got.length === 2 && got[1].brand === 'Ridge', got);
+    let asked = 0; await PB.suggest({ name: 'C' }, { oneShot: async (p, sys, max) => { asked = max; return '[]'; } });
+    ok('and the answer is given room', asked >= 3000, asked);
+    ok('a creator is matched to nationally recognized brands', /nationally recognized/.test(PB.athleteLines({ name: 'C', creator: true }))); }
   console.log(`probrands: ${n} passed`);
   process.exit(0);
 })().catch((e) => { console.error('FAIL', e); process.exit(1); });
