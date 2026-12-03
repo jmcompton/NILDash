@@ -170,6 +170,8 @@ async function main() {
   ok('  the retry pass draws nothing new: its slate is what was set aside', (r4b.tried || []).every((t) => t.brand === 'Ef5 Retrywood'), (r4b.tried || []).map((t) => t.brand));
   // Three times "could not run": the third try decides it.
   await P.query(`DELETE FROM outreach_queue WHERE athlete_id='ef5-a5'`);
+  // One brand, one athlete, per agent: a4's Retrywood pitch would keep it from a5.
+  await P.query(`DELETE FROM outreach_logs WHERE agent_id=$1 AND athlete_id<>'ef5-a5'`, [AG]);
   stub.notRunLeft.set('ef5retrywood.com', 10);
   const r5 = await fill('ef5-a5');
   const r5b = await fill('ef5-a5', { retryCands: r5.deferred, noWiden: true, keepStale: true });

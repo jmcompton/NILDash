@@ -1364,6 +1364,32 @@ async function _fillAthlete(pool, ctx, nightFaults) {
   // suggested again, and when the first batch is spent the picker is asked for
   // a fresh one (up to MORE_BRAND_ROUNDS times per fill) before the night
   // falls back to the generic national pool.
+  // ── ONE BRAND, ONE ATHLETE, PER AGENT (JohnMark, Dec 3 2026) ─────────────
+  // "I don't want repeat brands for other guys because it's coming from Zane's
+  // email. Each person needs to have their own brands." BODYARMOR and Liquid
+  // I.V. went out for Cooper McDonald after Cameron Schmidt. A business this
+  // agent has already pitched, or has a pitch waiting for, on ANOTHER athlete
+  // is not offered again, local or national. Asked of the database at each
+  // candidate, so two fills at once cannot both take it. A brand the agent
+  // named for this athlete is their call and is still pitched.
+  const _bnk = (x) => String(x || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+  const takenByAnotherAthlete = async (brandName) => {
+    const k = _bnk(brandName);
+    if (!k || dry) return null;
+    const r = await pool.query(
+      `SELECT a.data->>'name' AS name FROM outreach_logs l LEFT JOIN athletes a ON a.id = l.athlete_id
+        WHERE l.agent_id = $1 AND l.athlete_id <> $2
+          AND regexp_replace(lower(l.brand_name), '[^a-z0-9]', '', 'g') = $3
+          AND (l.sent_at IS NOT NULL OR l.approved_at IS NOT NULL
+               OR (l.status = 'draft' AND l.cadence_stopped_at IS NULL))
+        LIMIT 1`, [String(agentId), String(athleteId), k]).catch(() => ({ rows: [] }));
+    return r.rows[0] ? (r.rows[0].name || 'another athlete') : null;
+  };
+  const _othersBrands = async () => (await pool.query(
+    `SELECT DISTINCT brand_name FROM outreach_logs
+      WHERE agent_id = $1 AND athlete_id <> $2
+        AND (sent_at IS NOT NULL OR approved_at IS NOT NULL OR (status = 'draft' AND cadence_stopped_at IS NULL))`,
+    [String(agentId), String(athleteId)]).catch(() => ({ rows: [] }))).rows.map((r) => r.brand_name).filter(Boolean);
   let _proHeld = [];
   const _proOneShot = !_proAthlete ? null : (prompt, system, maxTok) => require('../scanMeter').label({ site: 'pro-brands', agentId, athleteId }, () => ai.oneShot(prompt, system, maxTok, ai.MODEL_GEN));
   const _recentlyTried = async () => (await pool.query(
@@ -1374,7 +1400,7 @@ async function _fillAthlete(pool, ctx, nightFaults) {
     if (!_proAthlete || !_proOneShot || dry || _moreBrandRounds >= 2) return [];
     _moreBrandRounds++;
     const got = await require('../services/proBrands').targetsFor({ ..._fitAthlete, athleteBrands: [], targetBrands: [] },
-      { skip: [..._proHeld, ...(exclude || [])], tried: await _recentlyTried(), oneShot: _proOneShot }).catch(() => []);
+      { skip: [..._proHeld, ...(exclude || [])], tried: [...(await _recentlyTried()), ...(await _othersBrands())], oneShot: _proOneShot }).catch(() => []);
     if (got.length) say(`${athleteName}: ${got.length} more national brands to try (${got.slice(0, 6).map((t) => t.brand_name).join(', ')}${got.length > 6 ? ', …' : ''})`);
     return got;
   };
@@ -1384,7 +1410,7 @@ async function _fillAthlete(pool, ctx, nightFaults) {
       // Every brand this athlete has ever had a card for: held, sent, skipped.
       const _held = (await pool.query(`SELECT DISTINCT brand_name FROM outreach_queue WHERE athlete_id = $1`, [athleteId]).catch(() => ({ rows: [] }))).rows.map((r) => r.brand_name).filter(Boolean);
       _proHeld = _held;
-      const _targets = await require('../services/proBrands').targetsFor(_fitAthlete, { skip: _held, tried: await _recentlyTried(),
+      const _targets = await require('../services/proBrands').targetsFor(_fitAthlete, { skip: _held, tried: [...(await _recentlyTried()), ...(await _othersBrands())],
         // A college athlete gets only the brands the agent named.
         oneShot: _proOneShot });
       if (_targets.length) {
@@ -2269,6 +2295,12 @@ async function _fillAthlete(pool, ctx, nightFaults) {
             continue;
           }
         }
+        { const _other = cand.agentTarget ? null : await takenByAnotherAthlete(cand.brand_name);
+          if (_other) {
+            say(`${cand.brand_name}: skipped, already pitched from this agent for ${_other}`);
+            tried.push({ brand: cand.brand_name, result: 'skipped', stage: 'one-athlete', reason: 'already pitched from this agent for ' + _other, lane: cand.lane, places: { found: false }, risk: 'normal' });
+            continue;
+          } }
         if (!(await Claims.claimResearch(pool, athleteId, cand.brand_name, ctx.runDate || today()))) {
           say(`${cand.brand_name}: skipped, already researched for ${athleteName} tonight`);
           tried.push({ brand: cand.brand_name, result: 'skipped', reason: Claims.RESEARCHED_TONIGHT_REASON, lane: cand.lane, places: { found: false }, risk: 'normal' });
@@ -2543,6 +2575,12 @@ async function _fillAthlete(pool, ctx, nightFaults) {
       }
       // A SAME-NIGHT RETRY was claimed on its first try and is researched
       // again on purpose: its lookups are cached; only the check is re-asked.
+      { const _other = (cand.agentTarget || cand._verifyTry) ? null : await takenByAnotherAthlete(cand.brand_name);
+        if (_other) {
+          say(`${cand.brand_name}: skipped, already pitched from this agent for ${_other}`);
+          tried.push({ brand: cand.brand_name, result: 'skipped', stage: 'one-athlete', reason: 'already pitched from this agent for ' + _other, lane: cand.lane, places: facts, risk: pre.risk });
+          continue;
+        } }
       if (cand._verifyTry) {
         // Retried: claimed on its first try tonight.
       } else if (!(await Claims.claimResearch(pool, athleteId, cand.brand_name, ctx.runDate || today()))) {

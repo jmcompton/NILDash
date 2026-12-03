@@ -711,6 +711,44 @@ app.post('/api/admin/pricing/stripe-setup', async (req, res) => {
     res.json(out);
   } catch (e) { console.error('[pricing/stripe-setup]', e.message); res.status(500).json({ error: 'Stripe setup failed: ' + String(e.message || '').slice(0, 200) }); }
 });
+// REPEAT BRANDS (Dec 3 2026): the waiting pitches whose business this agent
+// has already sent, approved, or has an older draft for, on another athlete.
+// GET lists them; POST { skip: true } skips them (why: duplicate), keeping the
+// sent one, or the oldest draft when none was sent.
+const _repeatBrands = async (agentId) => (await store.pool.query(
+  `WITH live AS (
+     SELECT l.id, l.athlete_id, l.brand_name, l.created_at, (l.sent_at IS NOT NULL OR l.approved_at IS NOT NULL) AS out,
+            regexp_replace(lower(l.brand_name), '[^a-z0-9]', '', 'g') AS k
+       FROM outreach_logs l
+      WHERE l.agent_id = $1 AND COALESCE(l.touch_no, 1) = 1
+        AND (l.sent_at IS NOT NULL OR l.approved_at IS NOT NULL OR (l.status = 'draft' AND l.cadence_stopped_at IS NULL)))
+   SELECT d.id, d.brand_name, a.data->>'name' AS athlete, ka.data->>'name' AS kept_for
+     FROM live d
+     JOIN LATERAL (SELECT o.athlete_id FROM live o WHERE o.k = d.k AND o.athlete_id <> d.athlete_id
+                    AND (o.out OR o.created_at < d.created_at) ORDER BY o.out DESC, o.created_at ASC LIMIT 1) keep ON true
+     LEFT JOIN athletes a ON a.id = d.athlete_id LEFT JOIN athletes ka ON ka.id = keep.athlete_id
+    WHERE NOT d.out ORDER BY d.brand_name`, [String(agentId)])).rows;
+app.get('/api/admin/repeat-brands/:agentId', async (req, res) => {
+  try {
+    if (!(await _realAdmin(req))) return res.status(403).json({ error: 'Forbidden' });
+    res.json({ repeats: await _repeatBrands(req.params.agentId) });
+  } catch (e) { console.error('[admin/repeat-brands]', e.message); res.status(500).json({ error: e.message }); }
+});
+app.post('/api/admin/repeat-brands/:agentId', async (req, res) => {
+  try {
+    if (!(await _realAdmin(req))) return res.status(403).json({ error: 'Forbidden' });
+    const rows = await _repeatBrands(req.params.agentId);
+    const skipped = [];
+    if (req.body && req.body.skip === true) {
+      for (const r of rows) {
+        const out = await require('./services/closer').skipDraft(store.pool, req.params.agentId, r.id, { why: 'duplicate' }).catch((e) => ({ ok: false, reason: e.message }));
+        if (out && out.ok) skipped.push(r.id);
+      }
+    }
+    res.json({ repeats: rows, skipped: skipped.length });
+  } catch (e) { console.error('[admin/repeat-brands skip]', e.message); res.status(500).json({ error: e.message }); }
+});
+
 app.post('/api/admin/work-as', async (req, res) => {
   try {
     const admin = await _realAdmin(req);

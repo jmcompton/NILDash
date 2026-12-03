@@ -122,5 +122,10 @@ ok('"7 Brew" is coffee, not alcohol', !PB.BLOCKED.test('7 Brew') && PB.BLOCKED.t
   ok('a 2024 line never reaches the writer in 2026', PW.dropOldSeasons('Named to the 2024 All-Rookie Team. Joined the 49ers in 2026. 1,052 career return yards.', '2026-12-02') === 'Joined the 49ers in 2026. 1,052 career return yards.');
   ok('last season and a class year stay', PW.dropOldSeasons('Class of 2028. 900 yards in 2025.', '2026-12-02') === 'Class of 2028. 900 yards in 2025.');
   ok('a pitch naming 2024 is sent back', /cites 2024/.test(PW.framedBodyProblems('I am reaching out because our 49ers returner, Brandon Codrington, made the 2024 All-Rookie Team. We think Brandon would be a great fit to represent Lids.', { athlete: { name: 'Brandon Codrington' }, business: { name: 'Lids' } }, fr).join(';')));
+  // Dec 3 2026: one brand, one athlete, per agent.
+  const q3 = fs.readFileSync(path.join(root, 'server/jobs/outreachQueue.js'), 'utf8');
+  ok('a brand already pitched for another of the agent\'s athletes is skipped, on both paths', (q3.match(/await takenByAnotherAthlete\(cand\.brand_name\)/g) || []).length === 2
+    && /l\.agent_id = \$1 AND l\.athlete_id <> \$2/.test(q3) && /cand\.agentTarget \? null : await takenByAnotherAthlete/.test(q3));
+  ok('and the brand picker is told not to suggest it', (q3.match(/\.\.\.\(await _othersBrands\(\)\)/g) || []).length === 2);
   console.log(`athletepitch: ${n} passed`);
 })().catch((e) => { console.error(e); process.exit(1); });

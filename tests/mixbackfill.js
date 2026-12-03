@@ -148,6 +148,8 @@ async function main() {
   const fill = async (id, tier, school, extra, dataExtra) => {
     const data = { name: 'Mbf ' + id, school, sport: 'Football', instagram: 150000, ...(dataExtra || {}) };
     await P.query(`INSERT INTO athletes (id,agent_id,data) VALUES ($1,$2,$3::jsonb) ON CONFLICT (id) DO UPDATE SET data = EXCLUDED.data`, [id, AG, JSON.stringify(data)]);
+    // One brand, one athlete, per agent (Dec 3 2026): each case stands alone.
+    await P.query(`DELETE FROM outreach_logs WHERE agent_id=$1 AND athlete_id<>$2`, [AG, id]);
     const profile = AR.resolveAthlete({ id, data }, { schoolLocation: SR.resolveSchool });
     return job.fillAthlete(P, { agentId: AG, agentFirstName: 'John', athleteId: id, athleteName: data.name, budget: Q.newBudget(100),
       region: profile.market, athleteProfile: profile, athleteRow: data,
