@@ -44,18 +44,22 @@ const validPeriod = (p) => (PERIODS.includes(String(p || '').toLowerCase()) ? St
 
 // STRIPE_PRICE_<TIER>_<PERIOD>, read fresh each time so a test (or a redeploy
 // with new env) is seen without a restart of this module.
-// The env wins. Without it, the ids setupStripe() created and stored (below)
-// are used, so the founder never has to paste ten price ids into the host.
+// THE PRICES THE APP CREATED WIN (Dec 4 2026). setupStripe() makes each price
+// at today's amount and finds it again by a lookup key that carries the
+// amount, so a stored id can only be the right price. The env ids were pasted
+// by hand when Starter was $149; one left behind kept winning, and a new
+// agent was asked for $149 at checkout while the site said $299. The env is
+// now only the fallback for a host where setupStripe() has never run.
 const _stored = { prices: {}, on: false };
 function priceId(tierKey, period) {
   const t = validTier(tierKey), p = validPeriod(period);
   if (!t || !p) return '';
-  return String(process.env[`STRIPE_PRICE_${t.toUpperCase()}_${p.toUpperCase()}`] || _stored.prices[`${t}_${p}`] || '').trim();
+  return String(_stored.prices[`${t}_${p}`] || process.env[`STRIPE_PRICE_${t.toUpperCase()}_${p.toUpperCase()}`] || '').trim();
 }
 function extraPriceId(period) {
   const p = validPeriod(period);
   if (!p) return '';
-  return String(process.env[`STRIPE_PRICE_AGENCY_EXTRA_${p.toUpperCase()}`] || _stored.prices[`agency_extra_${p}`] || '').trim();
+  return String(_stored.prices[`agency_extra_${p}`] || process.env[`STRIPE_PRICE_AGENCY_EXTRA_${p.toUpperCase()}`] || '').trim();
 }
 
 // PRICING_V2_ON=off in the env always turns it off, whatever is stored.
@@ -222,6 +226,28 @@ async function setupStripe(pool, opts = {}, deps = {}) {
   return { ok: true, created, found, on: ON(), prices: wantedPrices().map((w) => ({ plan: w.key, dollars: w.dollars, per: w.period })) };
 }
 
+// WHAT CHECKOUT WILL ACTUALLY CHARGE, read back from Stripe (admin check).
+// One row per price: where its id comes from, the amount Stripe holds for it,
+// and whether that is today's price. No id leaves here.
+async function checkPrices(deps = {}) {
+  const s = deps.stripe || stripe();
+  const rows = [];
+  for (const w of wantedPrices()) {
+    const isExtra = /_extra_/.test(w.key);
+    const envName = isExtra ? `STRIPE_PRICE_AGENCY_EXTRA_${w.period.toUpperCase()}` : `STRIPE_PRICE_${w.tier.toUpperCase()}_${w.period.toUpperCase()}`;
+    const envId = String(process.env[envName] || '').trim();
+    const stored = String(_stored.prices[w.key] || '').trim();
+    const used = isExtra ? extraPriceId(w.period) : priceId(w.tier, w.period);
+    const row = { plan: w.key, expected: w.dollars, source: used ? (used === stored ? 'app' : 'env') : 'none', envSet: !!envId, envDiffers: !!(envId && stored && envId !== stored) };
+    const amt = async (id) => { try { const p = await s.prices.retrieve(id); return p && p.unit_amount != null ? p.unit_amount / 100 : null; } catch (e) { return 'error: ' + String(e.message || '').slice(0, 80); } };
+    if (used) row.charges = await amt(used);
+    if (row.envDiffers) row.envAmount = await amt(envId);
+    row.ok = row.charges === w.dollars;
+    rows.push(row);
+  }
+  return { on: ON(), allOk: rows.every((r) => r.ok), rows };
+}
+
 async function athleteCount(pool, userId) {
   const r = await pool.query(`SELECT COUNT(*)::int AS n FROM athletes WHERE agent_id = $1`, [userId]);
   return r.rows[0] ? r.rows[0].n : 0;
@@ -288,6 +314,7 @@ async function changePlan(pool, user, body, deps = {}) {
 }
 
 module.exports = {
+  checkPrices,
   TIERS, TIER_KEYS, PERIODS, AGENCY_INCLUDED,
   ON, tier, validTier, validPeriod, priceId, extraPriceId, tierFor, nextTier, lineItems,
   isV2, isAdmin, tierLimit, limitFor, limitMessage, publicTiers,

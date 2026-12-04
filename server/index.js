@@ -711,6 +711,13 @@ app.post('/api/admin/pricing/stripe-setup', async (req, res) => {
     res.json(out);
   } catch (e) { console.error('[pricing/stripe-setup]', e.message); res.status(500).json({ error: 'Stripe setup failed: ' + String(e.message || '').slice(0, 200) }); }
 });
+// What checkout will charge for each plan, read back from Stripe. No ids.
+app.get('/api/admin/pricing/check', async (req, res) => {
+  try {
+    if (!(await _realAdmin(req))) return res.status(403).json({ error: 'Forbidden' });
+    res.json(await require('./services/pricing').checkPrices());
+  } catch (e) { console.error('[pricing/check]', e.message); res.status(500).json({ error: String(e.message || '').slice(0, 200) }); }
+});
 // REPEAT BRANDS (Dec 3 2026): the waiting pitches whose business this agent
 // has already sent, approved, or has an older draft for, on another athlete.
 // GET lists them; POST { skip: true } skips them (why: duplicate), keeping the
