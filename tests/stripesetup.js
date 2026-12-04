@@ -35,6 +35,15 @@ const ok = (n, c, g) => { N++; if (c) console.log('  PASS  ' + n); else { F++; c
   ok('running it again creates nothing', b.created.length === 0 && b.found.length === 10 && made.prices.length === 10, b);
   ok('turnOn switches checkout to the tiers', P.ON() === true && b.on === true);
   ok('checkout line items use the stored price', P.lineItems('growth', 'monthly', 12)[0].price === g.id);
+  // Dec 4 2026: an old $149 Starter id left in the env sent a new agent to a $149 checkout.
+  process.env.STRIPE_PRICE_STARTER_MONTHLY = 'price_old_149';
+  const st = made.prices.find((p) => p.lookup_key === 'nildash_starter_monthly_299');
+  ok('an old price id left in the env does not beat the price the app created', P.priceId('starter', 'monthly') === st.id && P.lineItems('starter', 'monthly', 3)[0].price === st.id, P.priceId('starter', 'monthly'));
+  { const fk = { prices: { retrieve: async (id) => (id === 'price_old_149' ? { unit_amount: 14900 } : made.prices.find((p) => p.id === id)) } };
+    const c = await P.checkPrices({ stripe: fk });
+    const r = c.rows.find((x) => x.plan === 'starter_monthly');
+    ok('the price check reads what checkout will charge and shows the stale env price', c.allOk === true && r.charges === 299 && r.source === 'app' && r.envDiffers === true && r.envAmount === 149 && !JSON.stringify(c).includes('price_'), r); }
+  delete process.env.STRIPE_PRICE_STARTER_MONTHLY;
   process.env.PRICING_V2_ON = 'off';
   ok('PRICING_V2_ON=off in the env still turns it off', P.ON() === false);
   delete process.env.PRICING_V2_ON;
