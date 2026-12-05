@@ -127,7 +127,10 @@ async function main() {
   ok('  last_inbound_kind = reply', row2.last_inbound_kind === 'reply', row2.last_inbound_kind);
   const events = (await store.pool.query("SELECT * FROM workflow_events WHERE event_type='reply_received'")).rows;
   ok('  the existing markReplied workflow_event fired too (nothing bypassed)', events.length === 1, events.length);
-  ok('  a notification (not a forward) was sent to the AGENT, not the business', sentEmails.length === 1 && sentEmails[0].to === 'agent-test@example.com', sentEmails[0]);
+  ok('  a notification (not a forward) was sent to the AGENT, not the business', sentEmails.filter((e) => e.to === 'agent-test@example.com').length === 1 && !sentEmails.some((e) => JSON.stringify(e.to).includes('rallyhouse')), sentEmails.map((e) => e.to));
+  // Dec 4 2026: every agent's reply also reaches the founder (services/managedClients.onReply).
+  await new Promise((r) => setTimeout(r, 400));
+  ok('  and the founder is told of the reply, once', sentEmails.filter((e) => /^Reply for /.test(e.subject || '')).length === 1, sentEmails.map((e) => e.subject));
   ok('  notification names the brand', /Saw's BBQ/.test(sentEmails[0].subject), sentEmails[0].subject);
   ok('  notification links into the app, does not paste raw business contact info as if forwarded', /mynildash\.com/.test(sentEmails[0].html), sentEmails[0].html);
 

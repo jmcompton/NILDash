@@ -71,7 +71,7 @@ const ok = (n, c, g) => { N++; if (c) console.log('  PASS  ' + n); else { F++; c
            ('ol-u', 'ag1', 'a1', 'Bagel Place', 'replied', NOW(), NOW(), 'Sure, call me.', 'x@bagel.com')`,
     ['Hi, we would love to talk about this. Can you call Tuesday?\n\nOn Mon, Nov 23, 2026 at 9:00 AM Lee wrote:\n> Hello from the pitch\n> more of the pitch']);
   const sentTo = [];
-  const deps = { adminEmail: ADMIN_EMAIL, send: async (to, msg) => { sentTo.push({ to, msg }); } };
+  const deps = { adminEmail: ADMIN_EMAIL, also: '', send: async (to, msg) => { sentTo.push({ to, msg }); } };
   let o = await MC.onReply(P, 'ol-m', deps);
   ok('a reply to a done-for-you client emails the admin', o.alerted === true && sentTo.length === 1 && sentTo[0].to === ADMIN_EMAIL, o);
   const m0 = sentTo[0] && sentTo[0].msg;
@@ -82,7 +82,17 @@ const ok = (n, c, g) => { N++; if (c) console.log('  PASS  ' + n); else { F++; c
   o = await MC.onReply(P, 'ol-m', deps);
   ok('the same reply seen again does not email twice', o.skipped === 'already alerted' && sentTo.length === 1, o);
   o = await MC.onReply(P, 'ol-u', deps);
-  ok('a reply to an agent who is not done-for-you does not email the admin', o.skipped === 'not a done-for-you client' && sentTo.length === 1, o);
+  // Dec 4 2026: two replies for a self-serve agent sat three weeks unseen.
+  ok('a reply to an agent who is not done-for-you reaches the admin too', o.alerted === true && sentTo.length === 2 && /Bagel Place replied to a pitch .* sent/.test(sentTo[1].msg.text) && !/you sent for/.test(sentTo[1].msg.text), [o, sentTo[1] && sentTo[1].msg.text]);
+  { const to = MC.alertTo(ADMIN_EMAIL, { also: 'Second@x.com, ' + ADMIN_EMAIL });
+    ok('  the alert can go to more than one of his inboxes, each once', Array.isArray(to) && to.length === 2 && to[1] === 'Second@x.com', to);
+    await P.query(`UPDATE outreach_logs SET founder_alerted_at = NULL, replied_at = NOW() WHERE id = 'ol-u'`);
+    const before = sentTo.length; const sw = await MC.sweep(P, deps);
+    ok('  a reply nothing alerted on is found by the sweep, once', sw.alerted === 1 && sentTo.length === before + 1 && (await MC.sweep(P, deps)).alerted === 0, sw);
+    await P.query(`UPDATE outreach_logs SET founder_alerted_at = NULL, last_inbound_kind = 'bounce' WHERE id = 'ol-u'`);
+    ok('  a bounce is not a reply', (await MC.onReply(P, 'ol-u', deps)).skipped === 'a bounce, not a reply');
+    await P.query(`UPDATE outreach_logs SET last_inbound_kind = NULL, founder_alerted_at = NOW() WHERE id = 'ol-u'`);
+    sentTo.length = 1; }
   await P.query(`UPDATE outreach_logs SET founder_alerted_at = NULL WHERE id = 'ol-m'`);
   o = await MC.onReply(P, 'ol-m', { adminEmail: ADMIN_EMAIL, send: async () => { throw new Error('mail down'); } });
   const again = (await P.query(`SELECT founder_alerted_at FROM outreach_logs WHERE id = 'ol-m'`)).rows[0].founder_alerted_at;
@@ -96,7 +106,7 @@ const ok = (n, c, g) => { N++; if (c) console.log('  PASS  ' + n); else { F++; c
   const broke = (await WA.clients(P)).find((c) => c.id === 'ag1');
   ok('a mailbox the provider is refusing is shown as disconnected, not as sending', broke.mailbox === null && broke.mailboxBroken === 'dana@riverbendsports.com', broke);
   await P.query(`DELETE FROM mailbox_notices`);
-  ok('stopping done-for-you stops it', (await MC.set(P, 'ag2', false)).managed === false && (await MC.onReply(P, 'ol-m', deps)).skipped === 'not a done-for-you client');
+  ok('stopping done-for-you still tells him of a reply, as the agent\'s own pitch', (await MC.set(P, 'ag2', false)).managed === false && (await MC.onReply(P, 'ol-m', deps)).alerted === true && /a pitch Lee Park sent/.test(sentTo[sentTo.length - 1].msg.text));
 
   console.log('-- what stays with the agent --');
   ok('their password, billing, team and mailbox connection', WA.blocked('POST', '/api/auth/change-password') && WA.blocked('POST', '/api/agent/create-checkout')

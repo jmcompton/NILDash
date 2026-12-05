@@ -17881,6 +17881,8 @@ try {
   // Start follow-up automation poller (fire-and-forget)
   const followUpSvc = require('./services/followUpAutomation');
   followUpSvc.startPoller();
+  // Every reply reaches the founder, including one a webhook stamped (services/managedClients.sweep).
+  try { require('./services/managedClients').startSweep(store.pool); } catch (e) { console.error('[reply-alert] sweep not started:', e.message); }
 
   console.log('[outreach] Outreach automation engine loaded');
 } catch (e) {

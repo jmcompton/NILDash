@@ -32,7 +32,8 @@ Module._load = function (request) {
     return { Resend: class {
       constructor() {
         this.emails = {
-          send: async (p) => { sentEmails.push(p); return { data: { id: 'x' } }; },
+          // The founder's own alert for the same reply (services/managedClients, Dec 4 2026) is not what this file counts.
+          send: async (p) => { if (!/^Reply for /.test(String(p.subject || ''))) sentEmails.push(p); return { data: { id: 'x' } }; },
           receiving: { get: async (id) => receivingImpl(id) },
         };
       }
