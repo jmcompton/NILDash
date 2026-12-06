@@ -98,6 +98,20 @@ function splitPair(raw) {
   return s.split(/\s*\/\s*/).map((x) => x.trim()).filter(Boolean);
 }
 
+// A HANDLE CELL MAY HOLD A LINK (Dec 6 2026). An agency uploaded profile links
+// ("https://www.instagram.com/name") instead of user names. splitPair cut the
+// link at its slashes, so every athlete's handle was saved as "https" and the
+// second as "www.instagram.com". A profile link is turned into its account
+// name first, and only then is the cell split into a pair.
+function splitHandles(raw) {
+  const src = String(raw === null || raw === undefined ? '' : raw);
+  const LINK = /(?:https?:\/\/)?(?:www\.|m\.)?(?:instagram|tiktok)\.com\/@?([A-Za-z0-9._]+)[^\s,;|]*/gi;
+  if (!LINK.test(src)) return splitPair(src);
+  // With a link in the cell, each link is one account; anything between them
+  // (a slash, a comma, a space) only separates.
+  return src.replace(LINK, ' $1 ').split(/[\s\/,;|]+/).map((x) => x.trim()).filter(Boolean);
+}
+
 // A handle is the account name: no "@", no URL, no spaces (the platform does
 // not allow them, so a space is a typo and is removed), lower case, and only
 // the characters the platforms accept. A bare number is a count that landed in
@@ -299,9 +313,9 @@ function parseTable(table, opts = {}) {
     const affiliation = cell(r, 'affiliation').replace(/\s+/g, ' ');
     const kind = classifyAffiliation(affiliation);
 
-    const igH = splitPair(cell(r, 'instagramHandle')).map(cleanHandle);
+    const igH = splitHandles(cell(r, 'instagramHandle')).map(cleanHandle);
     const igN = splitPair(cell(r, 'instagram')).map(parseCount);
-    const ttH = splitPair(cell(r, 'tiktokHandle')).map(cleanHandle);
+    const ttH = splitHandles(cell(r, 'tiktokHandle')).map(cleanHandle);
     const ttN = splitPair(cell(r, 'tiktok')).map(parseCount);
     for (const h of [...igH, ...ttH]) if (h.note) notes.push(h.note);
     if (igH.length > 1) notes.push(`second Instagram @${igH[1].handle || '?'} kept as an alternate`);
@@ -471,6 +485,7 @@ function fixNeeded(row, placed) {
 }
 
 module.exports = {
+  splitHandles,
   placeRow, recordFor, parseTable, fixNeeded, FIELDS, templateCsv,
   parseCsv, parseRoster, mapHeader, parseCount, splitPair, cleanHandle,
   normalizeSport, classifyAffiliation, parseCities, nameKey, sameName,

@@ -187,6 +187,13 @@ async function main() {
   ok('roster CSVs are ignored by git', /^\*\.csv$/m.test(gi));
   ok('no CSV is committed', !require('child_process').execSync('git ls-files', { cwd: REPO }).toString().split('\n').some((f) => /\.csv$/i.test(f)));
 
+  // Dec 6 2026: profile links in the handle column were saved as "https".
+  { const one = RI.splitHandles('https://www.instagram.com/laserluke5/?hl=en').map(RI.cleanHandle);
+    ok('a profile link in the handle column is read as its account name', one.length === 1 && one[0].handle === 'laserluke5', one);
+    const two = RI.splitHandles('instagram.com/foo / https://www.instagram.com/bar/').map(RI.cleanHandle);
+    ok('two links are two accounts', two.map((x) => x.handle).join('|') === 'foo|bar', two);
+    ok('a tiktok link too', RI.splitHandles('https://www.tiktok.com/@tt.name?lang=en')[0] === 'tt.name');
+    ok('plain handles are split as before', RI.splitHandles('@one / @two').join('|') === '@one|@two' && RI.splitHandles('name with space').length === 1); }
   OUT.push(''); OUT.push('failures: ' + F);
   console.log(OUT.join('\n'));
   process.exit(F ? 1 : 0);
