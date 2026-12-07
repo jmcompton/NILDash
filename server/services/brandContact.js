@@ -15,7 +15,56 @@
 //
 // -> { ok, ladder, fin, why, fault, stage }
 
-async function verifiedAddress({ pool, person, cand, agentId, athleteId, more }) {
+// ── SOMEONE ELSE AT THE SAME BRAND (Dec 7 2026) ─────────────────────────────
+// JohnMark: "we need to find someone in that business that we can get a
+// confirmed email for." The night used to stop at the first person: when the
+// partnerships lead's address would not verify, the brand was dropped and the
+// athlete went short. Now, when that address fails and the domain is not a
+// catch-all (where nobody's address can be confirmed), the brand's other
+// people on record (Hunter's domain search) are tried in turn: partnerships,
+// influencer and marketing staff only, a named person each, up to MAX_ALTS,
+// each held to the same test (their own address, verified valid). Never a
+// general inbox.
+const MAX_ALTS = 3;
+const _nk = (x) => String(x || '').toLowerCase().replace(/[^a-z]/g, '');
+async function otherPeople({ domain, person, cand, deps = {} }) {
+  const DM = require('./dealMix');
+  const search = deps.domainSearch || ((d) => require('./hunterLookup').findDomainEmails(d));
+  const h = await search(domain).catch(() => null);
+  const list = (h && Array.isArray(h.emails)) ? h.emails : [];
+  const seen = new Set([_nk(person && person.name)]);
+  const out = [];
+  for (const e of list.slice().sort((x, y) => (y.confidence || 0) - (x.confidence || 0))) {
+    const name = [e.firstName, e.lastName].filter(Boolean).join(' ').trim();
+    if (!e.firstName || !e.lastName || !e.position || String(e.type || '') === 'generic') continue;
+    if (seen.has(_nk(name))) continue;
+    if (!DM.contactTitleOk(e.position, { owner: !!(cand && cand.agentTarget) }).ok) continue;
+    seen.add(_nk(name));
+    out.push({ name, title: e.position, query: 'marketing', confidence: (e.confidence || 0) >= 80 ? 'high' : 'likely', sourceUrl: e.sourceUrl || null, viaAlternate: true });
+    if (out.length >= MAX_ALTS) break;
+  }
+  return out;
+}
+
+async function verifiedAddress(args) {
+  const first = await (args._one || _oneAddress)(args);
+  if (first.ok || first.stage !== 'email' || first.fault || args.noAlt) return first;
+  const f = (first.fin && first.fin.finder) || {};
+  const domain = f.domain || null;
+  // A catch-all domain confirms nobody: another name there cannot do better.
+  if (!domain || f.catchAll || /catch-all/i.test(String(first.why || ''))) return first;
+  let alts = [];
+  try { alts = await otherPeople({ domain, person: args.person, cand: args.cand, deps: args.deps }); } catch (_) { alts = []; }
+  const triedNames = [];
+  for (const alt of alts) {
+    triedNames.push(alt.name);
+    const r = await (args._one || _oneAddress)({ ...args, person: alt, noAlt: true });
+    if (r.ok) return { ...r, person: alt, alternate: true, firstWhy: first.why };
+  }
+  return { ...first, why: first.why + (triedNames.length ? `; ${triedNames.length} other ${triedNames.length === 1 ? 'person' : 'people'} at the brand tried (${triedNames.join(', ')}), none verified` : '; no other named marketing or partnerships contact on record there') };
+}
+
+async function _oneAddress({ pool, person, cand, agentId, athleteId, more }) {
   const DM = require('./dealMix');
   const EF = require('./emailFinder');
   const Q = require('./outreachQueue');
@@ -48,4 +97,4 @@ async function verifiedAddress({ pool, person, cand, agentId, athleteId, more })
   return { ok: true, ladder, fin, why: null };
 }
 
-module.exports = { verifiedAddress };
+module.exports = { verifiedAddress, otherPeople, MAX_ALTS };

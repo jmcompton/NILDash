@@ -1400,8 +1400,10 @@ async function _fillAthlete(pool, ctx, nightFaults) {
     if (!_proAthlete || !_proOneShot || dry || _moreBrandRounds >= 4) return [];
     _moreBrandRounds++;
     const got = await require('../services/proBrands').targetsFor({ ..._fitAthlete, athleteBrands: [], targetBrands: [] },
-      { skip: [..._proHeld, ...(exclude || [])], tried: [...(await _recentlyTried()), ...(await _othersBrands())], oneShot: _proOneShot }).catch(() => []);
-    if (got.length) say(`${athleteName}: ${got.length} more national brands to try (${got.slice(0, 6).map((t) => t.brand_name).join(', ')}${got.length > 6 ? ', …' : ''})`);
+      { skip: [..._proHeld, ...(exclude || [])], tried: [...(await _recentlyTried()), ...(await _othersBrands())], oneShot: _proOneShot,
+        // The first fresh batch is more well-known brands; after that, the smaller social-media brands that fit.
+        small: _moreBrandRounds >= 2 }).catch(() => []);
+    if (got.length) say(`${athleteName}: ${got.length} more ${_moreBrandRounds >= 2 ? 'smaller social-media' : 'national'} brands to try (${got.slice(0, 6).map((t) => t.brand_name).join(', ')}${got.length > 6 ? ', …' : ''})`);
     return got;
   };
 
@@ -2345,6 +2347,12 @@ async function _fillAthlete(pool, ctx, nightFaults) {
               route: 'email', routeWhy: _mixRouteWhy, mixTier: _mix.tier, lane: cand.lane, places: { found: false }, risk: 'normal',
               emailCheck: f ? { verify: f.verify, finder: f.finder, website: f.website } : null });
             continue;
+          }
+          // Someone else at the brand verified where the first person did not:
+          // the pitch is written to, and greets, that person.
+          if (_mixContact.alternate && _mixContact.person) {
+            say(`${cand.brand_name}: ${pperson.name}'s address would not verify; ${_mixContact.person.name} (${_mixContact.person.title}) did`);
+            pperson = _mixContact.person;
           }
         }
         const pgreet = pperson ? Q.greetNameOf((_mixContact && _mixContact.ladder) || ONS.attachToLadder({ tiers: [] }, pperson)) : '';

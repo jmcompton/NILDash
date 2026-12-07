@@ -53,7 +53,7 @@ function athleteLines(a) {
     if (reach.length) L.push('Audience: ' + reach.join(', '));
     L.push('Choose brands that sponsor creators in this niche: the brands a viewer of this content would expect to see in it.');
     // JohnMark, Dec 3 2026: a creator's brands are "social media brands that are nationally recognized".
-    L.push('Every brand must be nationally recognized: a name this audience already knows from creator and influencer sponsorships on social media. No small, regional or unknown companies.');
+    if (!a._small) L.push('Every brand must be nationally recognized: a name this audience already knows from creator and influencer sponsorships on social media. No small, regional or unknown companies.');
   } else
   L.push('Professional ' + [a.position, a.sport].filter(Boolean).join(', ') + (a.team ? ' for the ' + a.team : ''));
   if (a.city) L.push('Market: ' + a.city);
@@ -66,6 +66,10 @@ function athleteLines(a) {
   if (a.productWants) L.push('Wants to work with: ' + String(a.productWants).slice(0, 200));
   if (a._lessons) L.push(String(a._lessons).slice(0, 4000).replace('Score a business like the approved ones 4 or 5. Score a business like the skipped ones 2 or lower.', 'Suggest brands like the approved ones. Never suggest one like the skipped ones.'));
   { const asked = listOf(a.athleteBrands).map((x) => String(x.brand).trim()); if (asked.length) L.push('Has asked to work with (already on the list, suggest others like them): ' + asked.join(', ')); }
+  // THE SMALLER SOCIAL BRANDS (Dec 7 2026). JohnMark: when the big names cannot
+  // be reached, "go find small social media brands that align with the person."
+  // Asked for once the well-known brands are spent (jobs/outreachQueue).
+  if (a._small) L.push('THE WELL-KNOWN BRANDS HAVE BEEN TRIED. Now choose SMALLER social-media brands instead: direct-to-consumer or founder-led companies that sell online, are active on Instagram or TikTok, and sign creators and athletes as partners or ambassadors. Each must still fit this person. A fan should be able to find the brand on social media. Not local shops, not agencies, not household giants.');
   return L.join('\n');
 }
 
@@ -130,7 +134,8 @@ async function suggest(a, { oneShot, avoid = [] } = {}) {
 // skip: brand names already held, tried or pitched (any spelling).
 // tried: brands researched for this athlete lately and not placed. They keep
 // the model's suggestions moving; a brand the agent named is still tried.
-async function targetsFor(a, { oneShot, skip = [], tried = [] } = {}) {
+async function targetsFor(a, { oneShot, skip = [], tried = [], small = false } = {}) {
+  if (small) a = { ...(a || {}), _small: true };
   const partners = new Set((Array.isArray(a && a.partnerships) ? a.partnerships : []).map((p) => norm(p && p.brand)).filter(Boolean));
   const seen = new Set((skip || []).map(norm));
   const triedK = new Set((tried || []).map(norm));
