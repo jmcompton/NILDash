@@ -37,7 +37,8 @@ const WINDOW_DAYS = parseInt(process.env.LESSONS_WINDOW_DAYS, 10) || 60;
 const MAX_EACH = 25;
 const BLOCK_AFTER = 3;
 // skip_why values that are not a judgment of the business.
-const NOT_ABOUT_FIT = ['wording', 'wrong_athlete', 'duplicate', 'already_contacted'];
+// bad_contact (Dec 7 2026): the business was fine, the person it was addressed to was not.
+const NOT_ABOUT_FIT = ['wording', 'wrong_athlete', 'duplicate', 'already_contacted', 'bad_contact'];
 const WHY_OK = new Set(['fit', ...NOT_ABOUT_FIT]);
 
 let _cols = null;
@@ -161,4 +162,4 @@ async function tagSkips(pool, agentId, ids, why) {
   return { ok: true, tagged: r.rows.length, why: w };
 }
 
-module.exports = { load, text, applyBlocks, tagSkips, normWhy, ensureColumns, NOT_ABOUT_FIT, BLOCK_AFTER, WINDOW_DAYS };
+module.exports = { WHY_OK, load, text, applyBlocks, tagSkips, normWhy, ensureColumns, NOT_ABOUT_FIT, BLOCK_AFTER, WINDOW_DAYS };

@@ -1392,6 +1392,12 @@ async function _fillAthlete(pool, ctx, nightFaults) {
       WHERE agent_id = $1 AND athlete_id <> $2
         AND (sent_at IS NOT NULL OR approved_at IS NOT NULL OR (status = 'draft' AND cadence_stopped_at IS NULL))`,
     [String(agentId), String(athleteId)]).catch(() => ({ rows: [] }))).rows.map((r) => r.brand_name).filter(Boolean);
+  // WHAT THE NIGHT HAS LEARNED ABOUT REACHING BRANDS (services/brandReach): a
+  // brand nobody could be confirmed at lately is not tried again, for any
+  // athlete, and the picker is shown the brands with a confirmed contact.
+  const BR = require('../services/brandReach');
+  const _triedAll = async () => [...(await _recentlyTried()), ...(await _othersBrands()), ...(await BR.unreachable(pool))];
+  const _reachableBrands = async () => BR.reachable(pool);
   let _proHeld = [];
   const _proOneShot = !_proAthlete ? null : (prompt, system, maxTok) => require('../scanMeter').label({ site: 'pro-brands', agentId, athleteId }, () => ai.oneShot(prompt, system, maxTok, ai.MODEL_GEN));
   const _recentlyTried = async () => (await pool.query(
@@ -1402,7 +1408,7 @@ async function _fillAthlete(pool, ctx, nightFaults) {
     if (!_proAthlete || !_proOneShot || dry || _moreBrandRounds >= 4) return [];
     _moreBrandRounds++;
     const got = await require('../services/proBrands').targetsFor({ ..._fitAthlete, athleteBrands: [], targetBrands: [] },
-      { skip: [..._proHeld, ...(exclude || [])], tried: [...(await _recentlyTried()), ...(await _othersBrands())], oneShot: _proOneShot,
+      { skip: [..._proHeld, ...(exclude || [])], tried: await _triedAll(), reachable: await _reachableBrands(), oneShot: _proOneShot,
         // The first fresh batch is more well-known brands; after that, the smaller social-media brands that fit.
         small: _moreBrandRounds >= 2 }).catch(() => []);
     if (got.length) say(`${athleteName}: ${got.length} more ${_moreBrandRounds >= 2 ? 'smaller social-media' : 'national'} brands to try (${got.slice(0, 6).map((t) => t.brand_name).join(', ')}${got.length > 6 ? ', …' : ''})`);
@@ -1414,7 +1420,7 @@ async function _fillAthlete(pool, ctx, nightFaults) {
       // Every brand this athlete has ever had a card for: held, sent, skipped.
       const _held = (await pool.query(`SELECT DISTINCT brand_name FROM outreach_queue WHERE athlete_id = $1`, [athleteId]).catch(() => ({ rows: [] }))).rows.map((r) => r.brand_name).filter(Boolean);
       _proHeld = _held;
-      const _targets = await require('../services/proBrands').targetsFor(_fitAthlete, { skip: _held, tried: [...(await _recentlyTried()), ...(await _othersBrands())],
+      const _targets = await require('../services/proBrands').targetsFor(_fitAthlete, { skip: _held, tried: await _triedAll(), reachable: await _reachableBrands(),
         // A college athlete gets only the brands the agent named.
         oneShot: _proOneShot });
       if (_targets.length) {
@@ -1815,7 +1821,7 @@ async function _fillAthlete(pool, ctx, nightFaults) {
     try {
       const held = (await pool.query(`SELECT DISTINCT brand_name FROM outreach_queue WHERE athlete_id = $1`, [athleteId]).catch(() => ({ rows: [] }))).rows.map((r) => r.brand_name).filter(Boolean);
       const got = (await require('../services/proBrands').targetsFor({ ..._fitAthlete, athleteBrands: [], targetBrands: [] },
-        { small: true, skip: [...held, ...knownBrands], tried: [...(await _recentlyTried()), ...(await _othersBrands())], oneShot: _brandOneShot }))
+        { small: true, skip: [...held, ...knownBrands], tried: await _triedAll(), reachable: await _reachableBrands(), oneShot: _brandOneShot }))
         .filter((c) => !knownBrands.has(bk(c.brand_name)));
       for (const c of got) knownBrands.add(bk(c.brand_name));
       if (got.length) say(`${athleteName}: ${got.length} social-media brands to try (${got.slice(0, 6).map((t) => t.brand_name).join(', ')}${got.length > 6 ? ', …' : ''})`);
@@ -2371,6 +2377,7 @@ async function _fillAthlete(pool, ctx, nightFaults) {
           if (!pperson) {
             const reason = ONS.NO_NAME_REASON;
             say(`${cand.brand_name}: skipped, ${reason}`);
+            if (cand.lane === 'social' || cand.lane === 'national') BR.record(pool, { brand: cand.brand_name, domain: cand.website || null, status: 'no_contact', why: reason });
             console.log(`[queue] athlete=${athleteId} "${cand.brand_name}" (${cand.lane}): skipped, no name found (owner and marketing-director searches returned nothing)`);
             tried.push({ brand: cand.brand_name, result: 'no_name', reason, lane: cand.lane, places: { found: false }, risk: 'normal' });
             continue;
@@ -2385,6 +2392,8 @@ async function _fillAthlete(pool, ctx, nightFaults) {
             if (_mixContact.fault) OF.record('email-finder', _mixContact.fault, cand.brand_name);
             say(`${cand.brand_name}: rejected, ${_mixContact.why}`);
             const f = _mixContact.fin || null;
+            { const _st = _mixContact.fault ? null : BR.statusFromWhy(_mixContact.why);
+              if (_st) BR.record(pool, { brand: cand.brand_name, domain: (f && f.finder && f.finder.domain) || cand.website || null, status: _st, why: _mixContact.why }); }
             tried.push({ brand: cand.brand_name, result: _mixContact.fault ? 'error' : 'rejected', stage: 'mix', reason: _mixContact.why, fault: !!_mixContact.fault,
               route: 'email', routeWhy: _mixRouteWhy, mixTier: _mix.tier, lane: cand.lane, places: { found: false }, risk: 'normal',
               emailCheck: f ? { verify: f.verify, finder: f.finder, website: f.website } : null });
@@ -2392,6 +2401,8 @@ async function _fillAthlete(pool, ctx, nightFaults) {
           }
           // Someone else at the brand verified where the first person did not:
           // the pitch is written to, and greets, that person.
+          BR.record(pool, { brand: cand.brand_name, domain: (_mixContact.fin && _mixContact.fin.finder && _mixContact.fin.finder.domain) || cand.website || null, status: 'verified',
+            title: ((_mixContact.person || pperson) || {}).title || null });
           if (_mixContact.alternate && _mixContact.person) {
             say(`${cand.brand_name}: ${pperson.name}'s address would not verify; ${_mixContact.person.name} (${_mixContact.person.title}) did`);
             pperson = _mixContact.person;

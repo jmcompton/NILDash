@@ -444,6 +444,17 @@
       "partnership_opportunities": "JSONB DEFAULT '[]'",
       "reasoning": "TEXT"
     },
+    "brand_reach": {
+      "brand_key": "TEXT",
+      "brand_name": "TEXT",
+      "checked_at": "TIMESTAMPTZ DEFAULT NOW()",
+      "contact_title": "TEXT",
+      "domain": "TEXT",
+      "first_at": "TIMESTAMPTZ DEFAULT NOW()",
+      "status": "TEXT",
+      "tries": "INTEGER DEFAULT 1",
+      "why": "TEXT"
+    },
     "brand_request_sends": {
       "agent_id": "TEXT",
       "athlete_ids": "JSONB DEFAULT '[]'",
