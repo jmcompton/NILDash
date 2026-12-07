@@ -52,6 +52,11 @@ const ok = (n, c, g) => { N++; if (c) console.log('  PASS  ' + n); else { F++; c
   const q = fs.readFileSync(REPO + 'server/jobs/outreachQueue.js', 'utf8');
   ok('the fill greets and writes to the person who verified', /if \(_mixContact\.alternate && _mixContact\.person\) \{[\s\S]{0,260}pperson = _mixContact\.person;/.test(q));
   ok('after the first fresh batch the fill asks for smaller social-media brands', /small: _moreBrandRounds >= 2/.test(q) && /_moreBrandRounds >= 4\) return \[\]/.test(q));
+  // The small town that ran out (Dec 7 2026).
+  ok('when every local source is spent, the fill goes to social-media brands before it gives up', /return socialFallback\(\);/.test(q) && /_mix\.quota\.local -= openLocal; _mix\.quota\.national \+= openLocal;/.test(q) && /_mix\.tier = 'local_named'/.test(q));
+  ok('  with the smaller-brand ask, and nothing pitched for another of the agent\'s athletes', /small: true, skip: \[\.\.\.held, \.\.\.knownBrands\], tried: \[\.\.\.\(await _recentlyTried\(\)\), \.\.\.\(await _othersBrands\(\)\)\]/.test(q));
+  ok('  never for a pro (who has brand seats already) or a high school athlete', /if \(!_mix \|\| _proAthlete \|\| dry \|\| _retrying \|\| _socialRounds >= SOCIAL_ROUNDS\) return \[\];/.test(q) && /high\\s\*school\|highschool/.test(q));
+  ok('  and the brand cards it places are not retired the next night', /allowNational: true/.test(q));
   const PB = require(REPO + 'server/services/proBrands');
   let prompt = ''; await PB.targetsFor({ name: 'C', creator: true }, { small: true, oneShot: async (p) => { prompt = p; return '[]'; } });
   ok('  and that ask is for smaller brands that fit, not household names', /SMALLER social-media brands/.test(prompt) && !/must be nationally recognized/.test(prompt), prompt.slice(-300));

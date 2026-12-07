@@ -1,4 +1,5 @@
 'use strict';
+const _gw = (g) => (/^(m|male)$/i.test(String(g || '')) ? "Plays a MEN'S sport: a business or brand built for women (tanning, nails, lashes, women's fashion) does not fit." : /^(f|female)$/i.test(String(g || '')) ? "Plays a WOMEN'S sport: a business or brand built for men does not fit." : null);
 // ── NATIONAL BRANDS FOR A PROFESSIONAL ATHLETE ──────────────────────────────
 //
 // Zane Hampton, Nov 30 2026, on his two NFL players: "we want more on the
@@ -45,6 +46,7 @@ Return ONLY JSON: [{"brand": "Name", "website": "domain.com or null", "category"
 function athleteLines(a) {
   const L = [];
   L.push('Name: ' + (a.name || 'the athlete'));
+  if (_gw(a.gender)) L.push(_gw(a.gender));
   if (a.creator) {
     // A content creator: what they make, where, and how many people see it.
     L.push('CONTENT CREATOR, not an athlete. Makes: ' + (a.position || 'sports content') + (a.team ? '. Show or channel: ' + a.team : ''));

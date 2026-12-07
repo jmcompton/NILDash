@@ -3745,6 +3745,18 @@ tbody td{padding:11px 14px;vertical-align:middle}
                sophomore or above is over 18 far more often than not; a freshman
                is left unticked because that is the case where it is genuinely a
                coin toss. -->
+          <!-- MEN'S OR WOMEN'S (Dec 7 2026). A tanning salon was picked for a
+               men's athlete: "basketball" alone does not say which team. This
+               decides which local businesses and brands fit. -->
+          <div class="form-group-sm">
+            <label class="form-label-sm">Men's or women's sport</label>
+            <select id="a_gender" class="input-sm" style="width:100%">
+              <option value="">Not set</option>
+              <option value="male">Men's</option>
+              <option value="female">Women's</option>
+            </select>
+            <div style="font-size:10px;color:var(--muted);margin-top:2px">Used to keep businesses that do not fit (a nail or tanning salon for a men's athlete) off the list.</div>
+          </div>
           <div class="form-group-sm" id="a_age_wrap">
             <label class="form-label-sm">Age</label>
             <label style="display:flex;gap:8px;align-items:flex-start;cursor:pointer;padding:6px 0">
@@ -7404,6 +7416,7 @@ function resetAthleteForm() {
     const e = document.getElementById(id); if (e) e.selectedIndex = 0;
   });
   if (typeof acTypeChanged === 'function') acTypeChanged();
+  { const gEl = document.getElementById('a_gender'); if (gEl) gEl.value = ''; }
   const o18 = document.getElementById('a_over18');
   if (o18) { o18.checked = false; delete o18.dataset.touched; }
   if (typeof renderTagPicker === 'function') renderTagPicker('a_tags', []);
@@ -7583,6 +7596,7 @@ async function editAthlete(id) {
   // AN ANSWER ALREADY ON FILE IS NEVER OVERWRITTEN BY THE DEFAULT. Editing an
   // athlete an agent has explicitly marked a minor must not silently flip them
   // back to adult because their year says sophomore.
+  { const gEl = document.getElementById('a_gender'); if (gEl) gEl.value = /^(male|female)$/.test(String(a.gender || '')) ? a.gender : ''; }
   const o18El = document.getElementById('a_over18');
   if (o18El) {
     o18El.checked = (a.over18 === true || a.over18 === 'true') ? true
@@ -7746,6 +7760,7 @@ async function updateAthlete(id) {
     // agent previously ticked untouched rather than silently wiping it.
     // A pro has no over-18 box; the gate treats them as an adult. Sending
     // undefined leaves any stored answer alone.
+    gender: document.getElementById('a_gender') ? (document.getElementById('a_gender').value || undefined) : undefined,
     over18: !_pro && document.getElementById('a_over18') ? !!document.getElementById('a_over18').checked : undefined,
     tags: tagPickerValue('a_tags'),
     productWants: (document.getElementById('a_productwants') ? document.getElementById('a_productwants').value : '').trim(),
@@ -8071,6 +8086,7 @@ async function addAthlete() {
         // sent empty.
         // See the update payload: the restrictions section is gone from this form,
         // so the key is not sent and nothing already stored is overwritten.
+        gender: document.getElementById('a_gender') ? (document.getElementById('a_gender').value || undefined) : undefined,
         over18: !_pro && document.getElementById('a_over18') ? !!document.getElementById('a_over18').checked : undefined,
         tags: tagPickerValue('a_tags'),
         productWants: (document.getElementById('a_productwants') ? document.getElementById('a_productwants').value : '').trim(),

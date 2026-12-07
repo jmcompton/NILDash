@@ -77,6 +77,18 @@ ok(Q.FIVE_TIME_CEILING_MS === 25 * 60 * 1000, '25 minutes per athlete');
   const jobSrc = require('fs').readFileSync(require('path').join(__dirname, '../server/jobs/outreachQueue.js'), 'utf8');
   ok(/_managedAgent = await isManagedAgent\(pool, agentId\)/.test(jobSrc), 'the fill asks through a function that exists');
   ok(/job\.localContextFor\(qRow\)/.test(require('fs').readFileSync(require('path').join(__dirname, '../server/index.js'), 'utf8')), 'the fill button reads the same market as the night');
+  // Dec 7 2026: "a tanning salon for a dude. That's not going to work."
+  { const PFx = require('../server/services/poorFit');
+    const r = (name, sport, gender, lane) => PFx.reason({ name, category: 'salon', lane: lane || 'local', sport, gender });
+    ok(!!r('Sun Tan City', 'Football') && !!r('Nail Bar & Spa', 'Baseball') && !!r('Amazing Lash Studio', 'football'), 'a tanning, nail or lash business is refused for a men\'s-sport athlete, local lane included');
+    ok(r('Sun Tan City', "women's basketball") === null && r('Sun Tan City', 'Softball') === null && r('Sun Tan City', 'Basketball', 'female') === null, 'and kept for a women\'s-sport athlete');
+    ok(!!r('Palm Beach Tan', 'Basketball', 'male') && r('Palm Beach Tan', 'Basketball') === null, 'a sport that does not say which team goes by the stated men\'s or women\'s');
+    ok(r("Tanner's Barbecue", 'Football') === null && r('Titan Fitness', 'Football') === null && r('Lashbrook Chevrolet', 'Football') === null && r('Browning Auto', 'Football') === null && r('Nashville Wax Museum', 'Football') === null, 'a name that only contains the letters is not caught');
+    const FJ = require('../server/services/fitJudge'); let seen = '';
+    await FJ.rank([{ brand_name: 'A', lane: 'local' }, { brand_name: 'B', lane: 'local' }], { name: 'X', sport: 'Basketball', gender: 'male' }, { oneShot: async (p) => { seen = p; return '[{"n":1,"score":3,"why":"x"}]'; } });
+    ok(/MEN'S sport/.test(seen), 'the fit judge is told it is a men\'s sport');
+    const idx = require('fs').readFileSync(require('path').join(__dirname, '../public/index.html'), 'utf8');
+    ok(/id="a_gender"/.test(idx) && /gender: document\.getElementById\('a_gender'\)/.test(idx) && /gender: \(ctx\.athleteRow \|\| \{\}\)\.gender/.test(jobSrc), 'the athlete form asks, saves it, and the fill passes it on'); }
   console.log(`poorfit: ${n} passed`);
   process.exit(0);
 })().catch((e) => { console.error('FAIL', e); process.exit(1); });

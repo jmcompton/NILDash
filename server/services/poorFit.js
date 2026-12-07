@@ -44,7 +44,7 @@ const MENS_SPORTS = /\b(football|baseball|men'?s [a-z]+|wrestling)\b/i;
 const ONE_PER_FIVE = new Set(['realestate', 'insurance', 'bank', 'pet', 'services']);
 
 // -> a plain reason this business is not offered to this athlete, or null.
-function reason({ name, category, lane, sport } = {}) {
+function reason({ name, category, lane, sport, gender } = {}) {
   const n = String(name || '');
   const c = String(category || '');
   // A place people eat, drink, shop or work out is consumer-facing whatever
@@ -55,11 +55,28 @@ function reason({ name, category, lane, sport } = {}) {
       && (BEAUTY.test(n) || BEAUTY.test(c))) {
     return `a beauty brand does not fit a ${String(sport).toLowerCase()} player`;
   }
+  // A LOCAL BUSINESS BUILT FOR WOMEN, FOR A MAN (Dec 7 2026). JohnMark: "one
+  // was like a tanning salon for a dude. That's not going to work ... great
+  // business for a girl, not for a guy." The beauty rule above only covered
+  // brands; a local tanning, nail or lash studio went through for a football
+  // player. Now refused in every lane for a men's-sport athlete.
+  if (isMale({ sport, gender }) && WOMENS_LOCAL.test(n)) return `${n} is a business for women, and does not fit a men's ${String(sport || 'sport').toLowerCase()} athlete`;
   return null;
+}
+
+// Tanning, nails, lashes, brows, waxing, blow-dry bars, bridal and women's boutiques.
+const WOMENS_LOCAL = /\b(tan(ning)?\b|spray tan|sun ?tan|nails?\b|nail (bar|salon|spa|studio)|manicure|pedicure|lash(es)?\b|brow(s)?\b|microblading|wax(ing)? (center|studio|bar|salon)|european wax|blow ?dry|blowout|bridal|bride\b|women'?s (boutique|clothing|apparel|fashion)|ladies|lingerie|maternity|med ?spa|medspa|hair extensions?)/i;
+// A man, as far as the record says: a stated gender, or a men's sport.
+function isMale({ sport, gender } = {}) {
+  const g = String(gender || '').trim().toLowerCase();
+  if (g) return /^(m|male|man|men|mens|men's)$/.test(g);
+  const sp = String(sport || '');
+  if (/women|\bgirls?\b|softball/i.test(sp)) return false;
+  return MENS_SPORTS.test(sp);
 }
 
 function typeCap(category, fallback) {
   return ONE_PER_FIVE.has(String(category || '').toLowerCase()) ? 1 : fallback;
 }
 
-module.exports = { reason, typeCap, NEVER, ONE_PER_FIVE };
+module.exports = { reason, typeCap, NEVER, ONE_PER_FIVE, WOMENS_LOCAL, isMale };

@@ -982,7 +982,9 @@ async function isManagedAgent(pool, agentId) {
 // Cards waiting (never sent) that the sourcing rules would no longer place:
 // a brand or program card for a local-only athlete, a business services/poorFit
 // refuses, and a suggested offer where none is shown. -> { retired, offersCleared }
-async function retireMisfits(pool, { agentId, athleteId, localOnly, allowNational, noOffer, sport }) {
+// How many times one fill may ask for social-media brands once a small market is spent.
+const SOCIAL_ROUNDS = 3;
+async function retireMisfits(pool, { agentId, athleteId, localOnly, allowNational, noOffer, sport, gender }) {
   const PF = require('../services/poorFit');
   const rows = (await pool.query(
     `SELECT id, brand_name, business_category, lane, channel, outreach_log_id, offer_amount
@@ -992,7 +994,7 @@ async function retireMisfits(pool, { agentId, athleteId, localOnly, allowNationa
   for (const r of rows) {
     // A pro keeps a national brand reached by a named person's email.
     const brand = r.lane === 'social' || r.channel === 'program' || (r.lane === 'national' && !allowNational);
-    if ((localOnly && brand) || PF.reason({ name: r.brand_name, category: r.business_category, lane: r.lane, sport })) {
+    if ((localOnly && brand) || PF.reason({ name: r.brand_name, category: r.business_category, lane: r.lane, sport, gender })) {
       let ok = false;
       if (r.outreach_log_id) {
         try { const s = await require('../services/closer').skipDraft(pool, agentId, r.outreach_log_id); ok = !!(s && s.ok); } catch (_) { ok = false; }
@@ -1211,7 +1213,7 @@ async function _fillAthlete(pool, ctx, nightFaults) {
   // only reach tomorrow's cards, and the program and poor-fit cards placed
   // before it would sit in the queue holding slots.
   if (!dry) {
-    try { const r = await retireMisfits(pool, { agentId, athleteId, localOnly: _localOnly, allowNational: _proAthlete || _namedTargets, noOffer: _noOffer, sport: (ctx.athleteProfile || {}).sport });
+    try { const r = await retireMisfits(pool, { agentId, athleteId, localOnly: _localOnly, allowNational: true /* a national brand here was reached by a named person's email: a pro's, a named brand, or the small-town social fallback */, noOffer: _noOffer, sport: (ctx.athleteProfile || {}).sport, gender: (ctx.athleteRow || {}).gender });
       if (r.retired || r.offersCleared) say(`${athleteName}: retired ${r.retired} card(s) that no longer fit, cleared ${r.offersCleared} suggested offer(s)`); }
     catch (e) { console.error('[queue/misfits]', e.message); }
   }
@@ -1778,7 +1780,47 @@ async function _fillAthlete(pool, ctx, nightFaults) {
         return got;
       }
     }
-    return [];
+    // Every local source is spent and the athlete is still short: the social
+    // side (below), before the night gives up.
+    return socialFallback();
+  }
+
+  // ── A SMALL TOWN THAT RAN OUT (Dec 7 2026) ───────────────────────────────
+  // JohnMark: "in the small towns that run out of the market, that's when we
+  // want to go to the social media side." Five new businesses per athlete per
+  // weekday is the guarantee, and a college athlete in a small market cannot
+  // get there from local businesses with a named, verified contact alone.
+  // When every local rung has been walked and local seats are still empty,
+  // those seats become brand seats and the brand picker (services/proBrands)
+  // is asked for smaller social-media brands that fit this athlete: the same
+  // named-person, verified-address test as any brand, no general inbox, and
+  // never a brand already pitched for another of the agent's athletes. Up to
+  // SOCIAL_ROUNDS asks per fill. Not for a high school athlete, whose pitches
+  // stay with hometown businesses.
+  let _socialRounds = 0;
+  const _brandOneShot = (prompt, system, maxTok) => require('../scanMeter').label({ site: 'pro-brands', agentId, athleteId }, () => ai.oneShot(prompt, system, maxTok, ai.MODEL_GEN));
+  async function socialFallback() {
+    if (!_mix || _proAthlete || dry || _retrying || _socialRounds >= SOCIAL_ROUNDS) return [];
+    if (/high\s*school|highschool/i.test(String((ctx.athleteRow || {}).athleteType || ''))) return [];
+    const openLocal = _mix.quota.local - _mix.placed.local;
+    if (_socialRounds === 0) {
+      if (openLocal <= 0) return [];
+      _mix.quota.local -= openLocal; _mix.quota.national += openLocal;
+      if (_mix.seats) { _mix.seats.local -= openLocal; _mix.seats.national = (_mix.seats.national || 0) + openLocal; }
+      _mix.socialFallback = { seats: openLocal, from: _mix.tier };
+      _mix.tier = 'local_named';               // the tier whose brand seats take a named brand of any size
+      say(`${athleteName}: the local market is spent with ${openLocal} seat(s) open; going to social-media brands that fit`);
+    } else if (mixSeats().national <= 0) return [];
+    _socialRounds++;
+    try {
+      const held = (await pool.query(`SELECT DISTINCT brand_name FROM outreach_queue WHERE athlete_id = $1`, [athleteId]).catch(() => ({ rows: [] }))).rows.map((r) => r.brand_name).filter(Boolean);
+      const got = (await require('../services/proBrands').targetsFor({ ..._fitAthlete, athleteBrands: [], targetBrands: [] },
+        { small: true, skip: [...held, ...knownBrands], tried: [...(await _recentlyTried()), ...(await _othersBrands())], oneShot: _brandOneShot }))
+        .filter((c) => !knownBrands.has(bk(c.brand_name)));
+      for (const c of got) knownBrands.add(bk(c.brand_name));
+      if (got.length) say(`${athleteName}: ${got.length} social-media brands to try (${got.slice(0, 6).map((t) => t.brand_name).join(', ')}${got.length > 6 ? ', …' : ''})`);
+      return got;
+    } catch (e) { console.error('[queue/social-fallback]', e.message); return []; }
   }
 
   // ── AN EMPTY BRAND SEAT NEVER LEAVES THE ATHLETE SHORT (MARKET_MIX_ON) ────
@@ -2108,7 +2150,7 @@ async function _fillAthlete(pool, ctx, nightFaults) {
       }
       // ── A BUSINESS NOBODY WOULD PITCH AN ATHLETE TO (services/poorFit) ────
       {
-        const _pf = PF.reason({ name: cand.brand_name, category: cand.businessCategory || cand.category, lane: cand.lane, sport: (ctx.athleteProfile || profile || {}).sport });
+        const _pf = PF.reason({ name: cand.brand_name, category: cand.businessCategory || cand.category, lane: cand.lane, sport: (ctx.athleteProfile || profile || {}).sport, gender: (ctx.athleteRow || {}).gender });
         if (_pf) {
           say(`${cand.brand_name}: skipped, ${_pf}`);
           tried.push({ brand: cand.brand_name, result: 'skipped', stage: 'fit', reason: _pf, lane: cand.lane || null, places: { found: false }, risk: 'normal' });

@@ -1,4 +1,5 @@
 'use strict';
+const _gw = (g) => (/^(m|male)$/i.test(String(g || '')) ? "Plays a MEN'S sport: a business or brand built for women (tanning, nails, lashes, women's fashion) does not fit." : /^(f|female)$/i.test(String(g || '')) ? "Plays a WOMEN'S sport: a business or brand built for men does not fit." : null);
 // ── IS THIS BUSINESS A GOOD FIT FOR WHO THIS ATHLETE IS? ────────────────────
 //
 // JohnMark, Nov 30 2026: "they also need to have judgment. And the judgment
@@ -50,6 +51,7 @@ function athleteLines(a) {
   const pro = String(a.athleteType || '').toLowerCase() === 'pro';
   L.push('Name: ' + (a.name || 'the athlete'));
   L.push((pro ? 'Professional ' : '') + [a.position, a.sport].filter(Boolean).join(', ') + (pro ? (a.team ? ' for the ' + a.team : '') : (a.school ? ' at ' + a.school : '')));
+  if (_gw(a.gender)) L.push(_gw(a.gender));
   if (a.city || a.market) L.push('Market: ' + (a.city || a.market));
   if (a.stats) L.push('On the field: ' + String(a.stats).slice(0, 300));
   if (a.notes) L.push('Known for: ' + String(a.notes).slice(0, 300));
