@@ -22,7 +22,7 @@ const ok = (n, c, g) => { N++; if (c) console.log('  PASS  ' + n); else { F++; c
   const PW = require(REPO + 'server/services/pitchWriter');
 
   console.log('-- saved and read back --');
-  ok('nothing saved is not a fault', JSON.stringify(await AF.get(P, 'u-none')) === JSON.stringify({ roleTitle: '', neverContact: [] }));
+  ok('nothing saved is not a fault', (await AF.get(P, 'u-none')).roleTitle === '' && (await AF.get(P, 'u-none')).neverContact.length === 0);
   const s1 = await AF.set(P, 'u1', { roleTitle: '  marketing   manager ', neverContact: 'Dude Wipes\n dude wipes \nLiquid I.V.,  Raising Cane\'s' });
   ok('the title is tidied', s1.roleTitle === 'marketing manager', s1);
   ok('the list is split, tidied and de-duplicated', s1.neverContact.length === 3 && s1.neverContact[0] === 'Dude Wipes', s1.neverContact);

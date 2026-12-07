@@ -979,6 +979,12 @@
       "email": "TEXT",
       "source": "TEXT"
     },
+    "house_rules": {
+      "active": "BOOLEAN DEFAULT TRUE",
+      "created_at": "TIMESTAMPTZ DEFAULT NOW()",
+      "id": "BIGSERIAL",
+      "rule": "TEXT"
+    },
     "hunter_call_log": {
       "at": "TIMESTAMPTZ DEFAULT NOW()",
       "endpoint": "TEXT",
@@ -1449,6 +1455,15 @@
       "registration_number": "TEXT",
       "updated_at": "TIMESTAMPTZ DEFAULT NOW()",
       "user_id": "TEXT"
+    },
+    "pick_judgments": {
+      "brand_name": "TEXT",
+      "category": "TEXT",
+      "judged_at": "TIMESTAMPTZ DEFAULT NOW()",
+      "log_id": "TEXT",
+      "verdict": "TEXT",
+      "who": "TEXT",
+      "why": "TEXT"
     },
     "pitch_action_tokens": {
       "action": "TEXT",

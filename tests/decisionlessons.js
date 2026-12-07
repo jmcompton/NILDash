@@ -99,7 +99,7 @@ const ok = (n, c, g) => { N++; if (c) console.log('  PASS  ' + n); else { F++; c
 
   console.log('-- wiring --');
   const q = fs.readFileSync(REPO + 'server/jobs/outreachQueue.js', 'utf8');
-  ok('every fill reads the decisions and hands them on', /DL\.load\(pool, agentId\)/.test(q) && /_fitAthlete\._lessons = _lessons\.text/.test(q) && /DL\.applyBlocks\(sl\.picks, _lessons\)/.test(q));
+  ok('every fill reads the decisions and hands them on', /DL\.load\(pool, agentId\)/.test(q) && /_fitAthlete\._lessons = \[_judgment\.text, _lessons\.text\]/.test(q) && /DL\.applyBlocks\(sl\.picks, _lessons\)/.test(q));
 
   console.log(`\n${N - F}/${N} passed`);
   await P.end().catch(() => {});

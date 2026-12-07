@@ -360,6 +360,12 @@ async function createAthlete(user, body, opts) {
     // The profile for pitches (services/athleteProfile, ATHLETE_PROFILE_ON):
     // checked, and only what the form sent. Nothing when the switch is off.
     ...require('./athleteProfile').fromBody(b),
+    // Men's or women's sport (decides which businesses fit), and what only the
+    // athlete knows: what they will never promote, and any exclusive deal
+    // (services/judgment). The edit form saved these; adding an athlete dropped them.
+    gender: /^(male|female)$/.test(String(b.gender || '')) ? String(b.gender) : undefined,
+    neverPromote: require('./judgment').listOf(b.neverPromote),
+    exclusiveDeals: require('./judgment').listOf(b.exclusiveDeals),
     createdAt: new Date().toISOString(),
   });
   store.markChecklistItem(user.id, 'add_athlete').catch(() => {}); // Getting Started checklist

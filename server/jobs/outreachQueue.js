@@ -1313,8 +1313,20 @@ async function _fillAthlete(pool, ctx, nightFaults) {
   // approved is not offered at all.
   const DL = require('../services/decisionLessons');
   const _lessons = dry ? null : await DL.load(pool, agentId).catch(() => null);
+  // ── WHAT A GOOD AGENT KNOWS (services/judgment): house rules, the picks the
+  // founder called right and wrong, what wrote back, and this athlete's own
+  // never-promote and exclusive lines. Handed to the judge, the picker and the
+  // reviewer with the approvals and skips below.
+  const JD = require('../services/judgment');
+  const _judgment = dry ? { text: '', prefs: JD.athletePrefs(ctx.athleteRow || {}), counts: { rules: 0, judged: 0, replied: 0 } }
+    : await JD.load(pool, ctx.athleteRow || {}).catch(() => ({ text: '', prefs: JD.athletePrefs(ctx.athleteRow || {}), counts: { rules: 0, judged: 0, replied: 0 } }));
+  if (_judgment.text) {
+    _fitAthlete._lessons = _judgment.text;
+    say(`${athleteName}: judging with ${_judgment.counts.rules} house rules, ${_judgment.counts.judged} founder calls, ${_judgment.counts.replied} businesses that wrote back`
+      + (_judgment.prefs.never.length ? `; never promotes ${_judgment.prefs.never.join(', ')}` : '') + (_judgment.prefs.exclusive.length ? `; exclusive with ${_judgment.prefs.exclusive.join(', ')}` : ''));
+  }
   if (_lessons && (_lessons.counts.approved || _lessons.counts.skipped)) {
-    _fitAthlete._lessons = _lessons.text;
+    _fitAthlete._lessons = [_judgment.text, _lessons.text].filter(Boolean).join('\n\n');
     say(`${athleteName}: learning from ${_lessons.counts.approved} approved and ${_lessons.counts.skipped} skipped pitches`
       + (_lessons.blocked.size ? `; not offering ${[..._lessons.blocked.keys()].join(', ')}` : ''));
   }
@@ -1399,8 +1411,14 @@ async function _fillAthlete(pool, ctx, nightFaults) {
   // What the account holder told us (services/agentFacts): how they are
   // described, and the brands they already work with and must never be written to.
   const AF = require('../services/agentFacts');
+  // Who this athlete already works with is looked up before their first pitch
+  // (services/partnerResearch), so it is known beforehand, not after a mistake.
+  if (!dry) {
+    const _pr = await require('../services/partnerResearch').ensureFor(pool, agentId, { ...(ctx.athleteRow || {}), id: athleteId });
+    if (_pr.ran) say(`${athleteName}: researched existing partnerships` + (_pr.late ? ' (still running)' : `: ${(_pr.found || []).length} found` + ((_pr.found || []).length ? ' (' + _pr.found.map((f) => f.brand).join(', ') + ')' : '')));
+  }
   const _facts = await AF.get(pool, agentId);
-  const _triedAll = async () => [...(await _recentlyTried()), ...(await _othersBrands()), ...(await BR.unreachable(pool)), ...(_facts.neverContact || [])];
+  const _triedAll = async () => [...(await _recentlyTried()), ...(await _othersBrands()), ...(await BR.unreachable(pool)), ...(_facts.neverContact || []), ...(_facts.foundBlocked || []), ...(_judgment.prefs.never || [])];
   const _reachableBrands = async () => BR.reachable(pool);
   let _proHeld = [];
   const _proOneShot = !_proAthlete ? null : (prompt, system, maxTok) => require('../scanMeter').label({ site: 'pro-brands', agentId, athleteId }, () => ai.oneShot(prompt, system, maxTok, ai.MODEL_GEN));
@@ -2349,7 +2367,8 @@ async function _fillAthlete(pool, ctx, nightFaults) {
             continue;
           }
         }
-        { const _nc = AF.neverContactHit(_facts, cand.brand_name);
+        { const _np = JD.neverPromoteHit(_judgment.prefs, cand.brand_name);
+          const _nc = AF.neverContactHit(_facts, cand.brand_name) || (_np ? _np + ' (this athlete never promotes it)' : null);
           if (_nc) {
             say(`${cand.brand_name}: skipped, the account already works with ${_nc} (never contact)`);
             tried.push({ brand: cand.brand_name, result: 'skipped', stage: 'never-contact', reason: 'on the account\'s never-contact list (' + _nc + ')', lane: cand.lane, places: { found: false }, risk: 'normal' });
@@ -2461,6 +2480,12 @@ async function _fillAthlete(pool, ctx, nightFaults) {
           ppitch = null;
         }
         _sw.lap('writer');
+        { const PR = require('../services/pitchReview');
+          if (PR.ON() && ppitch && !ppitch.skipped && ppitch.message) {
+            const _rv = await PR.review({ athlete: _fitAthlete, business: { name: cand.brand_name, category: cand.businessCategory || cand.category || null }, message: ppitch.message, facts: _facts, judgment: _fitAthlete._lessons, senderName: ctx.agentName || null },
+              { oneShot: (p2, sys, mt) => scanMeter.label({ site: 'pitch.review', agentId, athleteId, brand: cand.brand_name }, () => ai.oneShot(p2, sys, mt, ai.MODEL_GEN)) });
+            if (!_rv.ok) { say(`${cand.brand_name}: the reviewer sent it back: ${_rv.why}`); ppitch = { skipped: true, reason: 'the reviewer sent it back: ' + _rv.why, reviewer: true }; }
+          } }
         if (ppitch && ppitch.skipped && ppitch.error) {
           // The writer returned nothing usable: ours, not "nothing worth pitching".
           say(`${cand.brand_name}: the writer failed on our side (${ppitch.reason})`);
@@ -2647,7 +2672,8 @@ async function _fillAthlete(pool, ctx, nightFaults) {
       }
       // A SAME-NIGHT RETRY was claimed on its first try and is researched
       // again on purpose: its lookups are cached; only the check is re-asked.
-      { const _nc = AF.neverContactHit(_facts, cand.brand_name);
+      { const _np = JD.neverPromoteHit(_judgment.prefs, cand.brand_name);
+          const _nc = AF.neverContactHit(_facts, cand.brand_name) || (_np ? _np + ' (this athlete never promotes it)' : null);
         if (_nc) {
           say(`${cand.brand_name}: skipped, the account already works with ${_nc} (never contact)`);
           tried.push({ brand: cand.brand_name, result: 'skipped', stage: 'never-contact', reason: 'on the account\'s never-contact list (' + _nc + ')', lane: cand.lane, places: { found: false }, risk: 'normal' });
@@ -3141,6 +3167,12 @@ async function _fillAthlete(pool, ctx, nightFaults) {
         }
       }
       _sw.lap('writer');
+      { const PR = require('../services/pitchReview');
+          if (PR.ON() && pitch && !pitch.skipped && pitch.message) {
+            const _rv = await PR.review({ athlete: _fitAthlete, business: { name: cand.brand_name, category: cand.businessCategory || cand.category || null }, message: pitch.message, facts: _facts, judgment: _fitAthlete._lessons, senderName: ctx.agentName || null },
+              { oneShot: (p2, sys, mt) => scanMeter.label({ site: 'pitch.review', agentId, athleteId, brand: cand.brand_name }, () => ai.oneShot(p2, sys, mt, ai.MODEL_GEN)) });
+            if (!_rv.ok) { say(`${cand.brand_name}: the reviewer sent it back: ${_rv.why}`); pitch = { skipped: true, reason: 'the reviewer sent it back: ' + _rv.why, reviewer: true }; }
+          } }
       if (pitch && pitch.skipped && pitch.error) {
         // The writer returned nothing usable: ours, not "nothing worth pitching".
         say(`${cand.brand_name}: the writer failed on our side (${pitch.reason})`);

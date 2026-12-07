@@ -30,7 +30,13 @@ function ensureTable(pool) {
   if (_table) return _table;
   _table = pool.query(`CREATE TABLE IF NOT EXISTS agent_facts (
       agent_id TEXT PRIMARY KEY, role_title TEXT, never_contact JSONB NOT NULL DEFAULT '[]'::jsonb,
-      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW())`).catch((e) => { _table = null; throw e; });
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW())`)
+    // What research found (services/partnerResearch), and what the holder said is fine.
+    .then(() => pool.query(`ALTER TABLE agent_facts ADD COLUMN IF NOT EXISTS found_partners JSONB NOT NULL DEFAULT '[]'::jsonb`))
+    .then(() => pool.query(`ALTER TABLE agent_facts ADD COLUMN IF NOT EXISTS allowed JSONB NOT NULL DEFAULT '[]'::jsonb`))
+    .then(() => pool.query(`ALTER TABLE agent_facts ADD COLUMN IF NOT EXISTS researched JSONB NOT NULL DEFAULT '{}'::jsonb`))
+    .then(() => pool.query(`ALTER TABLE agent_facts ADD COLUMN IF NOT EXISTS researched_at TIMESTAMPTZ`))
+    .catch((e) => { _table = null; throw e; });
   return _table;
 }
 
@@ -50,13 +56,20 @@ function cleanList(list) {
 
 // -> { roleTitle, neverContact: [names] }. Never throws: no facts is not a fault.
 async function get(pool, agentId) {
-  const none = { roleTitle: '', neverContact: [] };
+  const none = { roleTitle: '', neverContact: [], found: [], foundBlocked: [] };
   if (!pool || !agentId) return none;
   try {
     await ensureTable(pool);
-    const r = (await pool.query(`SELECT role_title, never_contact FROM agent_facts WHERE agent_id = $1`, [String(agentId)])).rows[0];
+    const r = (await pool.query(`SELECT role_title, never_contact, found_partners, allowed, researched_at FROM agent_facts WHERE agent_id = $1`, [String(agentId)])).rows[0];
     if (!r) return none;
-    return { roleTitle: cleanTitle(r.role_title), neverContact: cleanList(r.never_contact) };
+    // FOUND BY RESEARCH (services/partnerResearch): brands a public page says
+    // this account or one of its athletes already works with. Blocked like the
+    // typed list unless the holder said one is fine.
+    const allowed = new Set((Array.isArray(r.allowed) ? r.allowed : []).map(key));
+    const found = (Array.isArray(r.found_partners) ? r.found_partners : []).filter((f) => f && f.brand)
+      .map((f) => ({ brand: String(f.brand), evidence: f.evidence || '', source: f.source || '', about: f.about || '', allowed: allowed.has(key(f.brand)) }));
+    return { roleTitle: cleanTitle(r.role_title), neverContact: cleanList(r.never_contact), found,
+      foundBlocked: found.filter((f) => !f.allowed).map((f) => f.brand), researchedAt: r.researched_at || null };
   } catch (e) { console.error('[agent-facts] get:', e.message); return none; }
 }
 
@@ -71,7 +84,7 @@ async function set(pool, agentId, patch = {}) {
     `INSERT INTO agent_facts (agent_id, role_title, never_contact) VALUES ($1, $2, $3::jsonb)
      ON CONFLICT (agent_id) DO UPDATE SET role_title = EXCLUDED.role_title, never_contact = EXCLUDED.never_contact, updated_at = NOW()`,
     [String(agentId), next.roleTitle || null, JSON.stringify(next.neverContact)]);
-  return next;
+  return { ...(await get(pool, agentId)), ...next };
 }
 
 // The name on the account's never-contact list this business matches, or null.
@@ -79,7 +92,7 @@ async function set(pool, agentId, patch = {}) {
 function neverContactHit(facts, brandName) {
   const k = key(String(brandName || '').replace(/\b(inc|llc|co|corp|company|ltd)\b\.?/gi, ''));
   if (!k || !facts || !Array.isArray(facts.neverContact)) return null;
-  for (const n of facts.neverContact) {
+  for (const n of facts.neverContact.concat(Array.isArray(facts.foundBlocked) ? facts.foundBlocked : [])) {
     const nk = key(String(n).replace(/\b(inc|llc|co|corp|company|ltd)\b\.?/gi, ''));
     if (!nk) continue;
     if (nk === k || (nk.length >= 5 && (k.startsWith(nk) || nk.startsWith(k)) && Math.min(nk.length, k.length) >= 5)) return n;

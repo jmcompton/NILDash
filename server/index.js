@@ -2601,6 +2601,15 @@ app.post('/api/agent/settings/facts', requireAuth, async (req, res) => {
     res.json({ ok: true, ...out, scriptProblem });
   } catch (e) { console.error('[settings/facts]', e.message); res.status(500).json({ error: e.message }); }
 });
+// A brand research found (services/partnerResearch) that the holder says is fine to write to, or not.
+app.post('/api/agent/settings/facts/allow', requireAuth, async (req, res) => {
+  try {
+    const b = req.body || {};
+    if (!String(b.brand || '').trim()) return res.status(400).json({ error: 'brand required' });
+    await require('./services/partnerResearch').allow(store.pool, req.session.userId, b.brand, b.allow !== false);
+    res.json({ ok: true, ...(await require('./services/agentFacts').get(store.pool, req.session.userId)) });
+  } catch (e) { console.error('[settings/facts/allow]', e.message); res.status(500).json({ error: e.message }); }
+});
 app.post('/api/agent/settings/script/improve', requireAuth, requireAgentSubscription, aiLimiter, async (req, res) => {
   try {
     let agentFirst = null;
@@ -14613,6 +14622,52 @@ app.get('/admin/results', async (req, res) => {
   } catch (e) { console.error('[admin/results]', e.message); res.status(500).type('text').send('results page failed: ' + e.message); }
 });
 
+// ── TEACHING THE NIGHT TO JUDGE (services/judgment) ─────────────────────────
+// The founder rules on recent picks, yes or no with one line of why, and
+// writes standing house rules. Every account's picker, judge and reviewer read them.
+app.get('/admin/judge', async (req, res) => {
+  if (!(await _statusAdminOk(req))) return res.status(403).send('Forbidden');
+  res.set('Cache-Control', 'no-store').type('html').send(require('./services/judgePage').html());
+});
+app.get('/api/admin/judge', async (req, res) => {
+  if (!(await _statusAdminOk(req))) return res.status(403).json({ error: 'Forbidden' });
+  try { const J = require('./services/judgment'); res.json({ picks: await J.toJudge(store.pool, Math.min(40, parseInt(req.query.n, 10) || 20)), rules: await J.rules(store.pool), judged: (await J.judged(store.pool)).length }); }
+  catch (e) { res.status(500).json({ error: e.message }); }
+});
+app.post('/api/admin/judge', async (req, res) => {
+  if (!(await _statusAdminOk(req))) return res.status(403).json({ error: 'Forbidden' });
+  try { const b = req.body || {}; const out = await require('./services/judgment').judge(store.pool, b.id, b.verdict, b.why); res.status(out.ok ? 200 : 400).json(out); }
+  catch (e) { res.status(500).json({ error: e.message }); }
+});
+app.post('/api/admin/house-rules', async (req, res) => {
+  if (!(await _statusAdminOk(req))) return res.status(403).json({ error: 'Forbidden' });
+  try { const b = req.body || {}; const J = require('./services/judgment');
+    const out = b.remove ? await J.removeRule(store.pool, b.remove) : await J.addRule(store.pool, b.rule);
+    res.status(out.ok ? 200 : 400).json({ ...out, rules: await J.rules(store.pool) }); }
+  catch (e) { res.status(500).json({ error: e.message }); }
+});
+// Research who an account already works with, now. POST {agentId, force}. Runs
+// in the background; GET shows what has been found.
+app.post('/api/admin/partner-research', async (req, res) => {
+  if (!(await _statusAdminOk(req))) return res.status(403).json({ error: 'Forbidden' });
+  const agentId = String((req.body || {}).agentId || '').trim();
+  if (!agentId) return res.status(400).json({ error: 'agentId required' });
+  try {
+    const u = (await store.pool.query('SELECT name, agency_name FROM users WHERE id = $1', [agentId])).rows[0];
+    if (!u) return res.status(404).json({ error: 'No such account' });
+    res.json({ ok: true, started: true });
+    require('./services/partnerResearch').run(store.pool, agentId, { force: !!(req.body || {}).force, agency: u.agency_name || null, holder: u.name || null })
+      .then((r) => console.log('[partner-research] ' + agentId + ': checked ' + r.checked + ', found ' + r.found.length + (r.errors.length ? ', errors ' + r.errors.length : '')))
+      .catch((e) => console.error('[partner-research] ' + agentId + ': ' + e.message));
+  } catch (e) { res.status(500).json({ error: e.message }); }
+});
+app.get('/api/admin/partner-research/:agentId', async (req, res) => {
+  if (!(await _statusAdminOk(req))) return res.status(403).json({ error: 'Forbidden' });
+  try { const st = await require('./services/partnerResearch').state(store.pool, req.params.agentId);
+    res.json({ found: st.found, allowed: st.allowed, checked: Object.keys(st.researched).length, researchedAt: st.researchedAt }); }
+  catch (e) { res.status(500).json({ error: e.message }); }
+});
+
 // ── WHO ALREADY PAYS EACH PROGRAM (services/schoolSponsors) ─────────────────
 app.get('/admin/school-sponsors', async (req, res) => {
   if (!(await _statusAdminOk(req))) return res.status(403).send('Forbidden');
@@ -17939,6 +17994,8 @@ try {
   followUpSvc.startPoller();
   // Every reply reaches the founder, including one a webhook stamped (services/managedClients.sweep).
   try { require('./services/managedClients').startSweep(store.pool); } catch (e) { console.error('[reply-alert] sweep not started:', e.message); }
+  // Who each account already works with, re-checked weekly (services/partnerResearch).
+  try { const PRS = require('./services/partnerResearch'); if (PRS.ON()) PRS.startSweep(store.pool); } catch (e) { console.error('[partner-research] sweep not started:', e.message); }
 
   console.log('[outreach] Outreach automation engine loaded');
 } catch (e) {
