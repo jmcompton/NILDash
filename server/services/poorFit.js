@@ -37,6 +37,8 @@ const NEVER = [
   // physical therapy"). Dec 1: Jamond Dubose's queue held four, and the pitch
   // to one claimed his safety had "an established interest in physical therapy".
   [/\b(physical therap\w*|physiotherap\w*|\bpt clinic|chiropract\w*|orthop(a)?edic\w*|sports ?med(icine)?|hospital|medical (center|centre|group|clinic)|health system|urgent)\b/i, 'a clinic or hospital is not a sponsor for an athlete'],
+  // Dec 7 2026: "Midwest Spine & Sport" was placed for a pro. A spine, rehab, pain or injury practice is a clinic by another name.
+  [/\b(spine|spinal|rehab(ilitation)?|pain (management|relief|center|clinic)|injury (center|clinic|care)|sports? (injury|rehab|therapy)|dermatolog\w*|dental|dentist\w*|orthodont\w*|pediatric\w*|surgery|surgical|clinic)\b/i, 'a clinic or medical practice is not a sponsor for an athlete'],
   [/\b(dmv|courthouse|city hall|county clerk|police|sheriff|fire department|post office|social security)\b/i, 'a government office is not a sponsor'],
 ];
 const BEAUTY = /\b(beauty|cosmetics?|makeup|make-up|skincare|skin care|lash(es)?|brow|nail polish|lip (gloss|oil|balm)|haircare for women|women'?s)\b/i;

@@ -89,6 +89,9 @@ ok(Q.FIVE_TIME_CEILING_MS === 25 * 60 * 1000, '25 minutes per athlete');
     ok(/MEN'S sport/.test(seen), 'the fit judge is told it is a men\'s sport');
     const idx = require('fs').readFileSync(require('path').join(__dirname, '../public/index.html'), 'utf8');
     ok(/id="a_gender"/.test(idx) && /gender: document\.getElementById\('a_gender'\)/.test(idx) && /gender: \(ctx\.athleteRow \|\| \{\}\)\.gender/.test(jobSrc), 'the athlete form asks, saves it, and the fill passes it on'); }
+  { const PFy = require('../server/services/poorFit'); const rr = (name) => PFy.reason({ name, category: '', lane: 'local', sport: 'Football' });
+    ok(!!rr('Midwest Spine & Sport') && !!rr('KC Pain Management Center') && !!rr('Smile Dental Studio') && !!rr('Elite Sports Rehab'), 'a spine, pain, dental or rehab practice is refused like any clinic');
+    ok(rr('Spinelli\'s Pizza') === null && rr('Rehabbed Furniture Co') === null && rr('The Painted Pig BBQ') === null, 'a name that only looks like one is not caught'); }
   console.log(`poorfit: ${n} passed`);
   process.exit(0);
 })().catch((e) => { console.error('FAIL', e); process.exit(1); });
