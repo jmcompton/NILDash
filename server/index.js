@@ -2572,6 +2572,10 @@ app.get('/api/agent/settings/script', requireAuth, async (req, res) => {
 });
 app.post('/api/agent/settings/script', requireAuth, async (req, res) => {
   try {
+    // A sender who is not an agent may not save a script that says so (services/agentFacts).
+    { const AF = require('./services/agentFacts');
+      const _ap = AF.agentWordProblem((req.body || {}).script, await AF.get(store.pool, req.session.userId));
+      if (_ap) return res.status(400).json({ ok: false, error: 'Your script ' + _ap + '. Change that wording and save again.' }); }
     const out = await require('./services/agentScript').save(store.pool, req.session.userId, req.body || {});
     res.status(out.ok ? 200 : 400).json(out);
     // The drafts already waiting are written again in the new script, in the
@@ -2579,6 +2583,23 @@ app.post('/api/agent/settings/script', requireAuth, async (req, res) => {
     if (out.ok) { const _aid = req.session.userId; setImmediate(() => require('./services/scriptRewrite').rewriteWaitingInScript(store.pool, _aid)
       .catch((e) => console.error('[settings/script] rewrite', e.message))); }
   } catch (e) { console.error('[settings/script]', e.message); res.status(500).json({ error: e.message }); }
+});
+// What the account holder told us about themselves (services/agentFacts): how
+// they are described in a pitch, and the brands they already work with.
+app.get('/api/agent/settings/facts', requireAuth, async (req, res) => {
+  try { res.json(await require('./services/agentFacts').get(store.pool, req.session.userId)); }
+  catch (e) { console.error('[settings/facts]', e.message); res.status(500).json({ error: e.message }); }
+});
+app.post('/api/agent/settings/facts', requireAuth, async (req, res) => {
+  try {
+    const AF = require('./services/agentFacts');
+    const b = req.body || {};
+    const out = await AF.set(store.pool, req.session.userId, { roleTitle: b.roleTitle, neverContact: b.neverContact });
+    // Tell them when the script they already saved now breaks the title they gave.
+    let scriptProblem = null;
+    try { const sc = await require('./services/agentScript').get(store.pool, req.session.userId); scriptProblem = AF.agentWordProblem(sc && sc.script, out); } catch (_) {}
+    res.json({ ok: true, ...out, scriptProblem });
+  } catch (e) { console.error('[settings/facts]', e.message); res.status(500).json({ error: e.message }); }
 });
 app.post('/api/agent/settings/script/improve', requireAuth, requireAgentSubscription, aiLimiter, async (req, res) => {
   try {
@@ -6453,6 +6474,19 @@ app.post('/api/admin/social-brands/discover', async (req, res) => {
 // Admin-only comp toggle. A comped user gets full access with no card and no
 // charge until an admin removes it. This is the ONLY way to grant free access;
 // signup can never produce it.
+// Fix the spelling of an account holder's name ("DuBose", not "Dubose").
+app.post('/api/admin/set-name', async (req, res) => {
+  try {
+    const { userId, name } = req.body || {};
+    const user = await store.getUser(req.session.userId);
+    if (!user || user.email !== ADMIN_EMAIL) return res.status(403).json({ error: 'Forbidden' });
+    const nm = String(name || '').replace(/\s+/g, ' ').trim().slice(0, 120);
+    if (!userId || !nm) return res.status(400).json({ error: 'userId and name required' });
+    const r = await store.pool.query('UPDATE users SET name = $1 WHERE id = $2', [nm, userId]);
+    res.json({ ok: r.rowCount === 1, userId, name: nm });
+  } catch (e) { res.status(500).json({ error: e.message }); }
+});
+
 app.post('/api/admin/set-comp', async (req, res) => {
   try {
     const { userId, comped } = req.body;

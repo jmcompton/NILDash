@@ -35,6 +35,12 @@
       "scope_id": "TEXT",
       "scope_kind": "TEXT CHECK (scope_kind IN ('athlete','lane'))"
     },
+    "agent_facts": {
+      "agent_id": "TEXT",
+      "never_contact": "JSONB DEFAULT '[]'::jsonb",
+      "role_title": "TEXT",
+      "updated_at": "TIMESTAMPTZ DEFAULT NOW()"
+    },
     "agent_send_budget": {
       "agent_id": "TEXT",
       "blocked_at": "TIMESTAMPTZ",

@@ -54,6 +54,7 @@ async function rewriteWaitingInScript(pool, agentId, deps = {}, opts = {}) {
         athlete: { ...a.profile, partnershipCount: 0, partnerships: a.row.partnerships || a.profile.partnerships || null, creator: !!a.row.creator,
           instagramHandle: a.row.instagramHandle || null, athleteBrands: a.row.athleteBrands || null },
         agentFirstName: a.first, channel: 'email', agentScript: script,
+        agentFacts: await require('./agentFacts').get(pool, agentId),
       }, { oneShot });
     } catch (e) { pitch = { skipped: true, reason: e.message }; }
     if (!pitch || pitch.skipped || !pitch.message) { kept.push({ brand: r.brand_name, why: (pitch && pitch.reason) || 'the writer returned nothing' }); continue; }

@@ -238,6 +238,14 @@ function repairAsk(text) {
   return sign ? out + '\n\n' + sign : out;
 }
 
+// The sender's own title (services/agentFacts). Someone who is not a certified
+// agent told us so; the model is told before it writes, and the lint checks after.
+function senderTitleLine(ctx) {
+  const f = ctx && ctx.agentFacts;
+  if (!f || !f.roleTitle || /\bagent\b/i.test(f.roleTitle)) return '';
+  return `THE SENDER IS A ${String(f.roleTitle).toUpperCase()}, NOT AN AGENT. Never call the sender an agent or a sports agent, in any wording. If the sender is described at all, say "${f.roleTitle}".\n`;
+}
+
 function lintMessage(msg, opts = {}) {
   const problems = [];
   const t = String(msg || '').trim();
@@ -247,6 +255,8 @@ function lintMessage(msg, opts = {}) {
   if (_slots.length) problems.push('contains a placeholder where a value should be: ' + _slots.slice(0, 3).join(', '));
   if (/—|–/.test(t)) problems.push('contains an em or en dash');
   if (/!/.test(t)) problems.push('contains an exclamation mark');
+  // A sender who is not an agent is never called one (services/agentFacts).
+  { const _ap = opts.agentFacts ? require('./agentFacts').agentWordProblem(t, opts.agentFacts) : null; if (_ap) problems.push(_ap); }
   // The opener is tested AFTER any greeting. "Hi Dave, I hope this finds you
   // well" opens with a banned phrase just as surely as the bare version does,
   // and anchoring on the raw string missed exactly that case.
@@ -1575,7 +1585,7 @@ ${describeAthlete(ctx.athlete || {})}${_whyFits(ctx)}
 WHAT THIS CATEGORY TYPICALLY WANTS
 ${play.wants}. A fitting ask looks like: ${play.ask}.
 ${dealLines.length ? '\nWHAT WE ALREADY WORKED OUT\n' + dealLines.join('\n') + '\n' : ''}${learned}
-${igVerifiedLine(ctx)}${offerLines(ctx)}The agent's first name, for the sign-off: ${_signOffName(ctx)}
+${igVerifiedLine(ctx)}${offerLines(ctx)}${senderTitleLine(ctx)}The agent's first name, for the sign-off: ${_signOffName(ctx)}
 ${ctx.hasSchedulingLink
     ? 'The agent HAS a scheduling link, and it is appended below your message. You may '
       + 'invite them to use it: "use my scheduling link below to set up a call".'
@@ -1666,7 +1676,7 @@ Return ONLY JSON:
   "body": "the middle paragraph only"
 }
 
-${ctx.business && ctx.business.agentNamed ? `The agent chose ${ctx.business.name || 'this business'} for this athlete themselves. Do not skip it for lack of a connection: write the plain line, "we think <first name> would be a great fit to represent <business>", with the athlete's facts.` : `If nothing real connects this athlete and this business, return instead:
+${senderTitleLine(ctx)}${ctx.business && ctx.business.agentNamed ? `The agent chose ${ctx.business.name || 'this business'} for this athlete themselves. Do not skip it for lack of a connection: write the plain line, "we think <first name> would be a great fit to represent <business>", with the athlete's facts.` : `If nothing real connects this athlete and this business, return instead:
 { "skip": true, "reason": "one short sentence" }`}`;
 }
 
@@ -1758,6 +1768,8 @@ function framedBodyProblems(body, ctx, frame) {
       problems.push(`mentions ${label}, which has nothing to do with ${(ctx.business && ctx.business.name) || 'this business'}`);
   }
   { const old = oldYearsIn(t); if (old.length) problems.push(`cites ${old[0]}, two or more seasons ago: use this season or last`); }
+  // Dec 7 2026: a marketing manager's pitches called him an agent (services/agentFacts).
+  { const ap = require('./agentFacts').agentWordProblem(t, ctx.agentFacts); if (ap) problems.push(ap); }
   // The agent's pattern sets the floor: Zane's middle for a creator is one line.
   const minN = patternSentences(frame) <= 1 ? 1 : 2;
   if (n < minN) problems.push(`${n} sentence in the middle, minimum is ${minN === 1 ? 'one' : 'two'}`);
@@ -1854,7 +1866,7 @@ async function writePitch(ctx, opts = {}) {
   // A script with a fixed opening and close is written around, not rewritten.
   const _frame = ctx.agentScript ? require('./agentScript').frame(ctx.agentScript) : null;
   if (_frame) return writeFramed(ctx, opts, _frame, agentFirst, greetFirstName);
-  const lintOpts = { signOff: agentFirst, requireDeliverable: opts.requireDeliverable === true, greetFirstName, requireAsk: true,
+  const lintOpts = { agentFacts: ctx.agentFacts || null, signOff: agentFirst, requireDeliverable: opts.requireDeliverable === true, greetFirstName, requireAsk: true,
     // The card's suggested offer, the one figure it may name (OFFER_ON).
     offer: (ctx.offer && ctx.offer.label) || null,
     // The pro rules (services/proLane): no post-only deal, no hometown or school lead, never NIL.

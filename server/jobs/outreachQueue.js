@@ -1396,7 +1396,11 @@ async function _fillAthlete(pool, ctx, nightFaults) {
   // brand nobody could be confirmed at lately is not tried again, for any
   // athlete, and the picker is shown the brands with a confirmed contact.
   const BR = require('../services/brandReach');
-  const _triedAll = async () => [...(await _recentlyTried()), ...(await _othersBrands()), ...(await BR.unreachable(pool))];
+  // What the account holder told us (services/agentFacts): how they are
+  // described, and the brands they already work with and must never be written to.
+  const AF = require('../services/agentFacts');
+  const _facts = await AF.get(pool, agentId);
+  const _triedAll = async () => [...(await _recentlyTried()), ...(await _othersBrands()), ...(await BR.unreachable(pool)), ...(_facts.neverContact || [])];
   const _reachableBrands = async () => BR.reachable(pool);
   let _proHeld = [];
   const _proOneShot = !_proAthlete ? null : (prompt, system, maxTok) => require('../scanMeter').label({ site: 'pro-brands', agentId, athleteId }, () => ai.oneShot(prompt, system, maxTok, ai.MODEL_GEN));
@@ -2345,6 +2349,12 @@ async function _fillAthlete(pool, ctx, nightFaults) {
             continue;
           }
         }
+        { const _nc = AF.neverContactHit(_facts, cand.brand_name);
+          if (_nc) {
+            say(`${cand.brand_name}: skipped, the account already works with ${_nc} (never contact)`);
+            tried.push({ brand: cand.brand_name, result: 'skipped', stage: 'never-contact', reason: 'on the account\'s never-contact list (' + _nc + ')', lane: cand.lane, places: { found: false }, risk: 'normal' });
+            continue;
+          } }
         { const _other = cand.agentTarget ? null : await takenByAnotherAthlete(cand.brand_name);
           if (_other) {
             say(`${cand.brand_name}: skipped, already pitched from this agent for ${_other}`);
@@ -2441,6 +2451,7 @@ async function _fillAthlete(pool, ctx, nightFaults) {
             learnedAngles: await PW.learnedAngles(pool, PW.playbookFor(cand.category || null).key).catch(() => []),
             // The agent's own script (services/agentScript), or null.
             agentScript: await require('../services/agentScript').scriptFor(pool, agentId, ctx.athleteRow),
+            agentFacts: _facts,
           }, { oneShot: (p2, sys, mt) => scanMeter.label(
             { site: 'writer', agentId, athleteId, brand: cand.brand_name },
             () => ai.oneShot(p2, sys, mt, ai.MODEL_GEN, { prose: true })) });
@@ -2636,6 +2647,12 @@ async function _fillAthlete(pool, ctx, nightFaults) {
       }
       // A SAME-NIGHT RETRY was claimed on its first try and is researched
       // again on purpose: its lookups are cached; only the check is re-asked.
+      { const _nc = AF.neverContactHit(_facts, cand.brand_name);
+        if (_nc) {
+          say(`${cand.brand_name}: skipped, the account already works with ${_nc} (never contact)`);
+          tried.push({ brand: cand.brand_name, result: 'skipped', stage: 'never-contact', reason: 'on the account\'s never-contact list (' + _nc + ')', lane: cand.lane, places: { found: false }, risk: 'normal' });
+          continue;
+        } }
       { const _other = (cand.agentTarget || cand._verifyTry) ? null : await takenByAnotherAthlete(cand.brand_name);
         if (_other) {
           say(`${cand.brand_name}: skipped, already pitched from this agent for ${_other}`);
@@ -3105,6 +3122,7 @@ async function _fillAthlete(pool, ctx, nightFaults) {
             PW.playbookFor((place && place.primaryType) || null).key).catch(() => []),
           // The agent's own script (services/agentScript), or null.
           agentScript: await require('../services/agentScript').scriptFor(pool, agentId, ctx.athleteRow),
+            agentFacts: _facts,
         }, { oneShot: (p2, sys, mt) => scanMeter.label(
           { site: 'writer', agentId, athleteId, brand: cand.brand_name },
           () => ai.oneShot(p2, sys, mt, ai.MODEL_GEN, { prose: true })) });

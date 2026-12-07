@@ -4724,6 +4724,21 @@ tbody td{padding:11px 14px;vertical-align:middle}
       <div id="script-status" style="font-size:11px;color:var(--muted);margin-top:10px"></div>
     </div>
 
+    <!-- ══ ABOUT YOU (services/agentFacts). How the sender is described, and
+         the brands they already work with. GET/POST /api/agent/settings/facts. ══ -->
+    <div id="facts-card" style="background:var(--surface);border:1px solid var(--border);border-radius:var(--r);padding:20px;margin-bottom:20px;max-width:700px">
+      <div style="font-size:13px;font-weight:700;color:var(--text);margin-bottom:4px">About you</div>
+      <div style="font-size:11px;color:var(--muted);line-height:1.5;margin-bottom:12px">Two things only you know. NILDash follows both in every pitch.</div>
+      <label class="form-label-sm" for="facts-title" style="font-size:12px;font-weight:700;color:var(--text)">Your title</label>
+      <div style="font-size:11px;color:var(--muted);margin:2px 0 6px">How a pitch describes you. If you are not a certified agent, say what you are (marketing manager, manager, parent) and no pitch will call you an agent.</div>
+      <input id="facts-title" class="input-sm" maxlength="80" placeholder="Agent" style="width:100%;max-width:320px">
+      <label class="form-label-sm" for="facts-never" style="font-size:12px;font-weight:700;color:var(--text);display:block;margin-top:14px">Brands you already work with</label>
+      <div style="font-size:11px;color:var(--muted);margin:2px 0 6px">One per line. NILDash will never write to these for any of your athletes.</div>
+      <textarea id="facts-never" class="input-sm" rows="5" style="width:100%;font-family:inherit;line-height:1.5;resize:vertical" placeholder="Dude Wipes"></textarea>
+      <div style="display:flex;gap:10px;margin-top:12px"><button class="run-btn" style="padding:8px 18px" onclick="saveFacts()">Save</button></div>
+      <div id="facts-status" style="font-size:11px;color:var(--muted);margin-top:10px"></div>
+    </div>
+
     <!-- ══ FIRST NAME FOR SIGN-OFFS — exactly as typed, capitals and all
          ("JohnMark" stays "JohnMark"). POST /api/agent/sign-first-name. ══ -->
     <div style="background:var(--surface);border:1px solid var(--border);border-radius:var(--r);padding:20px;margin-bottom:20px;max-width:700px">
@@ -8831,7 +8846,7 @@ async function showView(id, btn) {
   }
   if(window.innerWidth<=768){var _sb=document.querySelector('.sidebar');if(_sb){_sb.classList.remove('open');_sb.style.removeProperty('display');}var o=document.getElementById('sidebarOverlay');if(o){o.classList.remove('open');o.style.pointerEvents='none';}document.body.style.overflow='';}
   if (id === 'marketing') { setTimeout(populatePitchClientDropdown, 80); }
-  if (id === 'settings') { setTimeout(loadReportSettings, 60); setTimeout(loadSignature, 60); setTimeout(loadAgencyBrand, 60); setTimeout(loadBusinessAddress, 60); setTimeout(loadTeam, 60); setTimeout(loadAutoSend, 60); setTimeout(loadScript, 60); setTimeout(loadCardPrefs, 60); }
+  if (id === 'settings') { setTimeout(loadReportSettings, 60); setTimeout(loadSignature, 60); setTimeout(loadAgencyBrand, 60); setTimeout(loadBusinessAddress, 60); setTimeout(loadTeam, 60); setTimeout(loadAutoSend, 60); setTimeout(loadScript, 60); setTimeout(loadFacts, 60); setTimeout(loadCardPrefs, 60); }
   // The Outreach tab no longer renders the queue; loadUnifiedOutreach and
   // loadAiOutreachLogs are its own tracking reads, wired to their own buttons.
   if (id === 'outreach') { setTimeout(loadUnifiedOutreach, 60); setTimeout(loadAiOutreachLogs, 80); }
@@ -20038,6 +20053,34 @@ async function loadScript() {
     _scriptStatus(d.script ? (d.on !== false ? 'Saved. Your pitches follow this script.' : 'Saved, but switched off. NILDash writes your pitches.') : 'No script yet. NILDash writes your pitches for you.');
     return d;
   } catch (e) { return null; }
+}
+async function loadFacts() {
+  try {
+    var r = await fetch(API_BASE + '/api/agent/settings/facts', { credentials: 'include' });
+    if (!r.ok) return;
+    var d = await r.json();
+    var t = document.getElementById('facts-title'); if (t) t.value = d.roleTitle || '';
+    var n = document.getElementById('facts-never'); if (n) n.value = (d.neverContact || []).join('\n');
+  } catch (e) {}
+}
+async function saveFacts() {
+  var st = document.getElementById('facts-status');
+  var t = document.getElementById('facts-title'), n = document.getElementById('facts-never');
+  if (st) { st.style.color = 'var(--muted)'; st.textContent = 'Saving...'; }
+  try {
+    var r = await fetch(API_BASE + '/api/agent/settings/facts', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, credentials: 'include',
+      body: JSON.stringify({ roleTitle: t ? t.value : '', neverContact: n ? n.value.split('\n') : [] }),
+    });
+    var d = await r.json();
+    if (!r.ok || d.error) throw new Error(d.error || 'Could not save');
+    await loadFacts();
+    if (st) {
+      st.style.color = d.scriptProblem ? '#f59e0b' : 'var(--muted)';
+      st.textContent = d.scriptProblem ? 'Saved. Your pitch script still ' + d.scriptProblem + '. Change it above.' : 'Saved.';
+    }
+    if (typeof showToast === 'function') showToast('Saved', 'success');
+  } catch (e) { if (st) { st.style.color = '#f87171'; st.textContent = e.message; } }
 }
 async function saveScript(text) {
   var t = document.getElementById('script-text');
