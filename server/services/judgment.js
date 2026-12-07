@@ -141,7 +141,30 @@ function athletePrefs(a) {
   return { never, exclusive };
 }
 
-function text({ rules: rl, judged: jd, replied: rp, prefs } = {}) {
+// ── WHO THIS ATHLETE IS ALREADY SIGNED WITH, AND SO WHO IS OFF LIMITS ───────
+// JohnMark, Dec 7 2026: "we can't contact direct competitors if they are in
+// contract." The brand itself was already blocked. Its rivals were not: an
+// athlete with an outdoor-apparel deal could be pitched to that brand's rival
+// the same night. The partners on the record, and the ones research found for
+// THIS athlete, are handed over with what the deal is, and the picker, the
+// judge and the reviewer are told a direct competitor is a conflict.
+function currentPartners(athlete, found) {
+  const out = []; const seen = new Set();
+  const AF = require('./agentFacts');
+  const add = (brand, note) => { const k = AF.key(brand); if (!k || seen.has(k)) return; seen.add(k); out.push({ brand: tidy(brand, 80), note: tidy(note, 160) }); };
+  for (const p of (Array.isArray(athlete && athlete.partnerships) ? athlete.partnerships : [])) {
+    const b = typeof p === 'string' ? p : (p && (p.brand || p.name));
+    if (b) add(b, (p && (p.category || p.type)) || '');
+  }
+  for (const f of (found || [])) {
+    if (!f || !f.brand || f.allowed) continue;
+    if (!athlete || !athlete.id || String(f.athleteId || '') !== String(athlete.id)) continue;
+    add(f.brand, [f.category, f.evidence].filter(Boolean).join('. '));
+  }
+  return out.slice(0, 20);
+}
+
+function text({ rules: rl, judged: jd, replied: rp, prefs, partners } = {}) {
   const L = [];
   if (rl && rl.length) L.push('HOUSE RULES (these always apply, for every athlete):\n' + rl.map((r) => '- ' + r.rule).join('\n'));
   if (jd && jd.length) {
@@ -152,6 +175,9 @@ function text({ rules: rl, judged: jd, replied: rp, prefs } = {}) {
   }
   if (rp && rp.length) L.push('THESE BUSINESSES WROTE BACK (the kind of business that answers; favor ones like them when they fit):\n'
     + rp.map((x) => `- ${x.brand}${x.category ? ' (' + x.category + ')' : ''} for ${x.who}${x.title ? ', answered by a ' + x.title : ''}`).join('\n'));
+  if (partners && partners.length) L.push('THIS ATHLETE ALREADY HAS DEALS WITH:\n' + partners.map((p) => '- ' + p.brand + (p.note ? ' (' + p.note + ')' : '')).join('\n')
+    + '\nNEVER OFFER A DIRECT COMPETITOR of a brand they endorse or are sponsored by: a business that sells the same kind of product to the same customer. Work it out yourself from what each brand sells. '
+    + 'A merchandise or NIL store, a licensing deal, a collective, or a one-time camp or event sponsor is not an endorsement and rules out nothing but itself. A brand in a different category is fine, and a brand that pairs well with one of these is a good pick.');
   if (prefs && prefs.never.length) L.push('THIS ATHLETE WILL NEVER PROMOTE (a brand, or a whole kind of business): ' + prefs.never.join(', '));
   if (prefs && prefs.exclusive.length) L.push('THIS ATHLETE HAS AN EXCLUSIVE DEAL WITH: ' + prefs.exclusive.join(', ')
     + '. Never offer a competitor of these, or any brand in the same category.');
@@ -159,7 +185,7 @@ function text({ rules: rl, judged: jd, replied: rp, prefs } = {}) {
 }
 
 // -> { text, prefs, counts }. Never throws.
-async function load(pool, athlete) {
+async function load(pool, athlete, agentId) {
   const out = { text: '', prefs: athletePrefs(athlete), counts: { rules: 0, judged: 0, replied: 0 } };
   let rl = [], jd = [], rp = [];
   if (pool) {
@@ -167,8 +193,11 @@ async function load(pool, athlete) {
     try { jd = await judged(pool); } catch (e) { console.error('[judgment] judged:', e.message); }
     try { rp = await replied(pool); } catch (e) { console.error('[judgment] replied:', e.message); }
   }
-  out.counts = { rules: rl.length, judged: jd.length, replied: rp.length };
-  out.text = text({ rules: rl, judged: jd, replied: rp, prefs: out.prefs });
+  let found = [];
+  if (pool && agentId) { try { found = (await require('./agentFacts').get(pool, agentId)).found || []; } catch (_) {} }
+  out.partners = currentPartners(athlete, found);
+  out.counts = { rules: rl.length, judged: jd.length, replied: rp.length, partners: out.partners.length };
+  out.text = text({ rules: rl, judged: jd, replied: rp, prefs: out.prefs, partners: out.partners });
   return out;
 }
 
@@ -179,4 +208,4 @@ function neverPromoteHit(prefs, brandName) {
   return AF.neverContactHit({ neverContact: (prefs && prefs.never) || [] }, brandName);
 }
 
-module.exports = { ensureTables, rules, addRule, removeRule, toJudge, judge, judged, replied, athletePrefs, text, load, neverPromoteHit, who, listOf };
+module.exports = { ensureTables, rules, addRule, removeRule, toJudge, judge, judged, replied, athletePrefs, currentPartners, text, load, neverPromoteHit, who, listOf };

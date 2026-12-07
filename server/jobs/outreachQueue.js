@@ -1313,16 +1313,23 @@ async function _fillAthlete(pool, ctx, nightFaults) {
   // approved is not offered at all.
   const DL = require('../services/decisionLessons');
   const _lessons = dry ? null : await DL.load(pool, agentId).catch(() => null);
+  // Who this athlete already works with is looked up before their first pitch
+  // (services/partnerResearch), so it is known beforehand, not after a mistake.
+  if (!dry) {
+    const _pr = await require('../services/partnerResearch').ensureFor(pool, agentId, { ...(ctx.athleteRow || {}), id: athleteId });
+    if (_pr.ran) say(`${athleteName}: researched existing partnerships` + (_pr.late ? ' (still running)' : `: ${(_pr.found || []).length} found` + ((_pr.found || []).length ? ' (' + _pr.found.map((f) => f.brand).join(', ') + ')' : '')));
+  }
   // ── WHAT A GOOD AGENT KNOWS (services/judgment): house rules, the picks the
   // founder called right and wrong, what wrote back, and this athlete's own
   // never-promote and exclusive lines. Handed to the judge, the picker and the
   // reviewer with the approvals and skips below.
   const JD = require('../services/judgment');
   const _judgment = dry ? { text: '', prefs: JD.athletePrefs(ctx.athleteRow || {}), counts: { rules: 0, judged: 0, replied: 0 } }
-    : await JD.load(pool, ctx.athleteRow || {}).catch(() => ({ text: '', prefs: JD.athletePrefs(ctx.athleteRow || {}), counts: { rules: 0, judged: 0, replied: 0 } }));
+    : await JD.load(pool, { ...(ctx.athleteRow || {}), id: athleteId }, agentId).catch(() => ({ text: '', prefs: JD.athletePrefs(ctx.athleteRow || {}), counts: { rules: 0, judged: 0, replied: 0 } }));
   if (_judgment.text) {
     _fitAthlete._lessons = _judgment.text;
     say(`${athleteName}: judging with ${_judgment.counts.rules} house rules, ${_judgment.counts.judged} founder calls, ${_judgment.counts.replied} businesses that wrote back`
+      + ((_judgment.partners || []).length ? `; no competitors of ${_judgment.partners.map((p) => p.brand).join(', ')}` : '')
       + (_judgment.prefs.never.length ? `; never promotes ${_judgment.prefs.never.join(', ')}` : '') + (_judgment.prefs.exclusive.length ? `; exclusive with ${_judgment.prefs.exclusive.join(', ')}` : ''));
   }
   if (_lessons && (_lessons.counts.approved || _lessons.counts.skipped)) {
@@ -1411,12 +1418,6 @@ async function _fillAthlete(pool, ctx, nightFaults) {
   // What the account holder told us (services/agentFacts): how they are
   // described, and the brands they already work with and must never be written to.
   const AF = require('../services/agentFacts');
-  // Who this athlete already works with is looked up before their first pitch
-  // (services/partnerResearch), so it is known beforehand, not after a mistake.
-  if (!dry) {
-    const _pr = await require('../services/partnerResearch').ensureFor(pool, agentId, { ...(ctx.athleteRow || {}), id: athleteId });
-    if (_pr.ran) say(`${athleteName}: researched existing partnerships` + (_pr.late ? ' (still running)' : `: ${(_pr.found || []).length} found` + ((_pr.found || []).length ? ' (' + _pr.found.map((f) => f.brand).join(', ') + ')' : '')));
-  }
   const _facts = await AF.get(pool, agentId);
   const _triedAll = async () => [...(await _recentlyTried()), ...(await _othersBrands()), ...(await BR.unreachable(pool)), ...(_facts.neverContact || []), ...(_facts.foundBlocked || []), ...(_judgment.prefs.never || [])];
   const _reachableBrands = async () => BR.reachable(pool);

@@ -78,6 +78,20 @@ const ok = (n, c, g) => { N++; if (c) console.log('  PASS  ' + n); else { F++; c
   const t0 = J.text({ prefs });
   ok('the picker is told both', /WILL NEVER PROMOTE[^\n]*Alcohol, Celsius/.test(t0) && /EXCLUSIVE DEAL WITH: Nike, Gatorade/.test(t0) && /competitor/.test(t0), t0);
 
+  console.log('-- no direct competitors of a brand they are signed with --');
+  await PRS.run(P, 'ag1', { only: ['a2'], force: true }, { search: async () => JSON.stringify([{ brand: 'SITKA Gear', category: 'hunting apparel', evidence: 'Paid partnership with SITKA', source: page }]) });
+  const jc = await J.load(P, { id: 'a2', name: 'Cooper McDonald', partnerships: [{ brand: 'Oakley' }] }, 'ag1');
+  ok('his partners: on the record and found by research', jc.partners.length === 2 && jc.partners.some((x) => x.brand === 'SITKA Gear' && /hunting apparel/.test(x.note)) && jc.partners.some((x) => x.brand === 'Oakley'), jc.partners);
+  ok('the picker is told a rival is a conflict', /ALREADY HAS DEALS WITH:[\s\S]*SITKA Gear[\s\S]*NEVER OFFER A DIRECT COMPETITOR/.test(jc.text));
+  ok('a store or a one-time sponsor rules out only itself', /merchandise or NIL store[^\n]*rules out nothing but itself/.test(jc.text));
+  ok('another athlete on the account is free of it', !(await J.load(P, { id: 'a1', name: 'Cam Schmidt' }, 'ag1')).partners.some((x) => x.brand === 'SITKA Gear'));
+  await PRS.allow(P, 'ag1', 'SITKA Gear', true);
+  ok('a partner the holder allowed is no longer a conflict', !(await J.load(P, { id: 'a2' }, 'ag1')).partners.some((x) => x.brand === 'SITKA Gear'));
+  await PRS.allow(P, 'ag1', 'SITKA Gear', false);
+  ok('the reviewer checks it too', /direct competitor of a brand the athlete endorses/.test(PR.SYSTEM));
+  { const q0 = fs.readFileSync(REPO + 'server/jobs/outreachQueue.js', 'utf8');
+    ok('research runs before the judgment is read', q0.indexOf("partnerResearch').ensureFor") < q0.indexOf('await JD.load(pool')); }
+
   console.log('-- house rules and the founder\'s calls --');
   ok('a rule needs words', (await J.addRule(P, ' ')).ok === false);
   const ru = await J.addRule(P, 'No clinics, dentists or law firms for anyone');
@@ -94,7 +108,7 @@ const ok = (n, c, g) => { N++; if (c) console.log('  PASS  ' + n); else { F++; c
   ok('wrong, with a reason', (await J.judge(P, 'l1', 'no', 'no clinics for a linebacker')).ok === true);
   ok('right', (await J.judge(P, 'l2', 'yes', 'local institution, fans eat there')).ok === true);
   ok('a ruled pick is not offered again', (await J.toJudge(P, 20)).length === 1);
-  const jl = await J.load(P, { neverPromote: ['Alcohol'] });
+  const jl = await J.load(P, { neverPromote: ['Alcohol'] }, null);
   ok('all of it is read for a fill', jl.counts.rules === 1 && jl.counts.judged === 2 && jl.counts.replied === 1, jl.counts);
   ok('the rule is in the block', /HOUSE RULES[\s\S]*No clinics, dentists or law firms/.test(jl.text));
   ok('his no carries his reason', /CALLED THESE PICKS WRONG[\s\S]*Midwest Spine & Sport[^\n]*"no clinics for a linebacker"/.test(jl.text), jl.text);

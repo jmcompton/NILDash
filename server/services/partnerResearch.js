@@ -35,7 +35,7 @@ Rules:
 - Past and current deals both count.
 - No guesses. If you find nothing, return an empty list.
 
-Return ONLY JSON: [{"brand": "Brand name", "evidence": "one short sentence saying what the page says", "source": "the page address"}]`;
+Return ONLY JSON: [{"brand": "Brand name", "category": "what the brand sells, in two or three words", "evidence": "one short sentence saying what the page says, including what kind of deal it is", "source": "the page address"}]`;
 
 function athletePrompt(a) {
   const pro = String(a.athleteType || '').toLowerCase() === 'pro';
@@ -66,7 +66,7 @@ function parseList(raw) {
     // A find with no page behind it is a guess, and a guess is not kept.
     if (!k || seen.has(k) || !/^https?:\/\//i.test(source)) continue;
     seen.add(k);
-    out.push({ brand, evidence: String((x && x.evidence) || '').replace(/\s+/g, ' ').trim().slice(0, 240), source });
+    out.push({ brand, category: String((x && x.category) || '').replace(/\s+/g, ' ').trim().slice(0, 60), evidence: String((x && x.evidence) || '').replace(/\s+/g, ' ').trim().slice(0, 240), source });
   }
   return out;
 }

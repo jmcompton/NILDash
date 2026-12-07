@@ -67,7 +67,7 @@ async function get(pool, agentId) {
     // typed list unless the holder said one is fine.
     const allowed = new Set((Array.isArray(r.allowed) ? r.allowed : []).map(key));
     const found = (Array.isArray(r.found_partners) ? r.found_partners : []).filter((f) => f && f.brand)
-      .map((f) => ({ brand: String(f.brand), evidence: f.evidence || '', source: f.source || '', about: f.about || '', allowed: allowed.has(key(f.brand)) }));
+      .map((f) => ({ brand: String(f.brand), evidence: f.evidence || '', source: f.source || '', about: f.about || '', athleteId: f.athleteId || null, category: f.category || '', allowed: allowed.has(key(f.brand)) }));
     return { roleTitle: cleanTitle(r.role_title), neverContact: cleanList(r.never_contact), found,
       foundBlocked: found.filter((f) => !f.allowed).map((f) => f.brand), researchedAt: r.researched_at || null };
   } catch (e) { console.error('[agent-facts] get:', e.message); return none; }
