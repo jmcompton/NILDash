@@ -749,7 +749,7 @@ app.post('/api/admin/repeat-brands/:agentId', async (req, res) => {
     if (req.body && req.body.skip === true) {
       for (const r of rows) {
         const out = await require('./services/closer').skipDraft(store.pool, req.params.agentId, r.id, { why: 'duplicate' }).catch((e) => ({ ok: false, reason: e.message }));
-        if (out && out.ok) skipped.push(r.id);
+        if (out && out.ok) { skipped.push(r.id); try { require('./services/skipReplace').schedule(store.pool, req.params.agentId, out.athleteId); } catch (_) {} }
       }
     }
     res.json({ repeats: rows, skipped: skipped.length });
@@ -2674,6 +2674,8 @@ app.patch('/api/agent/closer/draft/:id', requireAuth, async (req, res) => {
       // Logged with its channel, so dashboard skips and emailed skips can be
       // compared rather than guessed at (services/pitchActions).
       await PitchActions.log(store.pool, { pitchId: out.id, agentId, action: 'skip', source: 'dashboard' });
+      // A skipped pitch is replaced the same day (services/skipReplace).
+      try { require('./services/skipReplace').schedule(store.pool, agentId, out.athleteId); } catch (e) { console.error('[skip-replace] schedule:', e.message); }
       return res.json({ ok: true, skipped: true });
     }
 
@@ -13016,6 +13018,7 @@ app.post('/a/:token', pitchActionLimiter, express.urlencoded({ extended: false, 
       const out = await Closer.skipDraft(store.pool, agentId, row.pitch_id);
       if (!out.ok) return _pitchActionRefusal(res, 'handled');
       await PA.log(store.pool, { pitchId: row.pitch_id, agentId, action: 'skip', source });
+      try { require('./services/skipReplace').schedule(store.pool, agentId, out.athleteId); } catch (e) { console.error('[skip-replace] schedule:', e.message); }
       title = `Skipped ${row.brand_name || 'that business'}`;
       sub = 'Nothing was sent, and the follow-up sequence for this business is stopped.';
     } else {
