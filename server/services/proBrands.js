@@ -115,12 +115,23 @@ function parseList(raw) {
   return out;
 }
 
-async function suggest(a, { oneShot, avoid = [] } = {}) {
+// KNOWN REACHABLE (services/brandReach): brands where a marketing or
+// partnerships person's address has been confirmed. Offered to the picker as
+// a place to look first, never as a reason to choose a brand that does not fit.
+function reachLine(reachable, avoid) {
+  const no = new Set((avoid || []).map(norm));
+  const list = [...new Set((reachable || []).map((x) => String(x || '').trim()).filter(Boolean))].filter((x) => !no.has(norm(x))).slice(0, 60);
+  if (!list.length) return '';
+  return '\n\nKNOWN REACHABLE: a partnerships or marketing contact is already confirmed at each of these. When one truly fits this athlete, choose it before a brand that is not on this list. Never choose one that does not fit:\n' + list.join(', ');
+}
+
+async function suggest(a, { oneShot, avoid = [], reachable = [] } = {}) {
   if (typeof oneShot !== 'function') return [];
   try {
     const av = [...new Set((avoid || []).map((x) => String(x || '').trim()).filter(Boolean))].slice(0, AVOID_MAX);
     const raw = await oneShot('THE ATHLETE\n' + athleteLines(a || {})
-      + (av.length ? '\n\nALREADY TRIED FOR THIS ATHLETE: never name any of these, or another name for the same company:\n' + av.join(', ') : ''), SYSTEM, MAX_TOKENS);
+      + (av.length ? '\n\nALREADY TRIED FOR THIS ATHLETE: never name any of these, or another name for the same company:\n' + av.join(', ') : '')
+      + reachLine(reachable, av), SYSTEM, MAX_TOKENS);
     const arr = parseList(raw);
     if (!arr.length) console.warn('[pro-brands] no brands read from the answer (' + String(raw || '').length + ' chars)');
     return arr.map((x) => ({
@@ -136,7 +147,7 @@ async function suggest(a, { oneShot, avoid = [] } = {}) {
 // skip: brand names already held, tried or pitched (any spelling).
 // tried: brands researched for this athlete lately and not placed. They keep
 // the model's suggestions moving; a brand the agent named is still tried.
-async function targetsFor(a, { oneShot, skip = [], tried = [], small = false } = {}) {
+async function targetsFor(a, { oneShot, skip = [], tried = [], small = false, reachable = [] } = {}) {
   if (small) a = { ...(a || {}), _small: true };
   const partners = new Set((Array.isArray(a && a.partnerships) ? a.partnerships : []).map((p) => norm(p && p.brand)).filter(Boolean));
   const seen = new Set((skip || []).map(norm));
@@ -166,7 +177,7 @@ async function targetsFor(a, { oneShot, skip = [], tried = [], small = false } =
     // again, up to ASK_ROUNDS times, until WANT new brands are in hand.
     const avoid = [...(skip || []), ...(tried || [])];
     for (let round = 0; round < ASK_ROUNDS && out.length < WANT; round++) {
-      const got = await suggest(a, { oneShot, avoid });
+      const got = await suggest(a, { oneShot, avoid, reachable });
       if (!got.length) break;
       take(got);
       for (const g of got) avoid.push(g.brand);
@@ -175,4 +186,4 @@ async function targetsFor(a, { oneShot, skip = [], tried = [], small = false } =
   return out;
 }
 
-module.exports = { WANT, ASK_ROUNDS, AVOID_MAX, targetsFor, suggest, parseList, MAX_TOKENS, fromAgent, listOf, BLOCKED, athleteLines, SYSTEM, MAX_TARGETS };
+module.exports = { reachLine, WANT, ASK_ROUNDS, AVOID_MAX, targetsFor, suggest, parseList, MAX_TOKENS, fromAgent, listOf, BLOCKED, athleteLines, SYSTEM, MAX_TARGETS };

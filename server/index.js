@@ -2692,6 +2692,25 @@ app.patch('/api/agent/closer/draft/:id', requireAuth, async (req, res) => {
   }
 });
 
+// WHY IT WAS SKIPPED (Dec 7 2026). One tap after a skip: the answer decides
+// what the night learns from it (services/decisionLessons). "Wrong kind of
+// business" counts against that kind; the athlete, the contact or the wording
+// does not. Only the agent's own, already-skipped pitch can be tagged.
+app.post('/api/agent/closer/skip-why', requireAuth, async (req, res) => {
+  try {
+    const { id, why } = req.body || {};
+    const DLx = require('./services/decisionLessons');
+    const w = DLx.normWhy(why);
+    if (!id || !w) return res.status(400).json({ error: 'id and a known reason are required' });
+    const r = await store.pool.query(
+      `SELECT id FROM outreach_logs WHERE id = $1 AND agent_id = $2 AND approved_at IS NULL AND cadence_stop_reason = $3`,
+      [String(id), req.session.userId, Closer.SKIP_REASON]);
+    if (!r.rows[0]) return res.status(404).json({ error: 'Not a skipped pitch of yours' });
+    const out = await DLx.tagSkips(store.pool, req.session.userId, [String(id)], w);
+    res.json({ ok: !!out.ok, why: w });
+  } catch (e) { console.error('[closer/skip-why]', e.message); res.status(500).json({ error: e.message }); }
+});
+
 // Auto mode, per athlete or per lane. The route refuses a global scope outright
 // rather than offering one -- turning it on for one athlete is a different
 // decision from turning it on for a whole roster.

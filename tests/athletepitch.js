@@ -126,6 +126,6 @@ ok('"7 Brew" is coffee, not alcohol', !PB.BLOCKED.test('7 Brew') && PB.BLOCKED.t
   const q3 = fs.readFileSync(path.join(root, 'server/jobs/outreachQueue.js'), 'utf8');
   ok('a brand already pitched for another of the agent\'s athletes is skipped, on both paths', (q3.match(/await takenByAnotherAthlete\(cand\.brand_name\)/g) || []).length === 2
     && /l\.agent_id = \$1 AND l\.athlete_id <> \$2/.test(q3) && /cand\.agentTarget \? null : await takenByAnotherAthlete/.test(q3));
-  ok('and the brand picker is told not to suggest it', (q3.match(/\.\.\.\(await _othersBrands\(\)\)/g) || []).length >= 2);
+  ok('and the brand picker is told not to suggest it', /const _triedAll = async \(\) => \[\.\.\.\(await _recentlyTried\(\)\), \.\.\.\(await _othersBrands\(\)\)/.test(q3) && (q3.match(/tried: await _triedAll\(\)/g) || []).length === 3);
   console.log(`athletepitch: ${n} passed`);
 })().catch((e) => { console.error(e); process.exit(1); });

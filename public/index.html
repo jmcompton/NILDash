@@ -19673,6 +19673,32 @@ async function srSaveDraft(id) {
   }
 }
 
+// WHY DID YOU SKIP IT (Dec 7 2026). The skip itself is instant, as before. A
+// small bar then asks why, once, and goes away on its own: the answer is what
+// the nightly picks learn from. POST /api/agent/closer/skip-why { id, why }.
+function skipWhyAsk(id) {
+  try {
+    var old = document.getElementById('skip-why-bar'); if (old) old.remove();
+    var bar = document.createElement('div');
+    bar.id = 'skip-why-bar';
+    bar.style.cssText = 'position:fixed;left:50%;bottom:76px;transform:translateX(-50%);z-index:9999;background:var(--surface,#161a14);border:1px solid var(--border2,#2c3327);border-radius:10px;padding:10px 12px;display:flex;gap:8px;align-items:center;flex-wrap:wrap;max-width:92vw;box-shadow:0 8px 24px rgba(0,0,0,.35);font-size:12px;color:var(--text,#f0ede6)';
+    var opts = [['wrong_athlete', 'Not right for this athlete'], ['fit', 'Wrong kind of business'], ['bad_contact', 'Wrong contact'], ['wording', 'The wording']];
+    bar.innerHTML = '<span style="color:var(--muted,#9aa091)">Skipped. Why?</span>' + opts.map(function (o) {
+      return '<button type="button" data-why="' + o[0] + '" style="padding:5px 10px;border-radius:999px;border:1px solid var(--border2,#2c3327);background:transparent;color:inherit;font-size:12px;cursor:pointer">' + o[1] + '</button>';
+    }).join('') + '<button type="button" data-why="" aria-label="Dismiss" style="border:none;background:transparent;color:var(--muted,#9aa091);cursor:pointer;font-size:14px">&times;</button>';
+    bar.addEventListener('click', function (ev) {
+      var b = ev.target.closest('button'); if (!b) return;
+      var why = b.getAttribute('data-why');
+      bar.remove();
+      if (!why) return;
+      fetch(API_BASE + '/api/agent/closer/skip-why', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: id, why: why }) })
+        .then(function () { if (typeof showToast === 'function') showToast('Noted. Tonight\'s picks will use it.'); }).catch(function () {});
+    });
+    document.body.appendChild(bar);
+    setTimeout(function () { if (bar.parentNode) bar.remove(); }, 15000);
+  } catch (e) { /* asking why must never get in the way of the skip */ }
+}
+
 async function srSkipDraft(id) {
   try {
     await fetch(API_BASE + '/api/agent/closer/draft/' + encodeURIComponent(id), {
@@ -19681,6 +19707,7 @@ async function srSkipDraft(id) {
       body: JSON.stringify({ skip: true }),
     });
   } catch (e) { /* the row is removed either way; the next load is the truth */ }
+  skipWhyAsk(id);
   _srSkipped[id] = true;
   if (_srOpenDraft === id) _srOpenDraft = null;
   srRenderBatch();
@@ -23698,6 +23725,7 @@ async function hqSkipEmail(i, btn) {
     });
     var out = await r.json();
     if (!r.ok) throw new Error(out.error || 'could not skip');
+    skipWhyAsk(hqRawId(c.id, 'email'));
     hqLoad(HQ.selected);
   } catch (e) {
     if (st) st.textContent = 'Could not skip: ' + e.message;
