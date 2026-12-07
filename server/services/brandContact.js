@@ -38,7 +38,11 @@ async function otherPeople({ domain, person, cand, deps = {} }) {
     const name = [e.firstName, e.lastName].filter(Boolean).join(' ').trim();
     if (!e.firstName || !e.lastName || !e.position || String(e.type || '') === 'generic') continue;
     if (seen.has(_nk(name))) continue;
-    if (!DM.contactTitleOk(e.position, { owner: !!(cand && cand.agentTarget) }).ok) continue;
+    // A stand-in must be a marketing, partnerships or influencer person by
+    // title. Not an owner or chief (Dec 7 2026: the first night offered a
+    // "Vice President of Sales" and a large brand's CEO, let through because
+    // "president" and "CEO" read as an owner's title).
+    if (!DM.contactTitleOk(e.position, { owner: false }).ok) continue;
     seen.add(_nk(name));
     out.push({ name, title: e.position, query: 'marketing', confidence: (e.confidence || 0) >= 80 ? 'high' : 'likely', sourceUrl: e.sourceUrl || null, viaAlternate: true });
     if (out.length >= MAX_ALTS) break;
@@ -64,12 +68,13 @@ async function verifiedAddress(args) {
   return { ...first, why: first.why + (triedNames.length ? `; ${triedNames.length} other ${triedNames.length === 1 ? 'person' : 'people'} at the brand tried (${triedNames.join(', ')}), none verified` : '; no other named marketing or partnerships contact on record there') };
 }
 
-async function _oneAddress({ pool, person, cand, agentId, athleteId, more }) {
+async function _oneAddress({ pool, person, cand, agentId, athleteId, more, noAlt }) {
   const DM = require('./dealMix');
   const EF = require('./emailFinder');
   const Q = require('./outreachQueue');
   const ONS = require('./ownerNameSearch');
-  const t = DM.contactTitleOk(person && person.title, { owner: !!(cand && cand.agentTarget) });
+  const _owner = !!(cand && cand.agentTarget) && !noAlt;   // a stand-in is never accepted on an owner's title
+  const t = DM.contactTitleOk(person && person.title, { owner: _owner });
   if (!t.ok) return { ok: false, stage: 'title', why: `${(person && person.name) || 'the contact'}: ${t.why}` };
   const ladder = ONS.attachToLadder({ tiers: [] }, person);
   let fin = null;
@@ -92,7 +97,7 @@ async function _oneAddress({ pool, person, cand, agentId, athleteId, more }) {
       why: `no verified address for ${person.name} (${person.title}) at ${f.domain || cand.website || 'the brand\'s domain'}: `
         + (f.stop || (fin && fin.verify && fin.verify.why) || 'nothing passed') };
   }
-  const gt = DM.contactTitleOk(g.title, { owner: !!(cand && cand.agentTarget) });
+  const gt = DM.contactTitleOk(g.title, { owner: _owner });
   if (!gt.ok) return { ok: false, stage: 'title', ladder, fin, why: `${g.name}: ${gt.why}` };
   return { ok: true, ladder, fin, why: null };
 }

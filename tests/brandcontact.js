@@ -10,7 +10,7 @@ let F = 0, N = 0;
 const ok = (n, c, g) => { N++; if (c) console.log('  PASS  ' + n); else { F++; console.log('  FAIL  ' + n + (g !== undefined ? '   got=' + JSON.stringify(g).slice(0, 600) : '')); } };
 
 (async () => {
-  const cand = { brand_name: 'Shure', website: 'shure.com' };
+  const cand = { brand_name: 'Shure', website: 'shure.com', agentTarget: true };
   const people = { emails: [
     { email: 'info@shure.com', type: 'generic', confidence: 99, firstName: null, lastName: null, position: null },
     { email: 'a@shure.com', type: 'personal', confidence: 95, firstName: 'Ana', lastName: 'Ruiz', position: 'Software Engineer' },
@@ -18,12 +18,14 @@ const ok = (n, c, g) => { N++; if (c) console.log('  PASS  ' + n); else { F++; c
     { email: 'c@shure.com', type: 'personal', confidence: 70, firstName: 'Cy', lastName: 'Dunn', position: 'Partnerships Lead' },
     { email: 'd@shure.com', type: 'personal', confidence: 60, firstName: 'Lisa', lastName: 'Hart', position: 'Marketing Director' },
     { email: 'e@shure.com', type: 'personal', confidence: 50, firstName: 'Ed', lastName: 'Poe', position: 'Marketing Intern' },
+    { email: 'f@shure.com', type: 'personal', confidence: 97, firstName: 'Nick', lastName: 'Moda', position: 'Vice President of Sales' },
+    { email: 'g@shure.com', type: 'personal', confidence: 96, firstName: 'Sam', lastName: 'Gale', position: 'CEO' },
   ] };
   const deps = { domainSearch: async () => people };
   const fail = (why, extra) => ({ ok: false, stage: 'email', why, fin: { finder: { domain: 'shure.com', ...(extra || {}) } } });
 
   const alts = await BC.otherPeople({ domain: 'shure.com', person: { name: 'Lisa Hart' }, cand, deps });
-  ok('only named marketing, partnerships or influencer people are offered: no general inbox, no engineer, no intern, not the same person',
+  ok('only named marketing, partnerships or influencer people are offered: no general inbox, no engineer, no intern, no sales VP or CEO, not the same person',
     alts.map((a) => a.name).join('|') === 'Ben Cole|Cy Dunn', alts.map((a) => a.name + ' / ' + a.title));
 
   let calls = [];
