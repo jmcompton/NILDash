@@ -22,6 +22,11 @@
 // suggest() fails closed to []: the agent's own list still runs.
 
 const MAX_TARGETS = 12;
+// How many new brands a fill should start with, how many times the picker is
+// asked to get there, and how many names it can be told to stay away from.
+const WANT = 10;
+const ASK_ROUNDS = 3;
+const AVOID_MAX = 400;
 const norm = (s) => String(s || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
 
 const SYSTEM = `You are a senior sports marketing agent choosing which NATIONAL brands to approach for one professional athlete or content creator you represent. You pick brands the way a person would: because of who this athlete is.
@@ -35,7 +40,7 @@ RULES:
 - Prefer the brand a fan would find believable for THIS athlete over the biggest brand in a category. A challenger brand that actually signs athletes beats a household giant that signs only superstars.
 - Spread across the athlete's real angles. No more than three brands from one category.
 
-Return ONLY JSON: [{"brand": "Name", "website": "domain.com or null", "category": "two words", "why": "one plain sentence tying the brand to a fact about the athlete"}]. Eight to ten brands.`;
+Return ONLY JSON: [{"brand": "Name", "website": "domain.com or null", "category": "two words", "why": "one plain sentence tying the brand to a fact about the athlete"}]. Fifteen to twenty brands.`;
 
 function athleteLines(a) {
   const L = [];
@@ -107,7 +112,7 @@ function parseList(raw) {
 async function suggest(a, { oneShot, avoid = [] } = {}) {
   if (typeof oneShot !== 'function') return [];
   try {
-    const av = [...new Set((avoid || []).map((x) => String(x || '').trim()).filter(Boolean))].slice(0, 80);
+    const av = [...new Set((avoid || []).map((x) => String(x || '').trim()).filter(Boolean))].slice(0, AVOID_MAX);
     const raw = await oneShot('THE ATHLETE\n' + athleteLines(a || {})
       + (av.length ? '\n\nALREADY TRIED FOR THIS ATHLETE: never name any of these, or another name for the same company:\n' + av.join(', ') : ''), SYSTEM, MAX_TOKENS);
     const arr = parseList(raw);
@@ -146,9 +151,21 @@ async function targetsFor(a, { oneShot, skip = [], tried = [] } = {}) {
   take(fromAgent(a));
   if (out.length < MAX_TARGETS) {
     for (const k of triedK) seen.add(k);
-    take(await suggest(a, { oneShot, avoid: [...(skip || []), ...(tried || [])] }));
+    // ASK UNTIL THERE ARE ENOUGH (Dec 7 2026). One ask used to be all: of the
+    // ten brands it named, most had been tried already or belonged to another
+    // of the agent's athletes, so a creator's night began with one brand
+    // (Cameron Schmidt: "1 national brands to try (AG1)") and ended with one
+    // pitch. Now the names it wasted are added to the list and it is asked
+    // again, up to ASK_ROUNDS times, until WANT new brands are in hand.
+    const avoid = [...(skip || []), ...(tried || [])];
+    for (let round = 0; round < ASK_ROUNDS && out.length < WANT; round++) {
+      const got = await suggest(a, { oneShot, avoid });
+      if (!got.length) break;
+      take(got);
+      for (const g of got) avoid.push(g.brand);
+    }
   }
   return out;
 }
 
-module.exports = { targetsFor, suggest, parseList, MAX_TOKENS, fromAgent, listOf, BLOCKED, athleteLines, SYSTEM, MAX_TARGETS };
+module.exports = { WANT, ASK_ROUNDS, AVOID_MAX, targetsFor, suggest, parseList, MAX_TOKENS, fromAgent, listOf, BLOCKED, athleteLines, SYSTEM, MAX_TARGETS };

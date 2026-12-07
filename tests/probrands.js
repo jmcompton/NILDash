@@ -88,6 +88,19 @@ const mont = { name: 'Montorie Foster Jr.', athleteType: 'pro', sport: 'Football
     let asked = 0; await PB.suggest({ name: 'C' }, { oneShot: async (p, sys, max) => { asked = max; return '[]'; } });
     ok('and the answer is given room', asked >= 3000, asked);
     ok('a creator is matched to nationally recognized brands', /nationally recognized/.test(PB.athleteLines({ name: 'C', creator: true }))); }
+  // Dec 7 2026: one ask left a creator with one brand. Ask again until there are enough.
+  { let calls = 0; const seenAvoid = [];
+    const one = async (prompt) => { calls++; seenAvoid.push(prompt);
+      const names = calls === 1 ? ['Tried One', 'Tried Two', 'Fresh A'] : ['Fresh B', 'Fresh C', 'Fresh D', 'Fresh E', 'Fresh F', 'Fresh G', 'Fresh H', 'Fresh I', 'Fresh J'];
+      return JSON.stringify(names.map((b) => ({ brand: b, website: null, category: 'gear', why: 'fits' }))); };
+    const got = await PB.targetsFor({ name: 'C', creator: true }, { oneShot: one, tried: ['Tried One', 'Tried Two'] });
+    ok('when most of an answer was already tried, the picker is asked again', calls === 2 && got.length === 10 && got[0].brand_name === 'Fresh A', [calls, got.map((g) => g.brand_name)]);
+    ok('  and told not to repeat what it just named', /Fresh A/.test(seenAvoid[1]) && /Tried One/.test(seenAvoid[1]));
+    const many = Array.from({ length: 200 }, (_, i) => 'Brand' + i);
+    let p2 = ''; await PB.suggest({ name: 'C' }, { oneShot: async (p) => { p2 = p; return '[]'; }, avoid: many });
+    ok('  the whole tried list is shown to it, not the first 80', /Brand199/.test(p2));
+    let c3 = 0; await PB.targetsFor({ name: 'C' }, { oneShot: async () => { c3++; return '[]'; } });
+    ok('  an empty answer is not asked for again and again', c3 === 1, c3); }
   console.log(`probrands: ${n} passed`);
   process.exit(0);
 })().catch((e) => { console.error('FAIL', e); process.exit(1); });

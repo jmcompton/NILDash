@@ -1397,7 +1397,7 @@ async function _fillAthlete(pool, ctx, nightFaults) {
     [String(athleteId)]).catch(() => ({ rows: [] }))).rows.map((r) => r.brand_key).filter(Boolean);
   let _moreBrandRounds = 0;
   const moreNationalBrands = async (exclude) => {
-    if (!_proAthlete || !_proOneShot || dry || _moreBrandRounds >= 2) return [];
+    if (!_proAthlete || !_proOneShot || dry || _moreBrandRounds >= 4) return [];
     _moreBrandRounds++;
     const got = await require('../services/proBrands').targetsFor({ ..._fitAthlete, athleteBrands: [], targetBrands: [] },
       { skip: [..._proHeld, ...(exclude || [])], tried: [...(await _recentlyTried()), ...(await _othersBrands())], oneShot: _proOneShot }).catch(() => []);
