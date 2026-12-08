@@ -121,6 +121,18 @@ async function main() {
   ok('Settings: Your team card, priced by athletes not people', /id="team-card"/.test(page) && /priced by athletes, not people/.test(page) && /setTimeout\(loadTeam, 60\)/.test(page));
   ok('no em dashes in the new copy', !/[—]/.test(fs.readFileSync(REPO + 'server/services/teamSeats.js', 'utf8').replace(/\/\/.*$/gm, '')));
 
+  // Dec 8 2026: someone who signed up on their own joins the team.
+  await P.query(`INSERT INTO users (id,name,email,password,role) VALUES ('ts-solo','James Solo','james@stoneagency.test','x','agent'), ('ts-busy','Busy Agent','busy@x.test','x','agent')`);
+  await P.query(`INSERT INTO athletes (id, agent_id, data) VALUES ('ts-busy-a','ts-busy','{"name":"Has Work"}'::jsonb)`);
+  ok('an empty account that signed up on its own can be attached', (await TS.attach(P, 'ts-owner', 'James@StoneAgency.test')).ok === true);
+  const solo = (await P.query(`SELECT * FROM users WHERE id='ts-solo'`)).rows[0];
+  ok('it keeps its login and now works the owner\'s account', solo.role === 'team_member' && solo.team_owner_id === 'ts-owner' && (await TS.resolve(P, solo)).account.id === 'ts-owner');
+  ok('attaching twice is a no-op', (await TS.attach(P, 'ts-owner', 'james@stoneagency.test')).already === true);
+  ok('an account with work of its own is refused', (await TS.attach(P, 'ts-owner', 'busy@x.test')).ok === false);
+  ok('an unknown email is refused', (await TS.attach(P, 'ts-owner', 'nobody@x.test')).status === 404);
+  ok('the admin route exists', /app\.post\('\/api\/admin\/team\/attach'/.test(idx));
+  ok('a middle school is not a college', require(REPO + 'server/services/athleteCreate.js').isHighSchool('Acellus Middle School') === true);
+
   console.log(OUT.join('\n'));
   console.log(`\n${OUT.length - F}/${OUT.length} passed`);
   process.exit(F ? 1 : 0);

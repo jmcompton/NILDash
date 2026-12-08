@@ -98,6 +98,35 @@ async function invite(pool, owner, { name, email }, deps = {}) {
   return { ok: true, member: { id: memberId, name: nm, email: em, status: 'invited' }, setPasswordUrl: url, emailed };
 }
 
+// ── SOMEONE WHO SIGNED UP ON THEIR OWN JOINS THE TEAM (Dec 8 2026) ──────────
+// James Bondi (MET Agency): "my account was created separately on my own.
+// Would you be able to manually go in and add me to the rest of the team?"
+// An invite refuses an email that already has an account, so the only way in
+// was to delete his account first. An admin can now attach an existing account
+// to an owner's team: it keeps its email and password and from the next
+// sign-in works the owner's roster. ONLY an empty account is attached: one
+// with athletes or outreach of its own is refused, because that work would be
+// orphaned behind a login that no longer reaches it.
+async function attach(pool, ownerId, memberEmail) {
+  await ensureColumns(pool);
+  const owner = (await pool.query(`SELECT * FROM users WHERE id = $1`, [String(ownerId)])).rows[0];
+  if (!owner || !OWNER_ROLES.includes(owner.role)) return { ok: false, status: 400, error: 'That owner is not an agent account.' };
+  const em = normEmail(memberEmail);
+  const m = (await pool.query(`SELECT * FROM users WHERE LOWER(TRIM(email)) = $1`, [em])).rows[0];
+  if (!m) return { ok: false, status: 404, error: 'No account with that email.' };
+  if (m.id === owner.id) return { ok: false, status: 400, error: 'That is the owner.' };
+  if (m.role === 'team_member' && m.team_owner_id === owner.id && !m.team_removed_at) return { ok: true, already: true, member: { id: m.id, name: m.name, email: m.email } };
+  if (m.role !== 'agent') return { ok: false, status: 400, error: 'Only an agent account can be moved onto a team.' };
+  const n = (await pool.query(`SELECT (SELECT COUNT(*) FROM athletes WHERE agent_id = $1)::int AS athletes, (SELECT COUNT(*) FROM outreach_logs WHERE agent_id = $1)::int AS logs,
+                                      (SELECT COUNT(*) FROM users WHERE team_owner_id = $1 AND role = 'team_member')::int AS team`, [m.id])).rows[0];
+  if (n.athletes || n.logs || n.team) return { ok: false, status: 400, error: `That account has work of its own (${n.athletes} athletes, ${n.logs} emails, ${n.team} team logins). Move that first.` };
+  const active = (await pool.query(`SELECT COUNT(*)::int n FROM users WHERE team_owner_id = $1 AND role = 'team_member' AND team_removed_at IS NULL`, [owner.id])).rows[0].n;
+  if (active >= MAX_MEMBERS) return { ok: false, status: 400, error: `A team can have up to ${MAX_MEMBERS} people.` };
+  await pool.query(`UPDATE users SET role = 'team_member', team_owner_id = $1, team_removed_at = NULL WHERE id = $2`, [owner.id, m.id]);
+  await endSessions(pool, m.id).catch(() => {});
+  return { ok: true, member: { id: m.id, name: m.name, email: m.email }, owner: { id: owner.id, name: owner.name } };
+}
+
 // The owner removes a member: sign-in stops and their open sessions end now.
 async function remove(pool, ownerId, memberId) {
   const r = await pool.query(`UPDATE users SET team_removed_at = NOW() WHERE id = $1 AND team_owner_id = $2 AND role = 'team_member' AND team_removed_at IS NULL`,
@@ -147,4 +176,4 @@ function inviteEmailHtml({ name, ownerName, url, ttlWords }) {
     + '</div>';
 }
 
-module.exports = { ensureColumns, resolve, list, invite, remove, endSessions, stillActive, ownerOnly, inviteEmailHtml, MAX_MEMBERS, OWNER_ROLES };
+module.exports = { ensureColumns, resolve, list, invite, attach, remove, endSessions, stillActive, ownerOnly, inviteEmailHtml, MAX_MEMBERS, OWNER_ROLES };

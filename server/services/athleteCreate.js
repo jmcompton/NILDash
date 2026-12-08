@@ -102,7 +102,8 @@ function _validEngagement(v) {
 // service academies are colleges that say "Academy" and are named here so
 // they are not asked about. A wrong YES costs one question the agent can
 // skip; a wrong NO costs nothing that was not already the case.
-const HS_WORDS = /\bhigh\s*school\b|\bh\.?\s?s\.?$|\bhigh$|\b(senior|junior)\s+high\b|\bprep\b|\bpreparatory\b|\bacademy\b|\bcollegiate\b|\bcharter\b|\bmagnet\b|\bsecondary\b|\bhomeschool\b|\bhome\s+school\b/i;
+// Dec 8 2026: a middle schooler on an agency's roster was read as a college athlete.
+const HS_WORDS = /\bmiddle\s*school\b|\bjunior\s+high\b|\bhigh\s*school\b|\bh\.?\s?s\.?$|\bhigh$|\b(senior|junior)\s+high\b|\bprep\b|\bpreparatory\b|\bacademy\b|\bcollegiate\b|\bcharter\b|\bmagnet\b|\bsecondary\b|\bhomeschool\b|\bhome\s+school\b/i;
 const SERVICE_ACADEMY = /\b(naval|military|air\s*force|coast\s*guard|merchant\s*marine)\s+academy\b|\bwest point\b/i;
 function isHighSchool(school) {
   const s = String(school || '').trim();

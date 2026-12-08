@@ -14622,6 +14622,13 @@ app.get('/admin/results', async (req, res) => {
   } catch (e) { console.error('[admin/results]', e.message); res.status(500).type('text').send('results page failed: ' + e.message); }
 });
 
+// An existing, empty account joins an owner's team (services/teamSeats.attach).
+app.post('/api/admin/team/attach', async (req, res) => {
+  if (!(await _statusAdminOk(req))) return res.status(403).json({ error: 'Forbidden' });
+  try { const b = req.body || {}; const out = await require('./services/teamSeats').attach(store.pool, b.ownerId, b.email); res.status(out.ok ? 200 : (out.status || 400)).json(out); }
+  catch (e) { res.status(500).json({ error: e.message }); }
+});
+
 // ── THE AGENT'S WEEK ON ONE PAGE (services/weeklyReport). Admin preview. ────
 app.get('/admin/weekly/:agentId', async (req, res) => {
   if (!(await _statusAdminOk(req))) return res.status(403).send('Forbidden');
