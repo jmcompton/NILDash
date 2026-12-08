@@ -123,11 +123,16 @@ const ok = (n, c, g) => { N++; if (c) console.log('  PASS  ' + n); else { F++; c
   ok('sent back with no reason is no answer', PR.parse('{"ok": false}') === null && PR.parse('nope') === null);
   const pp = PR.prompt({ athlete: { name: 'Cooper McDonald', sport: 'Football', athleteType: 'pro', team: 'Chiefs', _lessons: 'SECRET' }, business: { name: 'Adidas', category: 'apparel' },
     message: 'Hi Sam,\n\nCooper would be a great fit.', facts: { roleTitle: 'marketing manager', neverContact: ['Dude Wipes'] }, judgment: jl.text, senderName: 'Jamond DuBose' });
-  ok('it reads the record, the sender, the account, the rules and the email', /Cooper McDonald/.test(pp) && /Title: marketing manager/.test(pp) && /Dude Wipes/.test(pp) && /WILL NEVER PROMOTE/.test(pp) && /THE EMAIL\nHi Sam/.test(pp), pp);
+  ok('it reads the record, the sender, the account, the rules and the email', /Cooper McDonald/.test(pp) && /Title on file: marketing manager/.test(pp) && /Dude Wipes/.test(pp) && /WILL NEVER PROMOTE/.test(pp) && /THE EMAIL\nHi Sam/.test(pp), pp);
   ok('the record is not doubled with the lessons', !/SECRET/.test(pp));
-  ok('a problem sends it back', (await PR.review({ message: 'x' }, { oneShot: async () => '{"ok": false, "n": 3, "why": "calls the sender an agent"}' })).ok === false);
+  ok('a problem sends it back', (await PR.review({ message: 'x' }, { oneShot: async () => '{"ok": false, "n": 1, "why": "Adidas competes with his exclusive Nike deal"}' })).ok === false);
   ok('no answer lets it through', (await PR.review({ message: 'x' }, { oneShot: async () => 'hmm' })).ok === true);
   ok('an error lets it through', (await PR.review({ message: 'x' }, { oneShot: async () => { throw new Error('x'); } })).ok === true);
+  // Dec 8 2026: the first night threw away every finished pitch on one account
+  // because the sender's name was "not on file".
+  ok('how the sender introduces himself is never questioned', (await PR.review({ message: 'x', facts: { roleTitle: '' } }, { oneShot: async () => '{"ok": false, "n": 3, "why": "The email identifies the sender as Zane Hampton of KMM Sports but no name is on file"}' })).ok === true);
+  ok('unless a non-agent title is on file', (await PR.review({ message: 'x', facts: { roleTitle: 'marketing manager' } }, { oneShot: async () => '{"ok": false, "n": 3, "why": "calls the sender an agent"}' })).ok === false);
+  ok('with no title to enforce the reviewer is not handed a sender to check', /Nothing to check/.test(PR.prompt({ athlete: { name: 'A' }, message: 'm', facts: { roleTitle: '' } })) && !/Title: agent/.test(PR.prompt({ athlete: { name: 'A' }, message: 'm' })));
   ok('style is not its job', /Do NOT send it back for tone, length, wording/.test(PR.SYSTEM));
   ok('off in tests, on in production', PR.ON() === false && PRS.ON() === false);
 

@@ -3971,7 +3971,11 @@ async function runAgents(opts = {}) {
       [opts.agentId])).rows
     : (await pool.query(
       `SELECT id, name, email, sign_first_name, signature_text, scheduling_url, last_login FROM users
-        WHERE role IN ('agent','admin') AND archived IS NOT TRUE ORDER BY created_at ASC`)).rows;
+        WHERE role IN ('agent','admin') AND archived IS NOT TRUE
+        -- Dec 8 2026: the night's contact-lookup allowance is shared and was
+        -- spent before the done-for-you accounts were reached (Zane: 0 of 50).
+        -- The accounts we run for the client go first, then paying, then free.
+        ORDER BY (managed_since IS NOT NULL) DESC, COALESCE(comped, FALSE) ASC, created_at ASC`)).rows;
   for (const a of agents) a.auto_send_on = autoOn.has(String(a.id));
   let filled = 0, spent = 0, skipped = 0;
   // Shared by every agent and athlete tonight: a market refreshed from Places

@@ -52,7 +52,7 @@ const ok = (n, c, g) => { N++; if (c) console.log('  PASS  ' + n); else { F++; c
   await pitch('zane', 'cooper', 'Garozzo\'s Italian', 'restaurant', 'approved');
   const clinics = [];
   for (const b of ['PRO SPORT Spine', 'Proclinix Physical Therapy', 'Metro SportsMed']) clinics.push(await pitch('zane', 'cooper', b, 'health'));
-  for (const id of clinics) await Closer.skipDraft(P, 'zane', id);
+  for (const id of clinics) await Closer.skipDraft(P, 'zane', id, { why: 'fit' });
   // Jamond's account: a good bank, skipped only because the old writer's wording was bad.
   const wording = await pitch('jamond', 'pinnock', 'First Federal Bank', 'bank');
   await Closer.skipDraft(P, 'jamond', wording, { why: 'wording' });
@@ -67,6 +67,11 @@ const ok = (n, c, g) => { N++; if (c) console.log('  PASS  ' + n); else { F++; c
   ok('approvals and skips are both read', z.counts.approved === 2 && z.counts.skipped >= 3, z.counts);
   ok('a kind skipped three times and never approved is stopped', z.blocked.get('health') === 3, [...z.blocked]);
   ok('the examples are by name, with who they were for', /Joe's KC BBQ \(restaurant\) for a pro football athlete/.test(z.text) && /PRO SPORT Spine \(health\)/.test(z.text), z.text);
+  // Dec 8 2026: skips nobody gave a reason for are not a verdict on the kind.
+  { const u = []; for (const n of ['A Motors', 'B Motors', 'C Motors', 'D Motors']) u.push(await pitch('solo', 'kid', n, 'auto'));
+    for (const id of u) await Closer.skipDraft(P, 'solo', id);
+    ok('four skips with no reason given do not close a whole kind', !(await DL.load(P, 'solo')).blocked.has('auto'));
+    ok('it takes eight of those', DL.BLOCK_UNEXPLAINED === 8 && DL.BLOCK_AFTER === 3); }
   const j = await DL.load(P, 'jamond');
   ok("the founder's decisions in Zane's account teach Jamond's (both done-for-you)", j.blocked.has('health') && /Joe's KC BBQ/.test(j.text), j.text);
   ok('a skip for the wording is not a lesson about the business', !/First Federal Bank/.test(j.text) && !j.blocked.has('bank'), [...j.blocked]);

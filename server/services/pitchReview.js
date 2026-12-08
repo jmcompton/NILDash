@@ -35,7 +35,7 @@ const SYSTEM = `You are the senior partner at a sports marketing agency. A junio
 Send it back ONLY for a concrete problem from this list:
 1. CONFLICT. The business is a direct competitor of a brand the athlete endorses or is sponsored by (same kind of product, same customer; a merchandise store, licensing deal or one-time event sponsor does not count), competes with a brand the athlete is exclusive with, is something the athlete will never promote, is a brand the account already works with, or breaks a house rule.
 2. WRONG FIT FOR THIS PERSON. Alcohol, gambling, tobacco, vaping or cannabis for a high school or college athlete. A business built for women for a men's athlete, or the reverse. A medical, dental, therapy or legal practice. A business that sells only to other businesses.
-3. WRONG ABOUT THE SENDER. The email calls the sender an agent when the sender's title says otherwise, or gives them any title or credential not on file.
+3. WRONG ABOUT THE SENDER. Only this: the sender's title on file is NOT an agent, and the email calls the sender an agent. The sender's own name, company name and how they introduce themselves are their own words and are always right; never question them, even when they are not listed below.
 4. WRONG ABOUT THE ATHLETE. The email states a fact about the athlete (a team, a stat, an award, a hometown, a partner, something they use or love) that is not in the record below. Judge only against the record. Do not use anything you remember.
 5. WOULD EMBARRASS. A line the athlete's family or the business owner would find off, presumptuous or untrue.
 
@@ -63,7 +63,12 @@ function prompt({ athlete, business, message, facts, judgment, senderName } = {}
   if (a.year) L.push('Year: ' + a.year);
   const lvl = String(a.athleteType || '').toLowerCase();
   L.push('Level: ' + (lvl === 'pro' ? 'professional' : lvl === 'highschool' ? 'high school' : (a.creator ? 'content creator' : 'college')));
-  L.push('', 'THE SENDER', 'Name: ' + (senderName || 'on file'), 'Title: ' + ((facts && facts.roleTitle) || 'agent'));
+  // Dec 8 2026: with no name or title on file, "Name: on file / Title: agent" was
+  // read as the record, and every email that said "Zane Hampton of KMM Sports"
+  // was sent back as a made-up title. A whole account got nothing that night.
+  // The sender block is given only when there is a non-agent title to enforce.
+  { const _t = facts && facts.roleTitle && !/\bagent\b/i.test(facts.roleTitle) ? facts.roleTitle : null;
+    L.push('', 'THE SENDER', _t ? `Title on file: ${_t} (not an agent)` : 'Nothing to check: however the sender introduces themselves is correct.'); }
   if (facts && facts.neverContact && facts.neverContact.length) L.push('The account already works with (never write to these): ' + facts.neverContact.slice(0, 80).join(', '));
   if (judgment) L.push('', String(judgment).slice(0, 5000));
   L.push('', 'THE BUSINESS', (business && business.name) || '', (business && business.category) ? 'Type: ' + business.category : '');
@@ -77,6 +82,10 @@ async function review(args, { oneShot } = {}) {
   try {
     const r = parse(await oneShot(prompt(args), SYSTEM, 300));
     if (!r) return { ok: true, reviewed: false };
+    // Belt and braces: a sender complaint when there is no non-agent title on
+    // file is never a reason to throw a finished pitch away.
+    { const f = args.facts; const enforce = !!(f && f.roleTitle && !/\bagent\b/i.test(f.roleTitle));
+      if (!r.ok && !enforce && (r.n === 3 || /\bsender\b/i.test(r.why))) return { ok: true, reviewed: true, overruled: r.why }; }
     return { ...r, reviewed: true };
   } catch (e) { console.warn('[pitch-review] ' + e.message); return { ok: true, reviewed: false }; }
 }

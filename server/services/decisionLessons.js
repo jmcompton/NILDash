@@ -36,6 +36,13 @@ const BC = require('./businessCategory');
 const WINDOW_DAYS = parseInt(process.env.LESSONS_WINDOW_DAYS, 10) || 60;
 const MAX_EACH = 25;
 const BLOCK_AFTER = 3;
+// Dec 8 2026: three skips of any kind blocked a whole category for the account.
+// A skip with no reason given (a pulled pitch, a repeat brand removed by the
+// admin, a bad contact nobody labelled) is not a verdict on the category, and
+// one account lost "auto", "insurance" and more: 102 businesses refused for one
+// athlete in a night. A category is blocked on BLOCK_AFTER skips the agent
+// MARKED as a bad fit, or on BLOCK_UNEXPLAINED skips of any kind.
+const BLOCK_UNEXPLAINED = 8;
 // skip_why values that are not a judgment of the business.
 // bad_contact (Dec 7 2026): the business was fine, the person it was addressed to was not.
 const NOT_ABOUT_FIT = ['wording', 'wrong_athlete', 'duplicate', 'already_contacted', 'bad_contact'];
@@ -99,12 +106,12 @@ async function load(pool, agentId, { skipReason } = {}) {
       const item = { brand: name, category: cat, who: who(r), mine: r.agent_id === String(agentId) };
       (yes ? out.approved : out.skipped).push(item);
       if (cat) {
-        const v = out.votes.get(cat) || { yes: 0, no: 0 };
-        if (yes) v.yes++; else v.no++;
+        const v = out.votes.get(cat) || { yes: 0, no: 0, fit: 0 };
+        if (yes) v.yes++; else { v.no++; if (String(r.skip_why || '') === 'fit') v.fit++; }
         out.votes.set(cat, v);
       }
     }
-    for (const [cat, v] of out.votes) if (v.no >= BLOCK_AFTER && v.yes === 0) out.blocked.set(cat, v.no);
+    for (const [cat, v] of out.votes) if (v.yes === 0 && (v.fit >= BLOCK_AFTER || v.no >= BLOCK_UNEXPLAINED)) out.blocked.set(cat, v.no);
     out.counts = { approved: out.approved.length, skipped: out.skipped.length };
     out.text = text(out);
   } catch (e) {
@@ -162,4 +169,4 @@ async function tagSkips(pool, agentId, ids, why) {
   return { ok: true, tagged: r.rows.length, why: w };
 }
 
-module.exports = { WHY_OK, load, text, applyBlocks, tagSkips, normWhy, ensureColumns, NOT_ABOUT_FIT, BLOCK_AFTER, WINDOW_DAYS };
+module.exports = { WHY_OK, load, text, applyBlocks, tagSkips, normWhy, ensureColumns, NOT_ABOUT_FIT, BLOCK_AFTER, BLOCK_UNEXPLAINED, WINDOW_DAYS };
