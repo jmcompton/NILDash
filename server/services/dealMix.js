@@ -193,7 +193,12 @@ function officialPageOf(cand) {
 }
 
 // ── THE CONTACT ─────────────────────────────────────────────────────────────
-const CONTACT_TITLE = /\b(partnerships?|partner (marketing|relations|manager|lead)|influencer|marketing|sponsorships?|ambassadors?|creator|affiliate|nil|athlete (marketing|relations|partnerships))\b/i;
+// A BRAND MANAGER IS THE MARKETING CONTACT (Dec 8 2026). "Senior Brand
+// Manager - Rockin' Protein" is the person who runs that brand's marketing,
+// and the list refused him because the word marketing was not in the title.
+// The people who run a brand, its social, its communications and its
+// promotions are who a sponsorship email is for.
+const CONTACT_TITLE = /\b(partnerships?|partner (marketing|relations|manager|lead)|influencer|marketing|sponsorships?|ambassadors?|creator|affiliate|nil|athlete (marketing|relations|partnerships)|brand (manager|management|director|lead|strategy|strategist|activation|development|communications?|engagement|experience)|(head|director|vp|vice president|chief|manager) of brand|chief brand officer|cmo|social media|communications?|public relations|community (manager|director|lead|engagement|relations)|promotions?|activations?|experiential|consumer engagement|advertising|growth|content (manager|director|lead|strategist|marketing)|digital (manager|director|lead|strategist|media))\b/i;
 const NOT_A_LEAD = /\b(intern|internship|student|volunteer|trainee|apprentice)\b/i;
 // A brand the agent named (services/proBrands) may be a ten-person company
 // whose founder signs every partnership: there, the owner is the right person.

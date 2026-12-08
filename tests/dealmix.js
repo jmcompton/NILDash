@@ -94,6 +94,8 @@ async function main() {
     DM.officialPageOf({ programUrl: 'https://glowbars.com', website: 'https://glowbars.com', proofUrl: null }).url === null
     && DM.officialPageOf({ proofUrl: 'https://glowbars.com/ambassadors', website: 'https://glowbars.com' }).url === 'https://glowbars.com/ambassadors');
   const t = (x) => DM.contactTitleOk(x).ok;
+  ok('a brand manager is a marketing contact', t("Senior Brand Manager - Rockin' Protein, Shamrock Foods Company") && t('Brand Director') && t('Social Media Manager') && t('Director of Communications') && t('CMO') && t('Head of Brand'));
+  ok('people who are not marketing are still refused', !t('Account Executive') && !t('Software Engineer') && !t('Store Manager') && !t('Operations Manager') && !t('Brand Manager Intern'));
   ok('a named partnerships, influencer or marketing contact passes', t('Director of Athlete Partnerships') && t('Influencer Marketing Manager') && t('VP Marketing') && t('Brand Partnerships Lead') && t('Sponsorship Manager'));
   ok('  a founder, a CEO, a sales rep or an intern does not', !t('Founder & CEO') && !t('Chief Executive Officer') && !t('Sales Representative') && !t('Marketing Intern') && !t(''));
   ok('under EMAIL_FIVE_ON a verified email or an official program card holds a slot; a DM, a call or an unverified email does not',
