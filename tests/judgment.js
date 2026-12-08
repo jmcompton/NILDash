@@ -153,6 +153,8 @@ const ok = (n, c, g) => { N++; if (c) console.log('  PASS  ' + n); else { F++; c
   ok('a new athlete keeps them (and men\'s or women\'s)', /neverPromote: require\('\.\/judgment'\)/.test(ac) && /gender: \/\^\(male\|female\)\$\//.test(ac));
   ok('the judging page is real script', (() => { try { new Function(require(REPO + 'server/services/judgePage').html().match(/<script>([\s\S]*)<\/script>/)[1].replace('load();', '')); return true; } catch (e) { return false; } })());
 
+  { const q1 = fs.readFileSync(REPO + 'server/jobs/outreachQueue.js', 'utf8');
+    ok('an athlete on hold is not researched or spent on', /outreachHold === true/.test(q1) && q1.indexOf('outreachHold === true') < q1.indexOf('PAUSED ATHLETES COST NOTHING') && /onHold: true/.test(q1)); }
   console.log(`\n${N - F} of ${N} passed`);
   await P.end().catch(() => {});
   process.exit(F ? 1 : 0);

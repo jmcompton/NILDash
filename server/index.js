@@ -11880,6 +11880,15 @@ app.post('/api/agent/outreach-queue/:id/outcome', requireAuth, async (req, res) 
     const card = r.rows[0];
     if (!card) return res.status(404).json({ error: 'Card not found' });
     if (_crm) await _crm.afterCardOutcome(store.pool, card, outcome, _why).catch((e) => console.error('[queue/outcome] crm:', e.message));
+    // A CARD MARKED BY HAND IS A REPLY ON THE EMAIL'S RECORD TOO (Dec 8 2026).
+    // This stamped the card and the pipeline only, so a reply the agent marked
+    // never reached the inbox, the reply alert or the weekly report.
+    if (replied && card.outreach_log_id) {
+      try {
+        const _lg0 = (await store.pool.query(`SELECT replied_at FROM outreach_logs WHERE id = $1`, [card.outreach_log_id])).rows[0];
+        if (_lg0 && !_lg0.replied_at) await require('./services/followUpAutomation').markReplied(card.outreach_log_id, new Date(), { via: 'card' });
+      } catch (e) { console.error('[queue/outcome] mark replied:', e.message); }
+    }
     // ANY ANSWER ENDS THE SEQUENCE. Replied, no, signed or dead: every unsent
     // follow-up on this card's thread stops now (services/followUps).
     if (stopsFollowUps && card.outreach_log_id) {

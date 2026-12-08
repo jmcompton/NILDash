@@ -184,6 +184,26 @@ const FIRST = '<p>Hi Pat,</p><p>Here is something concrete for FU Bakery: two In
   const et2 = (await P.query(`SELECT cadence_stopped_at FROM outreach_logs WHERE id = $1`, [early + '-t2'])).rows[0];
   ok('  a reply in any connected mailbox is found, recorded with what it said, and stops the sequence',
     runE.replies >= 1 && !!er.replied_at && /what dates work/.test(er.reply_text || '') && !!et2.cadence_stopped_at, { runE, er, et2 });
+  // Dec 8 2026: two replies were missed in a week because only the exact address counted.
+  { const col = await first('colleague', 'FU Colleague', 'pat@colleague-biz.example', 1);
+    const sub = (await P.query(`SELECT subject FROM outreach_logs WHERE id = $1`, [col])).rows[0].subject;
+    await P.query(`INSERT INTO emails (id, account_id, thread_id, user_id, direction, from_address, subject, body_text, sent_at) VALUES ('fu-e10', 'fu-acct', 'fu-th10', $1, 'received', 'Sam Owner <sam@colleague-biz.example>', $2, 'Pat forwarded this, I run marketing. Interested.', NOW() - INTERVAL '3 hours')`, [AG, 'RE: ' + sub]);
+    await FUP.run(P, { agentId: AG });
+    ok('  a colleague at the same business answering is a reply', !!(await P.query(`SELECT replied_at FROM outreach_logs WHERE id = $1`, [col])).rows[0].replied_at);
+    const oth = await first('otheraddr', 'FU Other Address', 'owner@otheraddr-biz.example', 1);
+    const sub2 = (await P.query(`SELECT subject FROM outreach_logs WHERE id = $1`, [oth])).rows[0].subject;
+    await P.query(`INSERT INTO emails (id, account_id, thread_id, user_id, direction, from_address, subject, body_text, sent_at) VALUES ('fu-e11', 'fu-acct', 'fu-th11', $1, 'received', 'thecafeowner@gmail.com', $2, 'Hi, replying from my personal email. Lets talk.', NOW() - INTERVAL '2 hours')`, [AG, 'Re: ' + sub2]);
+    await FUP.run(P, { agentId: AG });
+    ok('  the owner answering our subject from a personal address is a reply', !!(await P.query(`SELECT replied_at FROM outreach_logs WHERE id = $1`, [oth])).rows[0].replied_at);
+    const news = await first('newsletter', 'FU Newsletter', 'pat@news-biz.example', 1);
+    await P.query(`INSERT INTO emails (id, account_id, thread_id, user_id, direction, from_address, subject, body_text, sent_at) VALUES ('fu-e12', 'fu-acct', 'fu-th12', $1, 'received', 'deals@news-biz.example', 'Holiday sale starts now', 'Buy stuff', NOW() - INTERVAL '2 hours'), ('fu-e13', 'fu-acct', 'fu-th13', $1, 'received', 'stranger@gmail.com', 'Re: something else entirely', 'hello', NOW() - INTERVAL '2 hours')`, [AG]);
+    await FUP.run(P, { agentId: AG });
+    ok('  their newsletter, and a stranger on another subject, are not replies', !(await P.query(`SELECT replied_at FROM outreach_logs WHERE id = $1`, [news])).rows[0].replied_at);
+    const hand = await first('byhand', 'FU By Hand', 'pat@byhand-biz.example', 1);
+    await P.query(`INSERT INTO outreach_queue (agent_id, athlete_id, slot, brand_key, brand_name, state, outreach_log_id, replied_at, outcome) VALUES ($1, $2, 9, 'fu by hand', 'FU By Hand', 'sent', $3, NOW(), 'replied')`, [AG, ATH, hand]).catch((e) => console.log('   (queue insert: ' + e.message + ')'));
+    const nCards = await FUP.syncCardReplies(P, { agentId: AG });
+    ok('  a card marked replied by hand marks the email too', nCards >= 1 && !!(await P.query(`SELECT replied_at FROM outreach_logs WHERE id = $1`, [hand])).rows[0].replied_at, nCards);
+    ok('  and the card route does it at once', /if \(replied && card\.outreach_log_id\)/.test(require('fs').readFileSync(REPO + 'server/index.js', 'utf8'))); }
   // A bounce that landed in the mailbox.
   const mb = await first('mbounce', 'FU Mailbox Bounce', 'gone@fu.example', 6);
   await P.query(`INSERT INTO emails (id, account_id, thread_id, user_id, direction, from_address, subject, body_text, sent_at) VALUES ('fu-e3', 'fu-acct', 'fu-th3', $1, 'received', 'mailer-daemon@googlemail.com', 'Delivery Status Notification (Failure)', 'Address not found: gone@fu.example does not exist. 550 5.1.1 user unknown', NOW() - INTERVAL '5 days')`, [AG]);

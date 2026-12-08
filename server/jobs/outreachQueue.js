@@ -1103,6 +1103,17 @@ async function _fillAthlete(pool, ctx, nightFaults) {
     return { filled: 0, open: 0, tried, note: 'this athlete has no name on file, so no pitch can be written for them' };
   }
 
+  // ── ON HOLD BY THE AGENT (Dec 8 2026) ─────────────────────────────────────
+  // An athlete who entered the transfer portal has no school to pitch local
+  // businesses for, and a reply was still arriving for him. The account holder
+  // (or the founder for them) puts outreach on hold on the athlete's record:
+  // nothing is researched, written or spent until it is taken off.
+  if (ctx.athleteRow && (ctx.athleteRow.outreachHold === true || ctx.athleteRow.outreachHold === 'true')) {
+    const _why = String(ctx.athleteRow.outreachHoldReason || '').trim();
+    (ctx.onProgress || (() => {}))(`${athleteName}: outreach is on hold${_why ? ' (' + _why + ')' : ''}. Nothing is being researched or spent.`);
+    return { filled: 0, open: 0, tried, note: 'outreach is on hold for this athlete' + (_why ? ': ' + _why : ''), onHold: true };
+  }
+
   // PAUSED ATHLETES COST NOTHING. Checked before the slot query, before the
   // candidate query, and long before any lookup -- the whole point is that a
   // repeatedly-failing athlete stops consuming budget entirely.

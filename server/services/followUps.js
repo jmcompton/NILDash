@@ -313,14 +313,50 @@ async function stopReason(pool, root, chain, opts = {}) {
 // emailSync copies every agent's Gmail / Outlook / IMAP into `emails`, and
 // nothing ever matched a received message back to the outreach it answered.
 // A business that wrote back to the agent's own inbox was never a reply here.
+// ── WHO COUNTS AS HAVING REPLIED (Dec 8 2026) ───────────────────────────────
+// Two replies were missed on one account in a week. The mailbox scan matched a
+// reply ONLY when it came from the exact address we wrote to, so an owner
+// answering from another address, or a colleague answering for them, was
+// never seen. And a card the agent marked "replied" by hand stamped the card
+// and the pipeline but not the email's own record, which is what the inbox,
+// the reply alert and the weekly report all read.
+//
+// A reply is now any received email, after ours, that is not an auto-reply or
+// a bounce, and is EITHER from the address we wrote to (as before) OR from
+// anyone at all with a subject that is exactly ours behind "Re:" (a colleague,
+// or the owner on a personal address). "Anyone at the same domain" was tried
+// and dropped: two people pitched at one company would each be marked by the
+// other's answer.
+// And a card marked replied, declined or closed by hand marks the email too.
+const FREE_MAIL = ['gmail.com', 'yahoo.com', 'hotmail.com', 'outlook.com', 'icloud.com', 'aol.com', 'me.com', 'live.com', 'msn.com', 'comcast.net', 'att.net', 'protonmail.com', 'proton.me', 'ymail.com', 'mail.com'];
+const ADDR_SQL = (col) => `LOWER(SUBSTRING(${col} FROM '[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}'))`;
+const SUBJ_SQL = (col) => `LOWER(BTRIM(REGEXP_REPLACE(COALESCE(${col}, ''), '^(\\s*(re|fw|fwd)\\s*:\\s*)+', '', 'i')))`;
+const NOT_AUTO = `COALESCE(e.subject, '') !~* '^(automatic reply|auto[- ]?reply|out of (the )?office|autoreply|undeliverable|delivery status|mail delivery)'
+                        AND LOWER(e.from_address) !~ '(mailer-daemon|postmaster|no-?reply|donotreply|do-not-reply|notifications?@|newsletter)'`;
+
+// A card marked by hand is a reply on the email's record too. Idempotent.
+async function syncCardReplies(pool, { agentId } = {}) {
+  const FU = require('./followUpAutomation');
+  const rows = (await pool.query(
+    `SELECT l.id, q.replied_at, q.outcome FROM outreach_queue q JOIN outreach_logs l ON l.id = q.outreach_log_id
+      WHERE q.replied_at IS NOT NULL AND l.replied_at IS NULL AND l.sent_at IS NOT NULL ${agentId ? 'AND l.agent_id = $1' : ''}`, agentId ? [agentId] : [])
+    .catch((e) => { console.error('[followUps] card replies:', e.message); return { rows: [] }; })).rows;
+  for (const r of rows) await FU.markReplied(r.id, r.replied_at, { via: 'card', subject: null, text: null, from: null }).catch((e) => console.error('[followUps] card reply:', e.message));
+  return rows.length;
+}
+
 async function detectMailboxReplies(pool, { agentId, since } = {}) {
   const FU = require('./followUpAutomation');
+  const fromCards = await syncCardReplies(pool, { agentId });
+  const A = ADDR_SQL('e.from_address'), T = `LOWER(BTRIM(l.sent_to_email))`;
   const rows = (await pool.query(
     `SELECT l.id, l.agent_id, l.sent_to_email, l.sent_at, e.sent_at AS reply_at, e.from_address, e.subject, e.body_text
        FROM outreach_logs l
        JOIN LATERAL (SELECT sent_at, from_address, subject, body_text FROM emails e
-                      WHERE e.user_id = l.agent_id AND e.direction = 'received'
-                        AND LOWER(e.from_address) = LOWER(l.sent_to_email) AND e.sent_at > l.sent_at AND COALESCE(e.subject, '') !~* '^(automatic reply|auto[- ]?reply|out of (the )?office|autoreply|auto:|away from)'
+                      WHERE e.user_id = l.agent_id AND e.direction = 'received' AND e.sent_at > l.sent_at
+                        AND ${NOT_AUTO}
+                        AND ( ${A} = ${T}
+                              OR ( COALESCE(l.subject, '') <> '' AND e.subject ~* '^\\s*re\\s*:' AND ${SUBJ_SQL('e.subject')} = ${SUBJ_SQL('l.subject')} ) )
                       ORDER BY e.sent_at ASC LIMIT 1) e ON TRUE
       WHERE l.sent_at IS NOT NULL AND l.replied_at IS NULL AND l.sent_to_email IS NOT NULL
         AND l.sent_at > $1 ${agentId ? 'AND l.agent_id = $2' : ''}
@@ -344,7 +380,7 @@ async function detectMailboxReplies(pool, { agentId, since } = {}) {
     if (await suppression.isSuppressed(pool, l.sent_to_email).then((x) => x.suppressed).catch(() => false)) continue;
     await suppression.onBounce(pool, l, { reason: 'bounced (mailbox)', text: 'permanent failure ' + String(l.bounce_text || '').slice(0, 300) }).catch(() => {});
   }
-  return { replies: n, bounces: b.length };
+  return { replies: n + fromCards, bounces: b.length, fromCards };
 }
 
 // ── WHAT IS DUE ─────────────────────────────────────────────────────────────
@@ -537,6 +573,7 @@ function historyOf(chain, now) {
 }
 
 module.exports = {
+  syncCardReplies, FREE_MAIL,
   refusedRecently, noteRefusal, REFUSAL_REST_DAYS,
   GAP_DAYS, MAX_TOUCHES, REST_DAYS, LOOKBACK_DAYS, BANNED,
   deliverableFor, textOf, reuses, checkFollowUp, materialFor, compose, subjectFor,
