@@ -53,6 +53,8 @@ function openUrl(row) {
 }
 
 async function list(pool, agentId, opts = {}) {
+  // Puts back the replies the reply reader had hidden (replyAutopilot.ensureColumns), once.
+  await require('./replyAutopilot').ensureColumns(pool).catch(() => {});
   const limit = Math.min(Number(opts.limit) || LIMIT, LIMIT);
   const { rows } = await pool.query(
     `SELECT l.id, l.athlete_id, l.brand_name, l.subject, l.body_html, l.sent_at, l.sent_to_email, l.message_id,

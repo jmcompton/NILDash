@@ -2411,7 +2411,7 @@ async function _fillAthlete(pool, ctx, nightFaults) {
             tried.push({ brand: cand.brand_name, result: 'skipped', stage: 'one-athlete', reason: 'already pitched from this agent for ' + _other, lane: cand.lane, places: { found: false }, risk: 'normal' });
             continue;
           } }
-        if (!(await Claims.claimResearch(pool, athleteId, cand.brand_name, ctx.runDate || today()))) {
+        if (!_request && !(await Claims.claimResearch(pool, athleteId, cand.brand_name, ctx.runDate || today()))) {
           say(`${cand.brand_name}: skipped, already researched for ${athleteName} tonight`);
           tried.push({ brand: cand.brand_name, result: 'skipped', reason: Claims.RESEARCHED_TONIGHT_REASON, lane: cand.lane, places: { found: false }, risk: 'normal' });
           continue;
@@ -2718,7 +2718,8 @@ async function _fillAthlete(pool, ctx, nightFaults) {
         } }
       if (cand._verifyTry) {
         // Retried: claimed on its first try tonight.
-      } else if (!(await Claims.claimResearch(pool, athleteId, cand.brand_name, ctx.runDate || today()))) {
+      // A brand the agent asked for by name is tried again when they ask again.
+      } else if (!_request && !(await Claims.claimResearch(pool, athleteId, cand.brand_name, ctx.runDate || today()))) {
         say(`${cand.brand_name}: skipped, already researched for ${athleteName} tonight`);
         tried.push({ brand: cand.brand_name, result: 'skipped', reason: Claims.RESEARCHED_TONIGHT_REASON, lane: cand.lane, places: facts, risk: pre.risk });
         continue;
