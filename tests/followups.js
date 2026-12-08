@@ -203,6 +203,12 @@ const FIRST = '<p>Hi Pat,</p><p>Here is something concrete for FU Bakery: two In
     await P.query(`INSERT INTO outreach_queue (agent_id, athlete_id, slot, brand_key, brand_name, state, outreach_log_id, replied_at, outcome) VALUES ($1, $2, 9, 'fu by hand', 'FU By Hand', 'sent', $3, NOW(), 'replied')`, [AG, ATH, hand]).catch((e) => console.log('   (queue insert: ' + e.message + ')'));
     const nCards = await FUP.syncCardReplies(P, { agentId: AG });
     ok('  a card marked replied by hand marks the email too', nCards >= 1 && !!(await P.query(`SELECT replied_at FROM outreach_logs WHERE id = $1`, [hand])).rows[0].replied_at, nCards);
+    // The words of the reply, even when the email is HTML only or the card was marked by hand.
+    const subH = (await P.query(`SELECT subject FROM outreach_logs WHERE id = $1`, [hand])).rows[0].subject;
+    await P.query(`INSERT INTO emails (id, account_id, thread_id, user_id, direction, from_address, subject, body_text, body_html, sent_at) VALUES ('fu-e14', 'fu-acct', 'fu-th14', $1, 'received', 'pat@byhand-biz.example', $2, NULL, '<div><p>Yes, we are interested.</p><p>Call me Thursday.</p></div>', NOW() - INTERVAL '1 hour')`, [AG, 'Re: ' + subH]);
+    await FUP.detectMailboxReplies(P, { agentId: AG });
+    const ht = (await P.query(`SELECT reply_text, reply_from FROM outreach_logs WHERE id = $1`, [hand])).rows[0];
+    ok('  a reply with no words on file gets them from the mailbox, HTML read as text', /Yes, we are interested\./.test(ht.reply_text || '') && /Call me Thursday/.test(ht.reply_text || '') && !/</.test(ht.reply_text || '') && /byhand-biz/.test(ht.reply_from || ''), ht);
     ok('  and the card route does it at once', /if \(replied && card\.outreach_log_id\)/.test(require('fs').readFileSync(REPO + 'server/index.js', 'utf8'))); }
   // A bounce that landed in the mailbox.
   const mb = await first('mbounce', 'FU Mailbox Bounce', 'gone@fu.example', 6);

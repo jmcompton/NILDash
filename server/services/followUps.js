@@ -262,6 +262,11 @@ async function stopReason(pool, root, chain, opts = {}) {
   chain = chain || await chainOf(pool, root.id);
   if (!root.sent_at) return 'the first email never sent';
   if (chain.some((c) => c.replied_at)) return 'they replied';
+  // An athlete on hold (in the portal, say) gets no follow-ups either, until the hold comes off.
+  if (root.athlete_id) {
+    const h = await pool.query(`SELECT data->>'outreachHold' AS h FROM athletes WHERE id = $1`, [String(root.athlete_id)]).catch(() => ({ rows: [] }));
+    if (h.rows[0] && String(h.rows[0].h) === 'true') return HOLD + 'outreach is on hold for this athlete';
+  }
   const addr = suppression.normalize(root.sent_to_email);
   if (!addr) return 'no address on the first email';
   const sup = await suppression.isSuppressed(pool, addr).catch(() => ({ suppressed: false }));
@@ -345,14 +350,24 @@ async function syncCardReplies(pool, { agentId } = {}) {
   return rows.length;
 }
 
+// The words of a received email: its text part, or its HTML read as text.
+function _replyText(r) {
+  const t = String((r && r.body_text) || '').trim();
+  if (t) return t;
+  const h = String((r && r.body_html) || '');
+  if (!h.trim()) return null;
+  return h.replace(/<(style|script)[\s\S]*?<\/\1>/gi, ' ').replace(/<br\s*\/?>|<\/(p|div|li|tr|h\d)>/gi, '\n').replace(/<[^>]+>/g, ' ')
+    .replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&#39;|&rsquo;/g, "'").replace(/&quot;/g, '"')
+    .replace(/[ \t]+/g, ' ').replace(/\n\s*\n\s*\n+/g, '\n\n').trim() || null;
+}
 async function detectMailboxReplies(pool, { agentId, since } = {}) {
   const FU = require('./followUpAutomation');
   const fromCards = await syncCardReplies(pool, { agentId });
   const A = ADDR_SQL('e.from_address'), T = `LOWER(BTRIM(l.sent_to_email))`;
   const rows = (await pool.query(
-    `SELECT l.id, l.agent_id, l.sent_to_email, l.sent_at, e.sent_at AS reply_at, e.from_address, e.subject, e.body_text
+    `SELECT l.id, l.agent_id, l.sent_to_email, l.sent_at, e.sent_at AS reply_at, e.from_address, e.subject, e.body_text, e.body_html
        FROM outreach_logs l
-       JOIN LATERAL (SELECT sent_at, from_address, subject, body_text FROM emails e
+       JOIN LATERAL (SELECT sent_at, from_address, subject, body_text, body_html FROM emails e
                       WHERE e.user_id = l.agent_id AND e.direction = 'received' AND e.sent_at > l.sent_at
                         AND ${NOT_AUTO}
                         AND ( ${A} = ${T}
@@ -363,8 +378,29 @@ async function detectMailboxReplies(pool, { agentId, since } = {}) {
       ORDER BY l.sent_at`, agentId ? [since || new Date(Date.now() - 120 * DAY), agentId] : [since || new Date(Date.now() - 120 * DAY)]).catch((e) => { console.error('[followUps] reply scan:', e.message); return { rows: [] }; })).rows;
   let n = 0;
   for (const r of rows) {
-    await FU.markReplied(r.id, r.reply_at, { text: r.body_text, from: r.from_address, subject: r.subject, via: 'mailbox' });
+    await FU.markReplied(r.id, r.reply_at, { text: _replyText(r), from: r.from_address, subject: r.subject, via: 'mailbox' });
     n++;
+  }
+  // A REPLY WITH NO WORDS IS NOT A REPLY THE AGENT CAN USE (Dec 8 2026). Jamond
+  // was told "the reply had no text we could read": the email was HTML only,
+  // or the card was marked replied by hand and no email was ever looked for.
+  // Any reply of the last 30 days still without its words gets them from the
+  // mailbox, by the same match as above.
+  const bare = (await pool.query(
+    `SELECT l.id, e.from_address, e.subject, e.body_text, e.body_html
+       FROM outreach_logs l
+       JOIN LATERAL (SELECT from_address, subject, body_text, body_html FROM emails e
+                      WHERE e.user_id = l.agent_id AND e.direction = 'received' AND e.sent_at > l.sent_at
+                        AND ${NOT_AUTO}
+                        AND ( ${A} = ${T}
+                              OR ( COALESCE(l.subject, '') <> '' AND e.subject ~* '^\\s*re\\s*:' AND ${SUBJ_SQL('e.subject')} = ${SUBJ_SQL('l.subject')} ) )
+                      ORDER BY e.sent_at ASC LIMIT 1) e ON TRUE
+      WHERE l.replied_at IS NOT NULL AND l.replied_at > NOW() - INTERVAL '30 days' AND COALESCE(BTRIM(l.reply_text), '') = ''
+        AND l.sent_at IS NOT NULL AND l.sent_to_email IS NOT NULL ${agentId ? 'AND l.agent_id = $1' : ''} LIMIT 200`, agentId ? [agentId] : []).catch((e) => { console.error('[followUps] reply text:', e.message); return { rows: [] }; })).rows;
+  for (const r of bare) {
+    const text = _replyText(r); if (!text) continue;
+    await pool.query(`UPDATE outreach_logs SET reply_text = $2, reply_from = COALESCE(reply_from, $3), reply_subject = COALESCE(reply_subject, $4) WHERE id = $1`,
+      [r.id, text.slice(0, 20000), r.from_address || null, r.subject || null]).catch(() => {});
   }
   // BOUNCES that landed in the mailbox (mailer-daemon / postmaster naming the
   // address): suppressed, and the sequence never starts or stops.
