@@ -71,7 +71,8 @@ const ok = (n, c, g) => { N++; if (c) console.log('  PASS  ' + n); else { F++; c
   console.log('-- it says why when it cannot be done --');
   const why = (reason, extra = {}) => BR.reasonFor('Acme', { tried: [{ brand: 'Acme', reason, ...extra }] });
   ok('no named contact', /does not write to a general inbox/.test(why('no contact name found after all sources')));
-  ok('no verified address', /no email address for them could be verified/.test(why('no verified address for Pat (VP) at acme.com: catch-all domain')));
+  ok('no verified address', /no email address for them could be verified/.test(why('no verified address for Pat (VP) at acme.com: no format verified')));
+  ok('a catch-all is said in plain words', /will not confirm whether any address is real/.test(why('no verified address for Pat (VP) at acme.com: catch-all domain')));
   ok('held back on the second read, with the reason', /held back on a second read: competes with his Nike deal/.test(why('the reviewer sent it back: competes with his Nike deal')));
   ok('our own failure is ours', /on our side/.test(why('owner search failed: timeout', { fault: true })));
   const s4 = await BR.start(P, 'ag', { brand: 'Nowhere Brand', athleteIds: ['azel'] }, deps({ identify: async () => 'x', fill: async () => ({ filled: 0, tried: [{ brand: 'Nowhere Brand', reason: 'no contact name found after all sources' }] }) }));

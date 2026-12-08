@@ -171,12 +171,14 @@ function reasonFor(brand, r) {
   const t = (r && Array.isArray(r.tried) ? r.tried : []).filter((x) => x && AF.neverContactHit({ neverContact: [brand] }, x.brand)).pop() || null;
   const why = String((t && t.reason) || (r && r.note) || '').trim();
   if (/no contact name|no name found/i.test(why)) return `No marketing or partnerships contact could be found at ${brand} by name. NILDash does not write to a general inbox.`;
+  if (/catch-all/i.test(why)) return `NILDash found the right person at ${brand}, but ${brand}'s email system will not confirm whether any address is real, so it could not be sure the pitch would reach them. Nothing was written.`;
   if (/catch-all|no verified|could not be verified|no format|no address/i.test(why)) return `A contact was found at ${brand}, but no email address for them could be verified, so nothing was written.`;
   if (/reviewer sent it back/i.test(why)) return `The pitch was written and then held back on a second read: ${why.replace(/^.*reviewer sent it back:\s*/i, '')}`;
   if (/could not write the middle|returned nothing usable/i.test(why)) return `The pitch to ${brand} was written twice and both drafts said something that is not on the athlete's record, so it was held back. Nothing was sent. Try again, or add the missing detail to the athlete's profile.`;
   if (/on hold/i.test(why)) return 'Outreach is on hold for that athlete.';
   if (/never-contact|already works with/i.test(why)) return `${brand} is on your list of brands you already work with.`;
   if (t && t.fault) return `Something on our side failed while researching ${brand}. Try again in a few minutes.`;
+  if (/already researched/i.test(why)) return `${brand} was already tried for this athlete today and nothing has changed since. Nothing was written.`;
   return why ? `${brand} could not be pitched: ${tidy(why, 240)}.` : `${brand} could not be pitched this time. Nothing was sent.`;
 }
 
@@ -226,7 +228,7 @@ async function work(pool, agentId, id, pre, deps) {
     return finish(pool, id, 'ready', `A pitch to ${brand} for ${lead.name}${who ? ', written to ' + who : ''}, is waiting for your approval.${lead._chosenWhy ? ' Chosen because: ' + lead._chosenWhy : ''}${more}`,
       { athleteId: lead.id, athleteName: lead.name, contact: who, waiting, detail: { channel: card.channel || null } });
   }
-  return finish(pool, id, 'not_possible', reasonFor(brand, r), { athleteId: lead.id, athleteName: lead.name, waiting, detail: { note: r && r.note, tried: ((r && r.tried) || []).slice(-3) } });
+  return finish(pool, id, 'not_possible', reasonFor(brand, r), { athleteId: lead.id, athleteName: lead.name, waiting, detail: { ident, note: r && r.note, tried: ((r && r.tried) || []).slice(-3) } });
 }
 
 // The night's own fill, for one athlete, with the request as the whole slate.

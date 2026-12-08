@@ -81,7 +81,7 @@ async function _oneAddress({ pool, person, cand, agentId, athleteId, more, noAlt
   try {
     const deps = { ...EF.liveDeps(pool, { agentId, athleteId, business: cand.brand_name, source: 'nightly' }), corporate: null };
     fin = await EF.finishLadder({ ladder, out: { website: cand.website || null }, ig: null, brand: cand.brand_name, region: '', place: null,
-      more: !!more, smart: false, allowGeneral: false, validOnly: true }, deps);
+      more: !!more, smart: false, allowGeneral: false, validOnly: true, altDomains: (cand && cand.altDomains) || undefined }, deps);
   } catch (e) {
     return { ok: false, stage: 'email', fault: e.message, why: 'the email finder failed on our side: ' + e.message };
   }
