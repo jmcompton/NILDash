@@ -39,11 +39,11 @@ const MAX_PER_DAY = parseInt(process.env.BRAND_REQUEST_MAX_PER_DAY, 10) || 15;
 let _table = null;
 function ensureTable(pool) {
   if (_table) return _table;
-  _table = pool.query(`CREATE TABLE IF NOT EXISTS brand_requests (
+  _table = pool.query(`CREATE TABLE IF NOT EXISTS agent_brand_asks (
       id TEXT PRIMARY KEY, agent_id TEXT NOT NULL, brand TEXT NOT NULL, athlete_ids JSONB NOT NULL DEFAULT '[]'::jsonb,
       status TEXT NOT NULL DEFAULT 'working', message TEXT, athlete_id TEXT, athlete_name TEXT, contact TEXT, waiting JSONB NOT NULL DEFAULT '[]'::jsonb,
       detail JSONB, asked_by TEXT, created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), done_at TIMESTAMPTZ)`)
-    .then(() => pool.query(`CREATE INDEX IF NOT EXISTS brand_requests_agent_idx ON brand_requests (agent_id, created_at DESC)`))
+    .then(() => pool.query(`CREATE INDEX IF NOT EXISTS agent_brand_asks_agent_idx ON agent_brand_asks (agent_id, created_at DESC)`))
     .catch((e) => { _table = null; throw e; });
   return _table;
 }
@@ -142,19 +142,19 @@ async function choose(brand, roster, deps = {}) {
 
 async function get(pool, agentId, id) {
   await ensureTable(pool);
-  const r = (await pool.query(`SELECT * FROM brand_requests WHERE id = $1 AND agent_id = $2`, [String(id), String(agentId)])).rows[0];
+  const r = (await pool.query(`SELECT * FROM agent_brand_asks WHERE id = $1 AND agent_id = $2`, [String(id), String(agentId)])).rows[0];
   return r ? view(r) : null;
 }
 async function list(pool, agentId, n = 10) {
   await ensureTable(pool);
-  return (await pool.query(`SELECT * FROM brand_requests WHERE agent_id = $1 ORDER BY created_at DESC LIMIT $2`, [String(agentId), Math.min(50, n)])).rows.map(view);
+  return (await pool.query(`SELECT * FROM agent_brand_asks WHERE agent_id = $1 ORDER BY created_at DESC LIMIT $2`, [String(agentId), Math.min(50, n)])).rows.map(view);
 }
 function view(r) {
   return { id: r.id, brand: r.brand, status: r.status, message: r.message || null, athlete: r.athlete_name || null, contact: r.contact || null,
     waiting: Array.isArray(r.waiting) ? r.waiting : [], at: r.created_at, doneAt: r.done_at || null };
 }
 const finish = (pool, id, status, message, extra = {}) => pool.query(
-  `UPDATE brand_requests SET status = $2, message = $3, athlete_id = COALESCE($4, athlete_id), athlete_name = COALESCE($5, athlete_name), contact = $6, waiting = $7::jsonb, detail = $8::jsonb, done_at = NOW() WHERE id = $1`,
+  `UPDATE agent_brand_asks SET status = $2, message = $3, athlete_id = COALESCE($4, athlete_id), athlete_name = COALESCE($5, athlete_name), contact = $6, waiting = $7::jsonb, detail = $8::jsonb, done_at = NOW() WHERE id = $1`,
   [id, status, tidy(message, 600), extra.athleteId || null, extra.athleteName || null, extra.contact || null, JSON.stringify(extra.waiting || []), JSON.stringify(extra.detail || null)]);
 
 // Why the pipeline did not produce a card, in the agent's words.
@@ -174,12 +174,12 @@ function reasonFor(brand, r) {
 // deps: { fill(pool, agentId, athlete, cand, brand), oneShot, facts, roster, sync }
 async function start(pool, agentId, body = {}, deps = {}) {
   await ensureTable(pool);
-  const today = (await pool.query(`SELECT COUNT(*)::int AS n FROM brand_requests WHERE agent_id = $1 AND created_at > NOW() - INTERVAL '24 hours'`, [String(agentId)])).rows[0].n;
+  const today = (await pool.query(`SELECT COUNT(*)::int AS n FROM agent_brand_asks WHERE agent_id = $1 AND created_at > NOW() - INTERVAL '24 hours'`, [String(agentId)])).rows[0].n;
   if (today >= MAX_PER_DAY) return { ok: false, status: 429, error: `That is ${MAX_PER_DAY} brand requests today. More tomorrow.` };
   const pre = await precheck(pool, agentId, body, deps);
   if (!pre.ok) return pre;
   const id = 'br_' + Date.now().toString(36) + '_' + require('crypto').randomBytes(3).toString('hex');
-  await pool.query(`INSERT INTO brand_requests (id, agent_id, brand, athlete_ids, asked_by) VALUES ($1, $2, $3, $4::jsonb, $5)`,
+  await pool.query(`INSERT INTO agent_brand_asks (id, agent_id, brand, athlete_ids, asked_by) VALUES ($1, $2, $3, $4::jsonb, $5)`,
     [id, String(agentId), pre.brand, JSON.stringify(pre.athletes.map((a) => a.id)), body.askedBy || null]);
   const job = work(pool, agentId, id, pre, deps).catch(async (e) => {
     console.error('[brand-request] ' + id + ': ' + e.message);
@@ -192,7 +192,7 @@ async function start(pool, agentId, body = {}, deps = {}) {
 async function work(pool, agentId, id, pre, deps) {
   const ident = await identify(pre.brand, deps);
   const brand = ident.name;
-  if (brand !== pre.brand) await pool.query(`UPDATE brand_requests SET brand = $2 WHERE id = $1`, [id, brand]).catch(() => {});
+  if (brand !== pre.brand) await pool.query(`UPDATE agent_brand_asks SET brand = $2 WHERE id = $1`, [id, brand]).catch(() => {});
   let athletes = pre.athletes.slice();
   if (!athletes.length) {
     const pick = await choose(brand, pre.roster, { oneShot: deps.oneShot || ((p, s, mt) => { const ai = require('../ai'); return require('../scanMeter').label({ site: 'brand-request.choose', agentId }, () => ai.oneShot(p, s, mt, ai.MODEL_FAST)); }) });
