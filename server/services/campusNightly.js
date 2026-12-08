@@ -521,7 +521,11 @@ function formatEstimate(e) {
 async function tick(pool, now = new Date()) {
   const c = centralNow(now);
   if (c.hour < WINDOW_START_HOUR || c.hour >= WINDOW_END_HOUR) return { ran: [] };
-  if (String(process.env.UNIVERSITY_NIGHTLY || 'on').toLowerCase() === 'off') return { ran: [], off: true };
+  // Dec 8 2026: OFF unless UNIVERSITY_NIGHTLY=on. With no university paying,
+  // the nightly run wrote sponsor pitches for every team in the system: 1,385
+  // writer calls in 36 hours, a quarter of the API bill. A demo still builds
+  // its cards on demand.
+  if (String(process.env.UNIVERSITY_NIGHTLY || 'off').toLowerCase() !== 'on') return { ran: [], off: true };
   const ran = [];
   for (const id of await universitiesDue(pool)) {
     if (await ranTonight(pool, id, c.date)) continue;

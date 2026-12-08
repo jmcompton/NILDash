@@ -1422,7 +1422,7 @@ async function _fillAthlete(pool, ctx, nightFaults) {
   const _triedAll = async () => [...(await _recentlyTried()), ...(await _othersBrands()), ...(await BR.unreachable(pool)), ...(_facts.neverContact || []), ...(_facts.foundBlocked || []), ...(_judgment.prefs.never || [])];
   const _reachableBrands = async () => BR.reachable(pool);
   let _proHeld = [];
-  const _proOneShot = !_proAthlete ? null : (prompt, system, maxTok) => require('../scanMeter').label({ site: 'pro-brands', agentId, athleteId }, () => ai.oneShot(prompt, system, maxTok, ai.MODEL_GEN));
+  const _proOneShot = !_proAthlete ? null : (prompt, system, maxTok) => require('../scanMeter').label({ site: 'pro-brands', agentId, athleteId }, () => ai.oneShot(prompt, system, maxTok, ai.MODEL_FAST));
   const _recentlyTried = async () => (await pool.query(
     `SELECT DISTINCT brand_key FROM research_claims WHERE athlete_id = $1 AND night::text >= to_char(NOW() - INTERVAL '21 days', 'YYYY-MM-DD')`,
     [String(athleteId)]).catch(() => ({ rows: [] }))).rows.map((r) => r.brand_key).filter(Boolean);
@@ -1827,7 +1827,10 @@ async function _fillAthlete(pool, ctx, nightFaults) {
   // SOCIAL_ROUNDS asks per fill. Not for a high school athlete, whose pitches
   // stay with hometown businesses.
   let _socialRounds = 0;
-  const _brandOneShot = (prompt, system, maxTok) => require('../scanMeter').label({ site: 'pro-brands', agentId, athleteId }, () => ai.oneShot(prompt, system, maxTok, ai.MODEL_GEN));
+  // Dec 8 2026 (JohnMark: "find another API that does it cheaper"): the brand
+  // picker and the second read run on the cheap tier (services/deepseek routes
+  // it), not Sonnet. The fit judge and the reviewer still check every pick.
+  const _brandOneShot = (prompt, system, maxTok) => require('../scanMeter').label({ site: 'pro-brands', agentId, athleteId }, () => ai.oneShot(prompt, system, maxTok, ai.MODEL_FAST));
   async function socialFallback() {
     if (!_mix || _proAthlete || dry || _retrying || _socialRounds >= SOCIAL_ROUNDS) return [];
     if (/high\s*school|highschool/i.test(String((ctx.athleteRow || {}).athleteType || ''))) return [];
@@ -2484,7 +2487,7 @@ async function _fillAthlete(pool, ctx, nightFaults) {
         { const PR = require('../services/pitchReview');
           if (PR.ON() && ppitch && !ppitch.skipped && ppitch.message) {
             const _rv = await PR.review({ athlete: _fitAthlete, business: { name: cand.brand_name, category: cand.businessCategory || cand.category || null }, message: ppitch.message, facts: _facts, judgment: _fitAthlete._lessons, senderName: ctx.agentName || null },
-              { oneShot: (p2, sys, mt) => scanMeter.label({ site: 'pitch.review', agentId, athleteId, brand: cand.brand_name }, () => ai.oneShot(p2, sys, mt, ai.MODEL_GEN)) });
+              { oneShot: (p2, sys, mt) => scanMeter.label({ site: 'pitch.review', agentId, athleteId, brand: cand.brand_name }, () => ai.oneShot(p2, sys, mt, ai.MODEL_FAST)) });
             if (!_rv.ok) { say(`${cand.brand_name}: the reviewer sent it back: ${_rv.why}`); ppitch = { skipped: true, reason: 'the reviewer sent it back: ' + _rv.why, reviewer: true }; }
           } }
         if (ppitch && ppitch.skipped && ppitch.error) {
@@ -3171,7 +3174,7 @@ async function _fillAthlete(pool, ctx, nightFaults) {
       { const PR = require('../services/pitchReview');
           if (PR.ON() && pitch && !pitch.skipped && pitch.message) {
             const _rv = await PR.review({ athlete: _fitAthlete, business: { name: cand.brand_name, category: cand.businessCategory || cand.category || null }, message: pitch.message, facts: _facts, judgment: _fitAthlete._lessons, senderName: ctx.agentName || null },
-              { oneShot: (p2, sys, mt) => scanMeter.label({ site: 'pitch.review', agentId, athleteId, brand: cand.brand_name }, () => ai.oneShot(p2, sys, mt, ai.MODEL_GEN)) });
+              { oneShot: (p2, sys, mt) => scanMeter.label({ site: 'pitch.review', agentId, athleteId, brand: cand.brand_name }, () => ai.oneShot(p2, sys, mt, ai.MODEL_FAST)) });
             if (!_rv.ok) { say(`${cand.brand_name}: the reviewer sent it back: ${_rv.why}`); pitch = { skipped: true, reason: 'the reviewer sent it back: ' + _rv.why, reviewer: true }; }
           } }
       if (pitch && pitch.skipped && pitch.error) {
