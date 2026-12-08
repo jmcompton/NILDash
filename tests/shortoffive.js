@@ -102,6 +102,18 @@ const AT = (hh, mm) => Date.parse(`${DAY}T${String(hh + 5).padStart(2, '0')}:${S
   ok(mine3.length === 0, 'when every athlete holds five verified, nobody of ours is listed', mine3);
   if (r3.report.short.length === 0) ok(r3.status === 'clear' && sent.length === sentBefore, '  and a morning with nobody short sends nothing', r3.status);
 
+  // Dec 8 2026: the email never arrived, and it only reported.
+  { const src = require('fs').readFileSync(require('path').join(__dirname, '..', 'server/services/shortOfFive.js'), 'utf8');
+    ok(/alertTo\(process\.env\.ADMIN_ALERT_EMAIL \|\| process\.env\.ADMIN_EMAIL \|\| 'johnmarkcompton@gmail\.com'\)/.test(src), 'the email has somewhere to go even with no address in the environment');
+    await P.query(`UPDATE users SET managed_since = NOW() WHERE id = $1`, [AG]).catch(() => {});
+    const calls = [];
+    const st = await S5.secondTry(P, { short: [{ agentId: AG, athleteId: 's5-x1', athlete: 'One', agent: 'A' }, { agentId: 'not-managed', athleteId: 's5-x2', athlete: 'Two', agent: 'B' }, { agentId: AG, athleteId: 's5-x3', athlete: 'Three', agent: 'A' }] },
+      { fill: async (p, ag, ath) => { calls.push(ath); if (ath === 's5-x3') throw new Error('boom'); return { filled: 2 }; } });
+    ok(calls.join(',') === 's5-x1,s5-x3' && st.tried === 2 && st.added === 2, 'short athletes on accounts we run are filled once more; a free account is not', { calls, st });
+    ok(st.athletes.find((x) => x.athlete === 'Three').error === 'boom', '  one failure does not stop the rest');
+    ok((await S5.secondTry(P, { short: [] }, { fill: async () => { calls.push('never'); } })).tried === 0 && !calls.includes('never'), '  nobody short, nothing run');
+    ok(/status = 'retrying'/.test(src) && /second = await secondTry\(pool, report, opts\)/.test(src) && /Second try this morning/.test(src), '  the second try runs before the email and the email says what it added'); }
+
   delete process.env.EMAIL_FIVE_ON;
   await clean();
   console.log(`\n${N - F}/${N} passed`);

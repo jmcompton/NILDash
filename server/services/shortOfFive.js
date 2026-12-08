@@ -25,7 +25,13 @@ const FIVE = 5;
 const FROM_MINUTE = 5 * 60 + 30;   // 5:30am Central
 const UNTIL_HOUR = 12;
 const MAX_ATTEMPTS = 4;
-const TO = () => process.env.ADMIN_ALERT_EMAIL || process.env.ADMIN_EMAIL || '';
+// Dec 8 2026: THIS EMAIL NEVER ARRIVED. The destination was read from the
+// environment only, while the app itself falls back to the founder's address
+// when ADMIN_EMAIL is not set (index.js). With it unset this threw "no alert
+// destination" every morning and gave up, on the morning one account got 0 of
+// 50. It now uses the same fallback, and goes to every founder address the
+// reply alert goes to (services/managedClients.alertTo), which is known to arrive.
+const TO = () => require('./managedClients').alertTo(process.env.ADMIN_ALERT_EMAIL || process.env.ADMIN_EMAIL || 'johnmarkcompton@gmail.com');
 const FROM = () => process.env.ADMIN_ALERT_FROM || process.env.NIGHTLY_DIGEST_FROM || 'NILDash <noreply@mynildash.com>';
 
 async function ensureTable(pool) {
@@ -150,7 +156,7 @@ async function collect(pool, { now } = {}) {
           tier: d.loop.mix.tier, seat: b.seat, brand: b.brand, contact: b.contact || null, email: b.email || null, why: b.why || null });
       }
       if (h.verified >= FIVE) continue;
-      short.push({ agent: run.agent_name || run.agent_id, athlete: d.athleteName || d.athleteId, athleteId: d.athleteId,
+      short.push({ agent: run.agent_name || run.agent_id, agentId: run.agent_id, athlete: d.athleteName || d.athleteId, athleteId: d.athleteId,
         verified: h.verified, placedTonight: d.filled || 0, reason: reasonFor(d, h, run) });
     }
   }
@@ -251,17 +257,68 @@ async function _send(msg) {
   return r;
 }
 
+// ── A SECOND TRY BEFORE THE EMAIL (Dec 8 2026) ──────────────────────────────
+// JohnMark: "We need 5 a day no matter what." The morning email only reported
+// who was short. Now, before it is written, every short athlete on an account
+// we run for the client (managed_since) or that pays is filled once more, one
+// at a time, inside a time limit. The email then says what the second try
+// added and who is still short. deps.fill(pool, agentId, athleteId) for tests.
+const SECOND_TRY_MAX = parseInt(process.env.SHORT_FIVE_RETRY_MAX, 10) || 30;
+const SECOND_TRY_MS = (parseInt(process.env.SHORT_FIVE_RETRY_MINUTES, 10) || 40) * 60 * 1000;
+async function secondTry(pool, report, deps = {}) {
+  const out = { tried: 0, added: 0, athletes: [] };
+  const short = (report.short || []).filter((x) => x.agentId && x.athleteId);
+  if (!short.length) return out;
+  const ids = [...new Set(short.map((x) => x.agentId))];
+  const ok = new Set((await pool.query(
+    `SELECT id FROM users WHERE id = ANY($1::text[]) AND (managed_since IS NOT NULL OR subscription_status = 'active')`, [ids])
+    .catch(() => ({ rows: [] }))).rows.map((r) => r.id));
+  const fill = deps.fill || ((p, agentId, athleteId) => require('./skipReplace').runNow(p, agentId, athleteId));
+  const t0 = Date.now();
+  for (const x of short) {
+    if (!ok.has(x.agentId)) continue;
+    if (out.tried >= SECOND_TRY_MAX || Date.now() - t0 > (deps.maxMs || SECOND_TRY_MS)) break;
+    out.tried++;
+    try {
+      const r = await fill(pool, x.agentId, x.athleteId);
+      const n = Number(r && r.filled) || 0;
+      out.added += n; out.athletes.push({ athlete: x.athlete, agent: x.agent, added: n });
+    } catch (e) { console.error('[short-of-five] second try for ' + x.athlete + ': ' + e.message); out.athletes.push({ athlete: x.athlete, agent: x.agent, added: 0, error: e.message }); }
+  }
+  return out;
+}
+
 // One tick. opts: { now, send (tests), force (ignore the switch and the time) }
 async function runOnce(pool, opts = {}) {
   if (!opts.force && process.env.EMAIL_FIVE_ON !== '1' && !HP.ON() && !require('./salesAutopilot').ON()) return { skipped: 'EMAIL_FIVE_ON is not set' };   // nor HUNTER_PACE_ON, nor SALES_AUTOPILOT_ON
   if (!opts.force && !windowOpen(opts.now)) return { skipped: 'before 5:30am Central' };
   await ensureTable(pool);
-  const report = await collect(pool, opts);
+  let report = await collect(pool, opts);
   const day = report.runDate;
-  const prior = (await pool.query(`SELECT status, attempts FROM short_five_alerts WHERE alert_date = $1`, [day])).rows[0];
+  let prior = (await pool.query(`SELECT status, attempts, created_at FROM short_five_alerts WHERE alert_date = $1`, [day])).rows[0];
   if (prior && ['sent', 'clear', 'sending'].includes(prior.status)) return { skipped: 'already ' + prior.status, report };
+  // The second try runs once a day, claimed first so two ticks do not both run
+  // it. A claim left behind by a restart is taken over after an hour.
+  if (prior && prior.status === 'retrying' && Date.now() - new Date(prior.created_at).getTime() < 60 * 60 * 1000) return { skipped: 'second try running', report };
+  let second = null;
+  if ((!prior || prior.status === 'retrying') && (report.short || []).length && opts.secondTry !== false) {
+    const c = await pool.query(`INSERT INTO short_five_alerts (alert_date, status, athletes, attempts) VALUES ($1, 'retrying', $2, 0)
+      ON CONFLICT (alert_date) DO UPDATE SET status = 'retrying', created_at = NOW() WHERE short_five_alerts.status = 'retrying' RETURNING status`, [day, report.short.length]);
+    if (!c.rowCount) return { skipped: 'claimed elsewhere', report };
+    second = await secondTry(pool, report, opts).catch((e) => { console.error('[short-of-five] second try: ' + e.message); return null; });
+    report = await collect(pool, opts);
+    report.second = second;
+    await pool.query(`UPDATE short_five_alerts SET status = 'failed', attempts = 0 WHERE alert_date = $1 AND status = 'retrying'`, [day]);
+    prior = { status: 'failed', attempts: 0 };
+  }
   if (prior && prior.status === 'failed' && prior.attempts >= MAX_ATTEMPTS) return { skipped: 'gave up', report };
   const msg = render(report);
+  if (second && second.tried) {
+    const line = `Second try this morning: ${second.tried} short athlete${second.tried === 1 ? '' : 's'} run again, ${second.added} more pitch${second.added === 1 ? '' : 'es'} written.`
+      + (second.athletes.filter((x) => x.added).length ? ' Helped: ' + second.athletes.filter((x) => x.added).map((x) => `${x.athlete} +${x.added}`).join(', ') + '.' : '');
+    msg.text = line + '\n\n' + (msg.text || '');
+    if (msg.html) msg.html = `<p style="font:14px sans-serif"><b>${line.replace(/[<>&]/g, '')}</b></p>` + msg.html;
+  }
   if (!needsEmail(report)) {
     await pool.query(`INSERT INTO short_five_alerts (alert_date, status, athletes, subject) VALUES ($1, 'clear', 0, $2)
       ON CONFLICT (alert_date) DO NOTHING`, [day, msg.subject]);
@@ -284,4 +341,4 @@ async function runOnce(pool, opts = {}) {
   }
 }
 
-module.exports = { runOnce, collect, render, reasonFor, needsEmail, windowOpen, centralMinutes, ensureTable, cacheModeOf, FIVE };
+module.exports = { secondTry, runOnce, collect, render, reasonFor, needsEmail, windowOpen, centralMinutes, ensureTable, cacheModeOf, FIVE };

@@ -14637,6 +14637,13 @@ app.get('/admin/results', async (req, res) => {
   } catch (e) { console.error('[admin/results]', e.message); res.status(500).type('text').send('results page failed: ' + e.message); }
 });
 
+// Is it safe to deploy, and did the deploy work (services/smoke). Read-only.
+app.get('/api/admin/smoke', async (req, res) => {
+  if (!(await _statusAdminOk(req))) return res.status(403).json({ error: 'Forbidden' });
+  try { res.set('Cache-Control', 'no-store').json(await require('./services/smoke').run(store.pool, { fillRuns: _qFillRuns })); }
+  catch (e) { res.status(500).json({ ok: false, error: e.message }); }
+});
+
 // An existing, empty account joins an owner's team (services/teamSeats.attach).
 app.post('/api/admin/team/attach', async (req, res) => {
   if (!(await _statusAdminOk(req))) return res.status(403).json({ error: 'Forbidden' });
