@@ -56,7 +56,7 @@ async function list(pool) {
       `SELECT subject, body_html, sent_at, COALESCE(touch_no, 1) AS touch FROM outreach_logs
         WHERE (id = $1 OR parent_id = $1) AND sent_at IS NOT NULL ORDER BY sent_at`, [r.parent_id])).rows;
     out.push({ id: r.id, agent: r.agent_name, agentId: r.agent_id, managed: !!r.managed_since, athlete: r.athlete_name, business: r.brand_name, to: r.sent_to_email,
-      touch: Number(r.touch_no), last: Number(r.touch_no) >= 3, subject: r.subject, body: textOf(r.body_html), writtenBy: /follow-up-ai/.test(r.angle_key || '') ? 'the writer' : 'fixed wording',
+      touch: Number(r.touch_no), last: Number(r.touch_no) >= 3, subject: r.subject, body: textOf(r.body_html), writtenBy: /follow-up-nudge/.test(r.angle_key || '') ? 'nudge' : /follow-up-ai/.test(r.angle_key || '') ? 'the writer' : 'fixed wording',
       writtenAt: r.created_at, earlier: earlier.map((e) => ({ touch: Number(e.touch), sentAt: e.sent_at, subject: e.subject, body: textOf(e.body_html) })) });
   }
   return out;
@@ -107,11 +107,36 @@ async function rewrite(pool, id, deps = {}) {
   if (!root) return { ok: false, status: 404, error: 'The first email is gone.' };
   const earlier = (await FU.chainOf(pool, root.id)).filter((c) => c.sent_at).map((c) => c.body_html);
   const m = await FU.materialFor(pool, root);
-  const ai = await require('./followUpWriter').write(m, Number(r.touch_no), earlier.map(FU.textOf).concat([FU.textOf(r.body_html)]), { ...(deps.aiDeps || {}),
-    check: (html) => FU.checkFollowUp({ subject: r.subject, body: html, earlier, touch: r.touch_no }) });
-  if (!ai) return { ok: false, status: 502, error: 'The writer could not produce a better one just now. Edit it by hand or try again.' };
-  await pool.query(`UPDATE outreach_logs SET body_html = $2, angle_key = 'follow-up-ai', updated_at = NOW() WHERE id = $1 AND status = 'founder_review'`, [r.id, ai.html]);
-  return { ok: true, id: r.id, body: ai.text };
+  // Another wording of the nudge: the next one after what is there now.
+  const cur = FU.textOf(r.body_html);
+  const tt = Number(r.touch_no) >= FU.MAX_TOUCHES ? 3 : 2;
+  const now = FU.NUDGES[tt].findIndex((f) => cur.includes(f({ ath: (m.athlete && m.athlete.name) || 'my athlete', athFirst: (m.athlete && m.athlete.first) || '', brand: m.brand }).slice(0, 25)));
+  const n = FU.nudge(m, r.touch_no, earlier, { seed: deps.seed || (root.id + ':' + Date.now()), skip: now >= 0 ? now : null });
+  if (!n) return { ok: false, status: 502, error: 'No other wording clears the checks for this one. Edit it by hand.' };
+  await pool.query(`UPDATE outreach_logs SET body_html = $2, angle_key = 'follow-up-nudge', updated_at = NOW() WHERE id = $1 AND status = 'founder_review'`, [r.id, n.html]);
+  return { ok: true, id: r.id, body: n.text };
+}
+
+// EVERY FOLLOW-UP WAITING ON HIM, REWRITTEN AS A NUDGE (Dec 8 2026). Only
+// ones he has not edited or approved; nothing is sent.
+async function rewriteAll(pool) {
+  await ensureColumns(pool);
+  const FU = require('./followUps');
+  const rows = (await pool.query(`SELECT * FROM outreach_logs WHERE status = 'founder_review' AND sent_at IS NULL ORDER BY created_at`)).rows;
+  let done = 0; const failed = [];
+  for (const r of rows) {
+    try {
+      const root = (await pool.query(`SELECT * FROM outreach_logs WHERE id = $1`, [r.parent_id])).rows[0];
+      if (!root) { failed.push({ id: r.id, why: 'first email gone' }); continue; }
+      const earlier = (await FU.chainOf(pool, root.id)).filter((c) => c.sent_at).map((c) => c.body_html);
+      const m = await FU.materialFor(pool, root);
+      const n = FU.nudge(m, r.touch_no, earlier, { seed: root.id });
+      if (!n) { failed.push({ id: r.id, why: 'no wording cleared the checks' }); continue; }
+      const u = await pool.query(`UPDATE outreach_logs SET body_html = $2, angle_key = 'follow-up-nudge', updated_at = NOW() WHERE id = $1 AND status = 'founder_review' AND sent_at IS NULL`, [r.id, n.html]);
+      done += u.rowCount;
+    } catch (e) { failed.push({ id: r.id, why: e.message }); }
+  }
+  return { ok: true, total: rows.length, rewritten: done, failed };
 }
 
 async function count(pool) {
@@ -119,4 +144,4 @@ async function count(pool) {
   return Number((await pool.query(`SELECT COUNT(*)::int AS n FROM outreach_logs WHERE status = 'founder_review' AND sent_at IS NULL`)).rows[0].n);
 }
 
-module.exports = { ON, ensureColumns, pullBack, list, approve, skip, rewrite, count, htmlOf };
+module.exports = { ON, ensureColumns, pullBack, list, approve, skip, rewrite, rewriteAll, count, htmlOf };

@@ -118,7 +118,7 @@ const FIRST = '<p>Hi Pat,</p><p>Here is something concrete for FU Bakery: two In
   const body2 = FUP.textOf(t2.body_html);
   ok('A FOLLOW-UP NEVER REUSES THE FIRST EMAIL: the first email already offered the deliverable, so the follow-up does not repeat it',
     !FUP.reuses(t2.body_html, [FIRST]) && !/two Instagram posts and one in-store meet-up/.test(body2) && !/Here is something concrete/.test(body2), body2);
-  ok('  and adds something the first did not: the athlete record on file', /hit \.340 with 9 home runs/.test(body2), body2);
+  ok('  and is a short nudge back to the first email: the athlete by name, no new idea', /Fay Player/.test(body2) && (body2.match(/\S+/g) || []).length < 70 && !/One simple way|one idea/i.test(body2), body2);
   const fresh = FUP.compose({ contactFirst: 'Lee', brand: 'FU Gym', category: 'gym', athlete: { name: 'Fay Player', first: 'Fay' }, deliverable: FUP.deliverableFor('gym'), nearby: null, agentFirst: 'Jo', signature: {} }, 2, []);
   ok('  with nothing used yet, touch 2 leads with a concrete deliverable and a count', /four short training videos/.test(fresh.text) && fresh.material.includes('deliverable'), fresh.text);
   const bare = FUP.compose({ contactFirst: null, brand: 'FU Gym', category: 'gym', athlete: { name: 'Fay Player', first: 'Fay' }, deliverable: FUP.deliverableFor('gym'), nearby: null, agentFirst: 'Jo', signature: {} }, 2, [fresh.html]);
@@ -141,7 +141,7 @@ const FIRST = '<p>Hi Pat,</p><p>Here is something concrete for FU Bakery: two In
   ok('touch 3 is written 7 days after touch 2', run3.written.some((w) => w.id === due + '-t3') && t3 && Number(t3.touch_no) === 3, run3);
   const body3 = FUP.textOf(t3 && t3.body_html);
   ok('  the last touch is the easiest to say no to', /tell me and I will stop/i.test(body3) && /\(last note\)$/.test(t3.subject), body3);
-  ok('  and adds something new again: a smaller way to start', /one post and one visit/.test(body3), body3);
+  ok('  and is short, by name, with an easy no', /Fay Player/.test(body3) && (body3.match(/\S+/g) || []).length < 70, body3);
   ok('  IT NAMES NO OTHER BUSINESS: the market holds a climbing gym, and the follow-up does not offer a night with it', !/FU Climbing Gym/.test(body3) && !/joint night|another local spot/i.test(body3), body3);
   ok('  a body carrying the old tie-in line is refused, and so is a near-empty one', FUP.checkFollowUp({ subject: 'Re: x', body: '<p>Hi Pat,</p><p>One more idea: a joint night with 10th Street Hardware nearby, where Fay brings customers to both. If this is not for you, tell me and I will stop.</p>', earlier: [], touch: 3 }).some((p) => /another business/.test(p))
     && FUP.checkFollowUp({ subject: 'Re: x', body: '<p>Hi,</p><p>Jo</p>', earlier: [], touch: 2 }).some((p) => /almost nothing/.test(p)));
@@ -152,7 +152,7 @@ const FIRST = '<p>Hi Pat,</p><p>Here is something concrete for FU Bakery: two In
   ok('  an old-style draft is refused at send', /old way/.test(await FUP.stopForSend(P, (await P.query(`SELECT * FROM outreach_logs WHERE id = $1`, [due + '-t3'])).rows[0]) || ''));
   const rerun = await FUP.run(P, { agentId: AG });
   const t3b = (await P.query(`SELECT * FROM outreach_logs WHERE id = $1`, [due + '-t3'])).rows[0];
-  ok('  and is rewritten the new way, back as a draft to approve', rerun.written.some((w) => w.id === due + '-t3') && t3b.status === 'draft' && !t3b.approved_at && /one post and one visit/.test(FUP.textOf(t3b.body_html)) && !/joint night/.test(t3b.body_html), [rerun.written, t3b.status]);
+  ok('  and is rewritten the new way, back as a draft to approve', rerun.written.some((w) => w.id === due + '-t3') && t3b.status === 'draft' && !t3b.approved_at && /tell me and I will stop/i.test(FUP.textOf(t3b.body_html)) && !/joint night/.test(t3b.body_html), [rerun.written, t3b.status]);
   ok('  reusing neither earlier touch', !FUP.reuses(t3.body_html, [FIRST, (await P.query(`SELECT body_html FROM outreach_logs WHERE id = $1`, [due + '-t2'])).rows[0].body_html]));
   await P.query(`UPDATE outreach_logs SET status = 'sent', sent_at = NOW() - INTERVAL '1 day', approved_at = NOW() - INTERVAL '1 day' WHERE id = $1`, [due + '-t3']);
   await P.query(`UPDATE outreach_logs SET sent_at = NOW() - INTERVAL '9 days' WHERE id = $1`, [due + '-t2']);

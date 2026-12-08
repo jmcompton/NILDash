@@ -52,6 +52,27 @@ textarea { width: 100%; min-height: 190px; border: 1px solid var(--line-2); back
 .msg { font-size: 13px; color: var(--muted); } .msg.err { color: var(--late); } .msg.ok { color: var(--accent); font-weight: 600; }
 .empty { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 28px 16px; text-align: center; color: var(--muted); }
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.agents { display: flex; gap: 8px; flex-wrap: wrap; margin: 0 0 18px; }
+.agent { display: inline-flex; align-items: center; gap: 8px; border: 1px solid var(--line-2); background: var(--panel); border-radius: 999px; padding: 7px 14px; cursor: pointer; font-weight: 600; font-size: 13px; }
+.agent .n { background: var(--panel-2); border-radius: 999px; padding: 0 8px; font-size: 12px; color: var(--muted); }
+.agent[aria-pressed="true"] { background: var(--fg); color: var(--bg); border-color: var(--fg); }
+.agent[aria-pressed="true"] .n { background: rgba(255,255,255,.18); color: inherit; }
+.ahead { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px; margin-bottom: 18px; }
+.ahead h2 { font-family: 'Space Grotesk', 'Inter', sans-serif; font-size: 19px; margin: 0; }
+.ahead .sub { color: var(--muted); font-size: 13px; flex-basis: 100%; margin-top: -6px; }
+.ahead .row { margin: 0 0 0 auto; }
+.ath { font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: .5px; color: var(--muted); margin: 22px 0 8px; }
+.item { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; margin-bottom: 10px; padding: 12px 16px; }
+.item .top { display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; margin-bottom: 8px; }
+.item .top b { font-size: 15px; }
+.item .top .to { color: var(--muted); font-size: 12px; overflow-wrap: anywhere; }
+.item .top .pill { margin-left: auto; }
+.item textarea { min-height: 120px; }
+.item details { border: 0; margin-top: 8px; }
+.item summary { padding: 4px 0; }
+.item .first { background: var(--panel-2); border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 13px; margin-top: 6px; }
+.item .first small { display: block; color: var(--muted); font-weight: 700; font-size: 11px; text-transform: uppercase; letter-spacing: .4px; margin-bottom: 4px; }
+.item.done { padding: 10px 16px; color: var(--muted); font-size: 13px; }
 </style>
 </head>
 <body>
@@ -62,6 +83,7 @@ textarea { width: 100%; min-height: 190px; border: 1px solid var(--line-2); back
 <main class="pad">
   <h1>Follow-ups to approve</h1>
   <p class="lede" id="lede">Loading…</p>
+  <div class="agents" id="agents" role="group" aria-label="Agents"></div>
   <div id="list"></div>
 </main>
 <script>
@@ -77,52 +99,103 @@ textarea { width: 100%; min-height: 190px; border: 1px solid var(--line-2); back
     if (!r.ok) throw new Error(j.error || 'That did not work. Try again.');
     return j;
   }
-  let left = 0;
+  // ── ONE AGENT AT A TIME (Dec 8 2026) ──────────────────────────────────
+  // Every follow-up was one long list across agents. Now: pick the agent,
+  // see theirs grouped by athlete, approve them one by one or all at once.
+  let items = [];
+  let sel = decodeURIComponent((location.hash || '').slice(1)) || null;
+  const pending = () => items.filter((x) => !x._done);
+  const agents = () => {
+    const m = new Map();
+    for (const it of pending()) { const k = it.agentId; if (!m.has(k)) m.set(k, { id: k, name: it.agent || 'Agent', managed: it.managed, n: 0 }); m.get(k).n++; }
+    return [...m.values()].sort((a, b) => (b.managed - a.managed) || (b.n - a.n));
+  };
   function lede() {
-    $('lede').textContent = left ? left + (left === 1 ? ' follow-up is' : ' follow-ups are') + ' waiting on you. Nothing here reaches a business until you approve it.'
+    const n = pending().length;
+    $('lede').textContent = n ? n + (n === 1 ? ' follow-up is' : ' follow-ups are') + ' waiting on you across ' + agents().length + (agents().length === 1 ? ' agent' : ' agents') + '. Nothing reaches a business until you approve it.'
       : 'Nothing is waiting on you. New follow-ups show up here as they are written.';
-    if (!left && !$('list').querySelector('.card')) { $('list').textContent = ''; $('list').appendChild(el('div', 'empty', 'All clear.')); }
   }
-  function card(it) {
-    const c = el('section', 'card');
-    const h = el('div', 'head');
-    h.appendChild(el('b', '', it.business || 'A business'));
-    h.appendChild(el('span', 'muted', 'for ' + (it.athlete || 'an athlete')));
-    h.appendChild(el('span', 'pill' + (it.last ? ' last' : ''), it.last ? 'Last email (3 of 3)' : 'Email ' + it.touch + ' of 3'));
-    if (it.managed) h.appendChild(el('span', 'pill dfy', 'Done for you'));
-    c.appendChild(h);
-    c.appendChild(el('div', 'meta', 'From ' + (it.agent || 'the agent') + ' to ' + (it.to || 'no address') + ' · ' + it.subject + ' · written by ' + it.writtenBy));
-    const d = el('details'); d.appendChild(el('summary', '', 'What they have already been sent (' + it.earlier.length + ')'));
-    const ew = el('div', 'earlier');
-    it.earlier.forEach((e) => { const m = el('div', 'em'); m.appendChild(el('small', '', (e.touch === 1 ? 'First email' : 'Email ' + e.touch) + ', sent ' + day(e.sentAt))); m.appendChild(document.createTextNode(e.body)); ew.appendChild(m); });
-    if (!it.earlier.length) ew.appendChild(el('div', 'em', 'Nothing on file.'));
-    d.appendChild(ew); c.appendChild(d);
-    const b = el('div', 'body');
-    b.appendChild(el('label', '', 'The follow-up. Edit it if you want.'));
-    const ta = el('textarea'); ta.value = it.body; ta.setAttribute('aria-label', 'Follow-up to ' + (it.business || 'the business')); b.appendChild(ta);
+  function renderAgents() {
+    const box = $('agents'); box.textContent = '';
+    for (const a of agents()) {
+      const b = el('button', 'agent'); b.type = 'button'; b.setAttribute('aria-pressed', String(a.id === sel));
+      b.appendChild(document.createTextNode(a.name)); b.appendChild(el('span', 'n', String(a.n)));
+      b.onclick = () => { sel = a.id; location.hash = encodeURIComponent(a.id); render(); };
+      box.appendChild(b);
+    }
+  }
+  function item(it) {
+    const c = el('section', 'item');
+    const top = el('div', 'top');
+    top.appendChild(el('b', '', it.business || 'A business'));
+    top.appendChild(el('span', 'to', it.to || 'no address'));
+    top.appendChild(el('span', 'pill' + (it.last ? ' last' : ''), it.last ? 'Last email' : 'Email ' + it.touch + ' of 3'));
+    c.appendChild(top);
+    const ta = el('textarea'); ta.value = it.body; ta.setAttribute('aria-label', 'Follow-up to ' + (it.business || 'the business')); c.appendChild(ta);
+    const first = it.earlier.find((e) => e.touch === 1) || it.earlier[0];
+    if (first) {
+      const d = el('details'); d.appendChild(el('summary', '', 'The first email they got (' + day(first.sentAt) + ')'));
+      const f = el('div', 'first'); f.appendChild(el('small', '', 'Subject: ' + (first.subject || ''))); f.appendChild(document.createTextNode(first.body)); d.appendChild(f); c.appendChild(d);
+    }
     const row = el('div', 'row');
     const ok = el('button', 'btn primary', it.managed ? 'Approve and send' : 'Approve'); ok.type = 'button';
-    const re = el('button', 'btn', 'Write it again'); re.type = 'button';
-    const sk = el('button', 'btn ghost', 'Skip this one'); sk.type = 'button';
+    const re = el('button', 'btn', 'Another wording'); re.type = 'button';
+    const sk = el('button', 'btn ghost', 'Skip'); sk.type = 'button';
     const msg = el('span', 'msg'); msg.setAttribute('role', 'status');
     const busy = (on) => { [ok, re, sk].forEach((x) => { x.disabled = on; }); };
     const say = (t, kind) => { msg.textContent = t; msg.className = 'msg' + (kind ? ' ' + kind : ''); };
-    const done = (t) => { c.textContent = ''; const m = el('div', 'meta'); m.textContent = (it.business || 'That one') + ': ' + t; c.appendChild(m); left = Math.max(0, left - 1); lede(); };
-    ok.onclick = async () => { busy(true); say('Saving…'); try { const r = await api('POST', '/' + encodeURIComponent(it.id) + '/approve', { body: ta.value }); done(r.next === 'approved to send' ? 'approved. It sends from ' + (it.agent || 'the agent') + "'s mailbox." : 'approved. Now ' + r.next + '.'); } catch (e) { busy(false); say(e.message, 'err'); } };
-    re.onclick = async () => { busy(true); say('Writing it again…'); try { const r = await api('POST', '/' + encodeURIComponent(it.id) + '/rewrite'); ta.value = r.body; say('Rewritten. Read it before you approve.', 'ok'); } catch (e) { say(e.message, 'err'); } busy(false); };
+    const done = (t) => { it._done = true; c.textContent = ''; c.className = 'item done'; c.textContent = (it.business || 'That one') + ': ' + t; lede(); renderAgents(); head(); };
+    it._approve = async () => { const r = await api('POST', '/' + encodeURIComponent(it.id) + '/approve', { body: ta.value }); done(r.next === 'approved to send' ? 'approved, sending from ' + (it.agent || 'the agent') + "'s mailbox." : 'approved, now ' + r.next + '.'); };
+    ok.onclick = async () => { busy(true); say('Saving…'); try { await it._approve(); } catch (e) { busy(false); say(e.message, 'err'); } };
+    re.onclick = async () => { busy(true); say('…'); try { const r = await api('POST', '/' + encodeURIComponent(it.id) + '/rewrite'); ta.value = r.body; it.body = r.body; say('New wording. Read it before you approve.', 'ok'); } catch (e) { say(e.message, 'err'); } busy(false); };
     let armed = false;
-    sk.onclick = async () => { if (!armed) { armed = true; sk.textContent = 'Tap again to skip (no more emails to them)'; return; } busy(true); try { await api('POST', '/' + encodeURIComponent(it.id) + '/skip'); done('skipped. No more emails go to them.'); } catch (e) { busy(false); say(e.message, 'err'); } };
-    row.appendChild(ok); row.appendChild(re); row.appendChild(sk); row.appendChild(msg); b.appendChild(row);
-    c.appendChild(b);
+    sk.onclick = async () => { if (!armed) { armed = true; sk.textContent = 'Tap again: no more emails to them'; return; } busy(true); try { await api('POST', '/' + encodeURIComponent(it.id) + '/skip'); done('skipped. No more emails go to them.'); } catch (e) { busy(false); say(e.message, 'err'); } };
+    row.appendChild(ok); row.appendChild(re); row.appendChild(sk); row.appendChild(msg); c.appendChild(row);
     return c;
   }
+  let headEl = null;
+  function head() {
+    if (!headEl) return;
+    const mine = pending().filter((x) => x.agentId === sel);
+    const a = agents().find((x) => x.id === sel);
+    headEl.querySelector('h2').textContent = a ? a.name : 'All done for this agent';
+    headEl.querySelector('.sub').textContent = mine.length ? mine.length + ' waiting. ' + (mine[0].managed ? 'Done for you: approving sends from their mailbox.' : 'Approving puts them in the agent\'s queue to send.') : 'Pick another agent above.';
+    const all = headEl.querySelector('.btn.primary'); if (all) { all.hidden = !mine.length; all.textContent = 'Approve all ' + mine.length; }
+  }
+  function render() {
+    renderAgents(); lede();
+    const list = $('list'); list.textContent = '';
+    if (!pending().length) { list.appendChild(el('div', 'empty', 'All clear.')); headEl = null; return; }
+    if (!sel || !agents().some((a) => a.id === sel)) sel = agents()[0].id;
+    renderAgents();
+    const mine = pending().filter((x) => x.agentId === sel);
+    headEl = el('div', 'ahead');
+    headEl.appendChild(el('h2', '', ''));
+    const row = el('div', 'row');
+    const all = el('button', 'btn primary', ''); all.type = 'button';
+    const amsg = el('span', 'msg'); amsg.setAttribute('role', 'status');
+    let armed = false;
+    all.onclick = async () => {
+      const left = pending().filter((x) => x.agentId === sel);
+      if (!armed) { armed = true; all.textContent = 'Tap again to approve all ' + left.length; return; }
+      all.disabled = true; let n = 0, bad = 0;
+      for (const it of left) { amsg.textContent = 'Approving ' + (n + bad + 1) + ' of ' + left.length + '…'; try { await it._approve(); n++; } catch (e) { bad++; } }
+      amsg.textContent = n + ' approved' + (bad ? ', ' + bad + ' could not be (see each one)' : '') + '.'; amsg.className = 'msg ' + (bad ? 'err' : 'ok');
+      all.disabled = false; armed = false; head();
+    };
+    row.appendChild(amsg); row.appendChild(all); headEl.appendChild(row);
+    headEl.appendChild(el('div', 'sub', ''));
+    list.appendChild(headEl); head();
+    const byAth = new Map();
+    for (const it of mine) { const k = it.athlete || 'Athlete'; if (!byAth.has(k)) byAth.set(k, []); byAth.get(k).push(it); }
+    for (const [ath, list2] of byAth) {
+      list.appendChild(el('div', 'ath', ath + ' · ' + list2.length));
+      list2.forEach((it) => list.appendChild(item(it)));
+    }
+  }
   (async () => {
-    try {
-      const j = await api('GET', '');
-      left = j.items.length; $('list').textContent = '';
-      j.items.forEach((it) => $('list').appendChild(card(it)));
-      lede();
-    } catch (e) { $('lede').textContent = "Can't load the follow-ups. Reload the page."; }
+    try { const j = await api('GET', ''); items = j.items; render(); }
+    catch (e) { $('lede').textContent = "Can't load the follow-ups. Reload the page."; }
   })();
 })();
 </script>

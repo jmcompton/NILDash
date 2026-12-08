@@ -13924,6 +13924,7 @@ app.get('/api/deals/recent', requireAuth, async (req, res) => {
   const out = (res, r) => (r.ok ? res.json(r) : res.status(r.status || 400).json({ error: r.error }));
   app.get('/admin/follow-ups', requireAuth, gate(async (req, res) => { res.set('Cache-Control', 'no-store'); res.sendFile(path.join(__dirname, 'pages', 'followups.html')); }));
   app.get('/api/admin/follow-ups', requireAuth, gate(async (req, res) => { const items = await FR().list(store.pool); res.set('Cache-Control', 'no-store').json({ items, count: items.length }); }));
+  app.post('/api/admin/follow-ups/rewrite-all', requireAuth, gate(async (req, res) => res.json(await FR().rewriteAll(store.pool))));
   app.post('/api/admin/follow-ups/:id/approve', requireAuth, gate(async (req, res) => out(res, await FR().approve(store.pool, req.params.id, req.body || {}))));
   app.post('/api/admin/follow-ups/:id/rewrite', requireAuth, gate(async (req, res) => out(res, await FR().rewrite(store.pool, req.params.id))));
   app.post('/api/admin/follow-ups/:id/skip', requireAuth, gate(async (req, res) => out(res, await FR().skip(store.pool, req.params.id))));

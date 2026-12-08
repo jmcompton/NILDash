@@ -552,7 +552,7 @@ async function finishLadder(args, deps) {
   rec.finder = { domain, roleOnly, examples: examples.length, email: r.email || null, how: r.how || null, verdict: r.verdict || null,
     kind: r.kind || null, pattern: r.pattern || null, patternFrom: r.patternFrom || null, catchAll: !!r.catchAll,
     catchAllPass: !!r.catchAllPass, unconfirmed: !!r.unconfirmed, score: r.score != null ? r.score : undefined, stop: r.stop || null, heldStated: r.steps.some((s) => s.heldStated),
-    steps: r.steps.map((s) => `${s.how}: ${s.email || ''}${s.verdict ? ' ' + s.verdict : ''}${s.ok ? ' OK' : (s.why ? ' (' + s.why + ')' : '')}`).slice(0, 10) };
+    steps: r.steps.map((s) => `${s.how}: ${s.email || ''}${s.verdict ? ' ' + s.verdict : ''}${s.ok ? ' OK' : ''}${s.why ? ' (' + s.why + ')' : ''}`).slice(0, 10) };
   if (r.email && !attachTo(ladder, person, r, Q)) {
     rec.finder.email = null;
     rec.finder.stop = 'the found address would cost the person their greeting, so it was not used';

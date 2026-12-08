@@ -203,6 +203,47 @@ function linesFor(m, touch) {
   return out;
 }
 
+// ── THE NUDGE (Dec 8 2026) ──────────────────────────────────────────────────
+// A follow-up is a short note that puts the first email back in front of
+// them. It does not pitch a new idea: "One simple way to start would be..."
+// on every follow-up read as a template and buried the first email under a
+// second pitch. Fixed wording, three ways to say each touch so a business
+// never gets the same lines twice, the athlete and business by name, and the
+// last one gives an easy no. No model is called.
+const NUDGES = {
+  2: [
+    (x) => `I wanted to bring my note about ${x.ath} back to the top of your inbox. I think ${x.athFirst} would be a great fit for ${x.brand}, and I would love to find a time to talk.`,
+    (x) => `Sending my note about ${x.ath} back your way so it does not get lost. Would you be open to a quick call about ${x.athFirst} working with ${x.brand}?`,
+    (x) => `Putting my email about ${x.ath} back in front of you. If a partnership with ${x.brand} is something you would consider, I would be glad to set up a short call.`,
+  ],
+  3: [
+    (x) => `One last note on ${x.ath}. If working together is not a fit for ${x.brand} right now, tell me and I will stop. If it is, I would love to talk.`,
+    (x) => `This is the last note from me about ${x.ath}. I still think ${x.athFirst} and ${x.brand} would be a good match. If this is not for ${x.brand}, tell me and I will stop.`,
+    (x) => `Last one from me on ${x.ath}. If the timing is ever right for ${x.brand}, I am easy to reach. If it is not for you, tell me and I will stop.`,
+  ],
+};
+function _pickStart(seed) { let h = 0; for (const ch of String(seed || '')) h = (h * 31 + ch.charCodeAt(0)) >>> 0; return h; }
+// -> { html, text, material: ['nudge'], variant } or null. opts.seed varies the
+// wording by thread; opts.skip leaves out a variant (the one being replaced).
+function nudge(m, touch, earlier, opts = {}) {
+  const SIG = require('./signature');
+  const t = Number(touch) >= MAX_TOUCHES ? 3 : 2;
+  const list = NUDGES[t];
+  const ath = (m.athlete && m.athlete.name) || 'my athlete';
+  const x = { ath, athFirst: (m.athlete && m.athlete.first) || ath, brand: m.brand || 'your business' };
+  const greet = m.contactFirst ? `Hi ${m.contactFirst},` : 'Hi,';
+  const start = _pickStart(opts.seed) % list.length;
+  for (let k = 0; k < list.length; k++) {
+    const v = (start + k) % list.length;
+    if (opts.skip != null && v === opts.skip && list.length > 1) continue;
+    let text = [greet, list[v](x), m.agentFirst || ''].filter(Boolean).join('\n\n');
+    text = SIG.appendText(text, m.signature);
+    const html = text.split(/\n\n/).map((p) => '<p>' + String(p).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/\n/g, '<br>') + '</p>').join('');
+    if (!checkFollowUp({ subject: '', body: html, earlier: earlier || [], touch: t }).length) return { html, text, material: ['nudge'], variant: v };
+  }
+  return null;
+}
+
 function compose(m, touch, earlier) {
   const greet = m.contactFirst ? `Hi ${m.contactFirst},` : 'Hi,';
   const parts = linesFor(m, touch);
@@ -469,10 +510,16 @@ async function prepare(pool, item, { now, aiDeps } = {}) {
   // THE WRITER FIRST (services/followUpWriter): it is given the whole thread
   // and writes for this business. Held to every rule below; the fixed wording
   // is what goes in when it cannot clear them.
-  const W = require('./followUpWriter');
-  const ai = await W.write(m, next, earlier.map(textOf), { ...(aiDeps || {}),
-    check: (html) => checkFollowUp({ subject, body: html, earlier, touch: next }) }).catch((e) => { console.error('[followUps] writer:', e.message); return null; });
-  const body = ai || compose(m, next, earlier);
+  // THE NUDGE FIRST (Dec 8 2026): short, points back at the first email.
+  // The writer and the old fixed lines are only what goes in when no
+  // wording of the nudge clears the checks.
+  let body = nudge(m, next, earlier, { seed: root.id });
+  if (!body) {
+    const W = require('./followUpWriter');
+    const ai = await W.write(m, next, earlier.map(textOf), { ...(aiDeps || {}),
+      check: (html) => checkFollowUp({ subject, body: html, earlier, touch: next }) }).catch((e) => { console.error('[followUps] writer:', e.message); return null; });
+    body = ai || compose(m, next, earlier);
+  }
   const problems = checkFollowUp({ subject, body: body.html, earlier, touch: next });
   if (!body.material.some((k) => k !== 'ask' && k !== 'no')) problems.push('nothing new to say that the earlier emails did not');
   if (problems.length) return { ok: false, root: root.id, why: problems.join('; ') };
@@ -612,6 +659,6 @@ module.exports = {
   syncCardReplies, FREE_MAIL,
   refusedRecently, noteRefusal, REFUSAL_REST_DAYS,
   GAP_DAYS, MAX_TOUCHES, REST_DAYS, LOOKBACK_DAYS, BANNED,
-  deliverableFor, textOf, reuses, checkFollowUp, materialFor, compose, subjectFor,
+  deliverableFor, textOf, reuses, checkFollowUp, materialFor, compose, nudge, NUDGES, subjectFor,
   chainOf, stopReason, isHold, retireOldDrafts, OTHER_BUSINESS, MIN_WORDS, detectMailboxReplies, plan, prepare, run, stopForSend, historyOf,
 };
