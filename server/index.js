@@ -14622,6 +14622,18 @@ app.get('/admin/results', async (req, res) => {
   } catch (e) { console.error('[admin/results]', e.message); res.status(500).type('text').send('results page failed: ' + e.message); }
 });
 
+// ── THE AGENT'S WEEK ON ONE PAGE (services/weeklyReport). Admin preview. ────
+app.get('/admin/weekly/:agentId', async (req, res) => {
+  if (!(await _statusAdminOk(req))) return res.status(403).send('Forbidden');
+  try {
+    const WR = require('./services/weeklyReport');
+    const r = await WR.gather(store.pool, req.params.agentId, { days: req.query.days });
+    if (!r) return res.status(404).send('No such account');
+    if (req.query.json) return res.json(r);
+    res.set('Cache-Control', 'no-store').type('html').send(WR.html(r, { admin: true }));
+  } catch (e) { console.error('[weekly]', e.message); res.status(500).send(e.message); }
+});
+
 // ── TEACHING THE NIGHT TO JUDGE (services/judgment) ─────────────────────────
 // The founder rules on recent picks, yes or no with one line of why, and
 // writes standing house rules. Every account's picker, judge and reviewer read them.
