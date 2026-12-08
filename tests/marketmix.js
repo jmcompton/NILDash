@@ -317,7 +317,7 @@ async function main() {
     ok('the requested brand is placed even though the five were full', req.filled === 1 && after.length === 6 && !!card, { filled: req.filled, n: after.length, tried: (req.tried || []).map((t) => [t.brand, t.result, t.reason]) });
     ok('  to a named partnerships contact at a verified address', !!card && card.contact_name === 'Robin Vale' && card.email === 'robin.vale@mxrequestfuel.com' && card.email_verified === true && card.channel === 'email', card);
     ok('  and the five that were waiting are untouched', before.every((b) => after.some((x) => x.brand_name === b.brand_name)));
-    ok('  one name search and one pitch written: nothing else was researched', calls.writer.length - wBefore === 1 && calls.names.length - nBefore === 1, { writer: calls.writer.slice(wBefore), names: calls.names.slice(nBefore) });
+    ok('  one pitch written and no other brand researched (the contact may be remembered from before)', calls.writer.length - wBefore === 1 && calls.names.slice(nBefore).every((n) => n === 'Mx Request Fuel') && calls.names.length - nBefore <= 1, { writer: calls.writer.slice(wBefore), names: calls.names.slice(nBefore) });
     // A brand with nobody to write to: nothing is placed and nothing else fills the seat.
     const w2 = calls.writer.length;
     const none = await fill(idR, 'local_star', { requestBrand: 'Mx Nobody Home', retryCands: [await target('Mx Nobody Home', data)], maxSlots: 1, noWiden: true, keepStale: true });
