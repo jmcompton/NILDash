@@ -593,6 +593,11 @@ app.use((req, res, next) => {
   next();
 });
 // The admin account, also while it is working in a client's account.
+// THE ACCOUNT REALLY SIGNED IN (Dec 8 2026). Every /admin and /api/admin route
+// checked req.session.userId, which is the CLIENT's id while the founder is
+// working in a client's account: every admin page and button answered
+// "Forbidden" until he stepped out. Admin routes now ask who is really signed in.
+function _realId(req) { return require('./services/workAs').realUserId(req.session); }
 async function _realAdmin(req) {
   const WA = require('./services/workAs');
   const id = WA.realUserId(req.session);
@@ -618,7 +623,7 @@ app.get('/api/admin/clients', async (req, res) => {
 {
   const CRM = () => require('./services/founderCrm');
   const crmAdmin = async (req, res) => {
-    const u = req.session && req.session.userId ? await store.getUser(req.session.userId) : null;
+    const u = req.session && req.session.userId ? await store.getUser(_realId(req)) : null;
     if (!u || u.email !== ADMIN_EMAIL) { res.status(403).json({ error: 'Forbidden' }); return null; }
     return u;
   };
@@ -961,7 +966,7 @@ async function requireAthleteSubscription(req, res, next) {
 // BILLING_ENABLED were turned on right now. Read-only; safe to call any time.
 app.get('/api/admin/athlete-billing-preview', requireAuth, async (req, res) => {
   try {
-    const user = await store.getUser(req.session.userId);
+    const user = await store.getUser(_realId(req));
     if (!user || (user.email !== ADMIN_EMAIL && !isFounderEmail(user.email))) {
       return res.status(403).json({ error: 'Forbidden' });
     }
@@ -3338,7 +3343,7 @@ app.get('/api/agent/home-metrics', requireAuth, async (req, res) => {
 // themselves were created across months, the dates are manufactured.
 app.get('/api/admin/deal-outcomes-health', requireAuth, async (req, res) => {
   try {
-    const user = await store.getUser(req.session.userId);
+    const user = await store.getUser(_realId(req));
     if (!user || user.email !== ADMIN_EMAIL) return res.status(403).json({ error: 'Forbidden' });
 
     const [totals, byDay, spread] = await Promise.all([
@@ -6162,7 +6167,7 @@ app.post('/api/dev/approve-email', async (req, res) => {
 // Admin endpoint to trigger manually
 app.post('/api/admin/run-ingestion', async (req, res) => {
   try {
-    const user = await store.getUser(req.session.userId);
+    const user = await store.getUser(_realId(req));
     if (!user || user.email !== ADMIN_EMAIL) return res.status(403).json({ error: 'Forbidden' });
     const { exec } = require('child_process');
     exec('node ' + require('path').join(__dirname, 'nilCompJob.js'), (err, stdout) => {
@@ -6177,7 +6182,7 @@ app.post('/api/admin/run-ingestion', async (req, res) => {
 // ── Hunter priority list (services/hunterPriority) ──────────────────────────
 // Agents here reach the night's Hunter credits first, after any named in
 // HUNTER_PRIORITY_AGENTS. Body: { who: email or full name, note? }.
-async function _isAdmin(req) { const u = req.session && req.session.userId ? await store.getUser(req.session.userId) : null; return !!(u && u.email === ADMIN_EMAIL); }
+async function _isAdmin(req) { const u = req.session && req.session.userId ? await store.getUser(_realId(req)) : null; return !!(u && u.email === ADMIN_EMAIL); }
 app.get('/api/admin/hunter-priority', async (req, res) => {
   try {
     if (!(await _isAdmin(req))) return res.status(403).json({ error: 'Forbidden' });
@@ -6202,7 +6207,7 @@ app.delete('/api/admin/hunter-priority/:who', async (req, res) => {
 app.post('/api/admin/set-plan', async (req, res) => {
   try {
     const { userId, plan } = req.body;
-    const user = await store.getUser(req.session.userId);
+    const user = await store.getUser(_realId(req));
     if (!user || user.email !== ADMIN_EMAIL) return res.status(403).json({ error: 'Forbidden' });
     let trialEndsAt = null;
     if (plan === 'trial') {
@@ -6225,7 +6230,7 @@ const { verifySocialProof, summarizeProgram } = require('./services/socialProof'
 // before its row is upserted with proof_date = today. Failures are never inserted.
 app.post('/api/admin/social-brands/verify-seed', async (req, res) => {
   try {
-    const user = await store.getUser(req.session.userId);
+    const user = await store.getUser(_realId(req));
     if (!user || user.email !== ADMIN_EMAIL) return res.status(403).json({ error: 'Forbidden' });
     const candidates = Array.isArray(req.body) ? req.body : (req.body && Array.isArray(req.body.candidates) ? req.body.candidates : null);
     if (!candidates) return res.status(400).json({ error: 'Body must be a JSON array of candidate rows.' });
@@ -6265,7 +6270,7 @@ app.post('/api/admin/social-brands/verify-seed', async (req, res) => {
 // where inserted = rows that passed, skipped = rows that failed and were retired.
 app.post('/api/admin/social-brands/reverify', async (req, res) => {
   try {
-    const user = await store.getUser(req.session.userId);
+    const user = await store.getUser(_realId(req));
     if (!user || user.email !== ADMIN_EMAIL) return res.status(403).json({ error: 'Forbidden' });
     const rows = (await store.pool.query('SELECT id, brand, proof_url FROM social_brands WHERE active = true')).rows;
     const inserted = [];
@@ -6302,7 +6307,7 @@ const ADMIN_SCRIPTS = require('./services/adminScripts').registry();
 const _adminScriptJobs = new Map();
 app.get('/api/admin/scripts/:name', requireAuth, async (req, res) => {
   try {
-    const user = await store.getUser(req.session.userId);
+    const user = await store.getUser(_realId(req));
     if (!user || user.email !== ADMIN_EMAIL) return res.status(403).json({ error: 'Forbidden' });
     const def = ADMIN_SCRIPTS[req.params.name];
     if (!def) return res.status(404).json({ error: 'No such script', scripts: Object.keys(ADMIN_SCRIPTS) });
@@ -6349,7 +6354,7 @@ app.get('/api/admin/scripts/:name', requireAuth, async (req, res) => {
 let _schoolMapVerifyJob = null;
 app.get('/api/admin/verify-school-map', requireAuth, async (req, res) => {
   try {
-    const user = await store.getUser(req.session.userId);
+    const user = await store.getUser(_realId(req));
     if (!user || user.email !== ADMIN_EMAIL) return res.status(403).json({ error: 'Forbidden' });
     const { verifySchoolMap, formatReport } = require('./services/schoolMapVerify');
     const q = req.query || {};
@@ -6375,7 +6380,7 @@ app.get('/api/admin/verify-school-map', requireAuth, async (req, res) => {
 // a rejected one is unlearned everywhere at once. Admin only.
 app.get('/api/admin/school-lookups', requireAuth, async (req, res) => {
   try {
-    const user = await store.getUser(req.session.userId);
+    const user = await store.getUser(_realId(req));
     if (!user || user.email !== ADMIN_EMAIL) return res.status(403).json({ error: 'Forbidden' });
     const { listLookups } = require('./services/schoolFind');
     const rows = await listLookups({ status: ['auto', 'confirmed', 'rejected'].includes(req.query.status) ? req.query.status : null });
@@ -6384,7 +6389,7 @@ app.get('/api/admin/school-lookups', requireAuth, async (req, res) => {
 });
 app.post('/api/admin/school-lookups/:id/review', requireAuth, async (req, res) => {
   try {
-    const user = await store.getUser(req.session.userId);
+    const user = await store.getUser(_realId(req));
     if (!user || user.email !== ADMIN_EMAIL) return res.status(403).json({ error: 'Forbidden' });
     const { reviewLookup } = require('./services/schoolFind');
     const id = parseInt(req.params.id, 10);
@@ -6402,7 +6407,7 @@ app.post('/api/admin/school-lookups/:id/review', requireAuth, async (req, res) =
 // says explicitly when the resolved key had no existing row. Admin only.
 app.post('/api/admin/rebuild-market', requireAuth, async (req, res) => {
   try {
-    const user = await store.getUser(req.session.userId);
+    const user = await store.getUser(_realId(req));
     if (!user || user.email !== ADMIN_EMAIL) return res.status(403).json({ error: 'Forbidden' });
     const body = req.body || {};
     const rawKey = String(body.cacheKey || '').trim();
@@ -6472,7 +6477,7 @@ app.post('/api/admin/rebuild-market', requireAuth, async (req, res) => {
 // gate decides what is inserted. Returns the run summary so it can be tested now.
 app.post('/api/admin/social-brands/discover', async (req, res) => {
   try {
-    const user = await store.getUser(req.session.userId);
+    const user = await store.getUser(_realId(req));
     if (!user || user.email !== ADMIN_EMAIL) return res.status(403).json({ error: 'Forbidden' });
     const { runSocialDiscovery } = require('./jobs/socialDiscovery');
     const summary = await runSocialDiscovery();
@@ -6487,7 +6492,7 @@ app.post('/api/admin/social-brands/discover', async (req, res) => {
 app.post('/api/admin/set-name', async (req, res) => {
   try {
     const { userId, name } = req.body || {};
-    const user = await store.getUser(req.session.userId);
+    const user = await store.getUser(_realId(req));
     if (!user || user.email !== ADMIN_EMAIL) return res.status(403).json({ error: 'Forbidden' });
     const nm = String(name || '').replace(/\s+/g, ' ').trim().slice(0, 120);
     if (!userId || !nm) return res.status(400).json({ error: 'userId and name required' });
@@ -6499,7 +6504,7 @@ app.post('/api/admin/set-name', async (req, res) => {
 app.post('/api/admin/set-comp', async (req, res) => {
   try {
     const { userId, comped } = req.body;
-    const user = await store.getUser(req.session.userId);
+    const user = await store.getUser(_realId(req));
     if (!user || user.email !== ADMIN_EMAIL) return res.status(403).json({ error: 'Forbidden' });
     if (!userId) return res.status(400).json({ error: 'userId required' });
     await store.pool.query('UPDATE users SET comped = $1 WHERE id = $2', [comped === true, userId]);
@@ -6515,7 +6520,7 @@ app.post('/api/admin/set-comp', async (req, res) => {
 app.post('/api/admin/set-athlete-comp', async (req, res) => {
   try {
     const { athleteId, comped } = req.body;
-    const user = await store.getUser(req.session.userId);
+    const user = await store.getUser(_realId(req));
     if (!user || user.email !== ADMIN_EMAIL) return res.status(403).json({ error: 'Forbidden' });
     if (!athleteId) return res.status(400).json({ error: 'athleteId required' });
     const r = await store.pool.query(
@@ -6538,7 +6543,7 @@ app.post('/api/admin/set-athlete-comp', async (req, res) => {
 // panel is useful before anything is typed.
 app.get('/api/admin/athletes', async (req, res) => {
   try {
-    const user = await store.getUser(req.session.userId);
+    const user = await store.getUser(_realId(req));
     if (!user || user.email !== ADMIN_EMAIL) return res.status(403).json({ error: 'Forbidden' });
     const q = (req.query.q || '').trim();
     // Name lives in the data JSON, email in its own column; both are searched
@@ -6580,7 +6585,7 @@ app.get('/api/admin/athletes', async (req, res) => {
 // immediately (comped=true) and a set-password link so they can log in.
 app.post('/api/admin/create-comped-agent', async (req, res) => {
   try {
-    const admin = await store.getUser(req.session.userId);
+    const admin = await store.getUser(_realId(req));
     if (!admin || admin.email !== ADMIN_EMAIL) return res.status(403).json({ error: 'Forbidden' });
 
     const name = String(req.body.name || '').trim();
@@ -6640,7 +6645,7 @@ app.post('/api/admin/create-comped-agent', async (req, res) => {
 // lifetime as the invite link.
 app.post('/api/admin/set-password-link', async (req, res) => {
   try {
-    const admin = await store.getUser(req.session.userId);
+    const admin = await store.getUser(_realId(req));
     if (!admin || admin.email !== ADMIN_EMAIL) return res.status(403).json({ error: 'Forbidden' });
     const email = String((req.body && req.body.email) || '').trim().toLowerCase();
     if (!email) return res.status(400).json({ error: 'email required' });
@@ -6666,7 +6671,7 @@ app.post('/api/admin/set-password-link', async (req, res) => {
 // later does not touch them.
 app.post('/api/admin/create-comped-athlete', async (req, res) => {
   try {
-    const admin = await store.getUser(req.session.userId);
+    const admin = await store.getUser(_realId(req));
     if (!admin || admin.email !== ADMIN_EMAIL) return res.status(403).json({ error: 'Forbidden' });
 
     const name = String(req.body.name || '').trim();
@@ -6725,7 +6730,7 @@ app.post('/api/admin/create-comped-athlete', async (req, res) => {
 
 app.get('/api/admin/users', async (req, res) => {
   try {
-    const user = await store.getUser(req.session.userId);
+    const user = await store.getUser(_realId(req));
     if (!user || user.email !== ADMIN_EMAIL) return res.status(403).json({ error: 'Forbidden' });
     // seat_override and the athlete count ride along so the page can show the
     // seat rule beside the plan: "10 (plan)", "no limit (override)", and how
@@ -6748,7 +6753,7 @@ app.get('/api/admin/users', async (req, res) => {
 app.post('/api/admin/set-seat-override', async (req, res) => {
   try {
     const { userId } = req.body || {};
-    const user = await store.getUser(req.session.userId);
+    const user = await store.getUser(_realId(req));
     if (!user || user.email !== ADMIN_EMAIL) return res.status(403).json({ error: 'Forbidden' });
     if (!userId) return res.status(400).json({ error: 'userId required' });
     const raw = req.body.seatOverride;
@@ -6769,7 +6774,7 @@ app.post('/api/admin/set-seat-override', async (req, res) => {
 const AgentReach = require('./services/agentReach');
 app.get('/api/admin/agent-activity', async (req, res) => {
   try {
-    const user = await store.getUser(req.session.userId);
+    const user = await store.getUser(_realId(req));
     if (!user || user.email !== ADMIN_EMAIL) return res.status(403).json({ error: 'Forbidden' });
     const includeArchived = req.query.includeArchived === '1';
     const where = includeArchived ? "u.role IN ('agent','admin')" : "u.role IN ('agent','admin') AND u.archived IS NOT TRUE";
@@ -6834,7 +6839,7 @@ const signupFunnel = require('./services/signupFunnel');
 
 app.get('/api/admin/signup-funnel', async (req, res) => {
   try {
-    const user = await store.getUser(req.session.userId);
+    const user = await store.getUser(_realId(req));
     if (!user || user.email !== ADMIN_EMAIL) return res.status(403).json({ error: 'Forbidden' });
     const includeArchived = req.query.includeArchived === '1';
     const r = await store.pool.query(`
@@ -6877,7 +6882,7 @@ app.get('/api/admin/signup-funnel', async (req, res) => {
 
 app.post('/api/admin/archive-user', async (req, res) => {
   try {
-    const user = await store.getUser(req.session.userId);
+    const user = await store.getUser(_realId(req));
     if (!user || user.email !== ADMIN_EMAIL) return res.status(403).json({ error: 'Forbidden' });
     const { id, archived } = req.body;
     if (!id) return res.status(400).json({ error: 'id required' });
@@ -6888,7 +6893,7 @@ app.post('/api/admin/archive-user', async (req, res) => {
 
 // ── Admin force delete ───────────────────────────────────────
 app.delete('/api/admin/athlete/:id', requireAuth, async (req, res) => {
-  const user = await store.getUser(req.session.userId);
+  const user = await store.getUser(_realId(req));
   if (!user || user.email !== ADMIN_EMAIL) return res.status(403).json({ error: 'Forbidden' });
   try {
     await store.pool.query('DELETE FROM athletes WHERE id=$1', [req.params.id]);
@@ -6901,7 +6906,7 @@ app.delete('/api/admin/athlete/:id', requireAuth, async (req, res) => {
 // can be re-shot anytime. Everything it writes is fictional and scoped to the
 // demo agent only. Admin/founder gated. See server/scripts/seedDemo.js.
 app.post('/api/admin/seed-demo', requireAuth, async (req, res) => {
-  const user = await store.getUser(req.session.userId);
+  const user = await store.getUser(_realId(req));
   if (!user || (user.email !== ADMIN_EMAIL && !isFounderEmail(user.email) && user.role !== 'admin')) {
     return res.status(403).json({ error: 'Forbidden' });
   }
@@ -6921,7 +6926,7 @@ app.post('/api/admin/seed-demo', requireAuth, async (req, res) => {
 // Reporting/tracking only. Payouts are MANUAL (paid to the partner via Stripe
 // transfer outside the app); these endpoints only report and flip paid/unpaid.
 async function _referralAdminOrDeny(req, res) {
-  const user = await store.getUser(req.session.userId);
+  const user = await store.getUser(_realId(req));
   if (!user || (user.email !== ADMIN_EMAIL && !isFounderEmail(user.email) && user.role !== 'admin')) {
     res.status(403).json({ error: 'Forbidden' });
     return null;
@@ -7029,7 +7034,7 @@ app.get('/api/admin/referrals/export', requireAuth, async (req, res) => {
 
 // ── Admin cleanup ────────────────────────────────────────────
 app.post('/api/admin/cleanup-duplicates', requireAuth, async (req, res) => {
-  const user = await store.getUser(req.session.userId);
+  const user = await store.getUser(_realId(req));
   if (!user || user.email !== ADMIN_EMAIL) return res.status(403).json({ error: 'Forbidden' });
   try {
     const r = await store.pool.query('SELECT id, data FROM athletes WHERE agent_id=$1 ORDER BY updated_at ASC', [req.session.userId]);
@@ -7877,7 +7882,7 @@ require('./routes/instagram').mount(app, { store, requireAuth });
 // or { athleteId }. -> { links: [{ athlete, url, expiresAt }] }
 app.post('/api/admin/instagram-invites', async (req, res) => {
   try {
-    const admin = await store.getUser(req.session.userId);
+    const admin = await store.getUser(_realId(req));
     if (!admin || admin.email !== ADMIN_EMAIL) return res.status(403).json({ error: 'Forbidden' });
     const IG = require('./services/instagramConnect');
     const b = req.body || {};
@@ -7928,7 +7933,7 @@ require('./routes/campus').mount(app, { store, requireAuth });
 const _campusPoolRuns = new Map();
 const requireCampusAdmin = async (req, res, next) => {
   try {
-    const user = await store.getUser(req.session.userId);
+    const user = await store.getUser(_realId(req));
     if (!user || user.email !== ADMIN_EMAIL) return res.status(403).json({ error: 'Forbidden' });
     next();
   } catch (e) { res.status(500).json({ error: e.message }); }
@@ -10957,7 +10962,7 @@ app.get('/api/agent/deal-scan/social-depth', requireAuth, async (req, res) => {
 // a live per-query lookup. Rebuilding a school replaces its records wholesale.
 app.post('/api/admin/program-map/build', requireAuth, async (req, res) => {
   try {
-    const _ru = await store.getUser(req.session.userId);
+    const _ru = await store.getUser(_realId(req));
     if (!_ru || (_ru.email !== ADMIN_EMAIL && !isFounderEmail(_ru.email) && _ru.role !== 'admin')) {
       return res.status(403).json({ error: 'Forbidden' });
     }
@@ -10994,7 +10999,7 @@ app.post('/api/admin/program-map/build', requireAuth, async (req, res) => {
 // Read-only dump of what is stored, for hand verification.
 app.get('/api/admin/program-map', requireAuth, async (req, res) => {
   try {
-    const _ru = await store.getUser(req.session.userId);
+    const _ru = await store.getUser(_realId(req));
     if (!_ru || (_ru.email !== ADMIN_EMAIL && !isFounderEmail(_ru.email) && _ru.role !== 'admin')) {
       return res.status(403).json({ error: 'Forbidden' });
     }
@@ -11019,7 +11024,7 @@ app.get('/api/admin/program-map', requireAuth, async (req, res) => {
 // answered by a number alone.
 app.get('/api/admin/athlete-signups', async (req, res) => {
   try {
-    const user = await store.getUser(req.session.userId);
+    const user = await store.getUser(_realId(req));
     if (!user || user.email !== ADMIN_EMAIL) return res.status(403).json({ error: 'Forbidden' });
 
     // athlete_type defaults to 'agent_managed' but older rows predate the column,
@@ -11227,7 +11232,7 @@ app.get('/api/athlete/programs/:school', verifyAthleteToken, requireAthleteSubsc
 // runs from a logged-in admin phone without any manual token.
 app.get('/api/admin/brand-engagement/stats', requireAuth, async (req, res) => {
   try {
-    const _ru = await store.getUser(req.session.userId);
+    const _ru = await store.getUser(_realId(req));
     if (!_ru || (_ru.email !== ADMIN_EMAIL && !isFounderEmail(_ru.email) && _ru.role !== 'admin')) {
       return res.status(403).json({ error: 'Forbidden' });
     }
@@ -11244,7 +11249,7 @@ app.get('/api/admin/brand-engagement/stats', requireAuth, async (req, res) => {
 
 app.post('/api/admin/backfill-brand-engagement', requireAuth, async (req, res) => {
   try {
-    const _ru = await store.getUser(req.session.userId);
+    const _ru = await store.getUser(_realId(req));
     if (!_ru || (_ru.email !== ADMIN_EMAIL && !isFounderEmail(_ru.email) && _ru.role !== 'admin')) {
       return res.status(403).json({ error: 'Forbidden' });
     }
@@ -11636,7 +11641,7 @@ setInterval(() => {            // an admin tool must not become a memory leak
 
 app.post('/api/agent/outreach-queue/fill', requireAuth, async (req, res) => {
   try {
-    const _ru = await store.getUser(req.session.userId);
+    const _ru = await store.getUser(require('./services/workAs').realUserId(req.session));
     if (!canFillQueue(_ru)) return res.status(403).json({ error: 'Admin only' });
 
     const athleteId = String(req.body.athleteId || '');
@@ -11726,7 +11731,7 @@ app.get('/api/agent/brands.csv', requireAuth, async (req, res) => {
 // No business name, address or contact leaves this route.
 app.get('/api/admin/brands-summary', requireAuth, async (req, res) => {
   try {
-    const user = await store.getUser(req.session.userId);
+    const user = await store.getUser(_realId(req));
     if (!user || user.email !== ADMIN_EMAIL) return res.status(403).json({ error: 'Forbidden' });
     res.json(await require('./services/myBrands').adminSummary(store.pool));
   } catch (e) { res.status(500).json({ error: e.message }); }
@@ -13286,7 +13291,7 @@ app.get('/landing', (req, res) => {
 
 // ── Admin ────────────────────────────────────────────────────
 app.get('/admin', async (req, res) => {
-  const user = await store.getUser(req.session.userId);
+  const user = await store.getUser(_realId(req));
   if (!user || user.email !== ADMIN_EMAIL) return res.status(403).send('Forbidden');
   res.sendFile(path.join(__dirname, '..', 'public', 'admin.html'));
 });
@@ -13294,7 +13299,7 @@ app.get('/admin', async (req, res) => {
 // The page, and its API. Every route is under /admin or /api/admin, so the
 // admin gate covers it; each also checks ADMIN_EMAIL like /admin does.
 const _coldAdmin = async (req, res, next) => {
-  const user = await store.getUser(req.session.userId).catch(() => null);
+  const user = await store.getUser(_realId(req)).catch(() => null);
   if (!user || String(user.email).toLowerCase() !== String(ADMIN_EMAIL).toLowerCase()) {
     return req.originalUrl.startsWith('/api/') ? res.status(403).json({ error: 'Forbidden' }) : res.status(403).send('Forbidden');
   }
@@ -13777,7 +13782,7 @@ function _inboundAdminOk(user) {
 //   background, and the same URL returns the tally when it is done.
 app.get('/api/admin/nameless-cards', requireAuth, async (req, res) => {
   try {
-    const user = await store.getUser(req.session.userId);
+    const user = await store.getUser(_realId(req));
     if (!_inboundAdminOk(user)) return res.status(403).json({ error: 'Forbidden' });
     const QA = require('./services/queueAudit');
     const { total, bad, perAgent } = await QA.namelessCards(store.pool);
@@ -13794,7 +13799,7 @@ app.get('/api/admin/nameless-cards', requireAuth, async (req, res) => {
 let _cardEmailCheckJob = null;
 app.get('/api/admin/check-card-emails', requireAuth, async (req, res) => {
   try {
-    const user = await store.getUser(req.session.userId);
+    const user = await store.getUser(_realId(req));
     if (!_inboundAdminOk(user)) return res.status(403).json({ error: 'Forbidden' });
     const QA = require('./services/queueAudit');
     if (!req.query.apply) return res.json({ running: false, ...(await QA.checkQueuedEmails(store.pool, { apply: false })) });
@@ -13966,7 +13971,7 @@ app.patch('/api/agent/cards/offer', requireAuth, async (req, res) => {
 // Admin only, and nothing reads it from a customer page.
 app.get('/api/admin/deal-counter', requireAuth, async (req, res) => {
   try {
-    const user = await store.getUser(req.session.userId);
+    const user = await store.getUser(_realId(req));
     if (!_inboundAdminOk(user)) return res.status(403).json({ error: 'Forbidden' });
     res.json(await require('./services/dealLog').counts(store.pool));
   } catch (e) { res.status(500).json({ error: e.message }); }
@@ -13974,7 +13979,7 @@ app.get('/api/admin/deal-counter', requireAuth, async (req, res) => {
 // GET /api/admin/brand-flags — how many businesses sit at each level.
 app.get('/api/admin/brand-flags', requireAuth, async (req, res) => {
   try {
-    const user = await store.getUser(req.session.userId);
+    const user = await store.getUser(_realId(req));
     if (!_inboundAdminOk(user)) return res.status(403).json({ error: 'Forbidden' });
     res.json(await require('./services/brandFlags').counts(store.pool));
   } catch (e) { res.status(500).json({ error: e.message }); }
@@ -13993,7 +13998,7 @@ app.get('/api/admin/brand-flags', requireAuth, async (req, res) => {
 // DELETE /api/admin/suppression/:email     takes one off
 app.get('/api/admin/email-history', requireAuth, async (req, res) => {
   try {
-    const user = await store.getUser(req.session.userId);
+    const user = await store.getUser(_realId(req));
     if (!_inboundAdminOk(user)) return res.status(403).json({ error: 'Forbidden' });
     const SR = require('./services/sendRules');
     const email = SR.normalize(req.query.email);
@@ -14023,7 +14028,7 @@ app.get('/api/admin/email-history', requireAuth, async (req, res) => {
 //   sent). Read only.
 app.get('/api/admin/empty-reports', requireAuth, async (req, res) => {
   try {
-    const user = await store.getUser(req.session.userId);
+    const user = await store.getUser(_realId(req));
     if (!_inboundAdminOk(user)) return res.status(403).json({ error: 'Forbidden' });
     const agents = (await store.pool.query(
       `SELECT u.id, u.email, u.name,
@@ -14075,7 +14080,7 @@ app.get('/api/admin/empty-reports', requireAuth, async (req, res) => {
 const briefConnectionsJson = express.json({ limit: '14mb' });
 
 app.get('/admin/connections', requireAuth, async (req, res) => {
-  const user = await store.getUser(req.session.userId);
+  const user = await store.getUser(_realId(req));
   if (!user || user.email !== ADMIN_EMAIL) return res.status(403).send('Forbidden');
   res.sendFile(path.join(__dirname, '..', 'public', 'admin-connections.html'));
 });
@@ -14102,7 +14107,7 @@ app.get('/admin/connections', requireAuth, async (req, res) => {
 // would not test anything.
 app.get('/api/admin/digest/test', requireAuth, async (req, res) => {
   try {
-    const user = await store.getUser(req.session.userId);
+    const user = await store.getUser(_realId(req));
     if (!user || user.email !== ADMIN_EMAIL) return res.status(403).json({ error: 'Forbidden' });
     const ND = require('./services/nightlyDigest');
     const agentId = user.id;
@@ -14156,7 +14161,7 @@ app.get('/api/admin/digest/test', requireAuth, async (req, res) => {
 
 app.get('/api/admin/connections', requireAuth, async (req, res) => {
   try {
-    const user = await store.getUser(req.session.userId);
+    const user = await store.getUser(_realId(req));
     if (!user || user.email !== ADMIN_EMAIL) return res.status(403).json({ error: 'Forbidden' });
     const BC = require('./services/briefConnections');
     const rows = await BC.history(store.pool, 10);
@@ -14169,7 +14174,7 @@ app.get('/api/admin/connections', requireAuth, async (req, res) => {
 
 app.post('/api/admin/connections', requireAuth, briefConnectionsJson, async (req, res) => {
   try {
-    const user = await store.getUser(req.session.userId);
+    const user = await store.getUser(_realId(req));
     if (!user || user.email !== ADMIN_EMAIL) return res.status(403).json({ error: 'Forbidden' });
     const { csv, filename } = req.body || {};
     const out = await require('./services/briefConnections')
@@ -14182,7 +14187,7 @@ app.post('/api/admin/connections', requireAuth, briefConnectionsJson, async (req
 
 app.delete('/api/admin/connections/:id', requireAuth, async (req, res) => {
   try {
-    const user = await store.getUser(req.session.userId);
+    const user = await store.getUser(_realId(req));
     if (!user || user.email !== ADMIN_EMAIL) return res.status(403).json({ error: 'Forbidden' });
     const out = await require('./services/briefConnections').remove(store.pool, req.params.id);
     if (!out.ok) return res.status(400).json({ error: out.error });
@@ -14192,7 +14197,7 @@ app.delete('/api/admin/connections/:id', requireAuth, async (req, res) => {
 
 app.get('/api/admin/suppression', requireAuth, async (req, res) => {
   try {
-    const user = await store.getUser(req.session.userId);
+    const user = await store.getUser(_realId(req));
     if (!_inboundAdminOk(user)) return res.status(403).json({ error: 'Forbidden' });
     const rows = await require('./services/sendRules').listSuppressed(store.pool);
     res.json({ count: rows.length, rows });
@@ -14200,7 +14205,7 @@ app.get('/api/admin/suppression', requireAuth, async (req, res) => {
 });
 app.post('/api/admin/suppression', requireAuth, async (req, res) => {
   try {
-    const user = await store.getUser(req.session.userId);
+    const user = await store.getUser(_realId(req));
     if (!_inboundAdminOk(user)) return res.status(403).json({ error: 'Forbidden' });
     const out = await require('./services/sendRules').suppressManually(store.pool, (req.body || {}).email, { reason: (req.body || {}).reason, by: user.id });
     if (!out.ok) return res.status(400).json({ error: out.error });
@@ -14210,7 +14215,7 @@ app.post('/api/admin/suppression', requireAuth, async (req, res) => {
 });
 app.delete('/api/admin/suppression/:email', requireAuth, async (req, res) => {
   try {
-    const user = await store.getUser(req.session.userId);
+    const user = await store.getUser(_realId(req));
     if (!_inboundAdminOk(user)) return res.status(403).json({ error: 'Forbidden' });
     const out = await require('./services/sendRules').unsuppress(store.pool, req.params.email);
     if (!out.ok) return res.status(400).json({ error: out.error });
@@ -14231,7 +14236,7 @@ app.delete('/api/admin/suppression/:email', requireAuth, async (req, res) => {
 // rows and a button should not do that because it was clicked once.
 app.post('/api/admin/retire-stale-queue', requireAuth, async (req, res) => {
   try {
-    const user = await store.getUser(req.session.userId);
+    const user = await store.getUser(_realId(req));
     if (!_inboundAdminOk(user)) return res.status(403).json({ error: 'Forbidden' });
     const AR = require('./services/athleteRecord');
     const { resolveSchool } = require('./services/schoolResolver');
@@ -14311,7 +14316,8 @@ app.post('/api/admin/retire-stale-queue', requireAuth, async (req, res) => {
 // of output for agents and universities (services/statusPage). Admin only;
 // read only. The preflight alert links here.
 async function _statusAdminOk(req) {
-  const user = req.session && req.session.userId ? await store.getUser(req.session.userId).catch(() => null) : null;
+  const _id = require('./services/workAs').realUserId(req.session);
+  const user = _id ? await store.getUser(_id).catch(() => null) : null;
   return !!user && (user.email === ADMIN_EMAIL || isFounderEmail(user.email));
 }
 // ── PROSPECTOR (services/prospector): one engine, a playbook per market ────
@@ -14988,7 +14994,7 @@ async function del(id) {
 // Who changed a compliance rule: the signed-in admin (middleware/adminGate
 // guarantees one), never a name the request body claims.
 async function _stateRulesActor(req) {
-  const u = await store.getUser(req.session.userId).catch(() => null);
+  const u = await store.getUser(_realId(req)).catch(() => null);
   return (u && u.email) || 'unknown';
 }
 // Run a rule write in its own transaction with nildash.actor set, so the
@@ -15169,7 +15175,7 @@ ${attempts.slice(0, 400).map((a) => `<tr>
 // every row the queue wrote from a Places result and misses any row whose name
 // was later edited. A miss shows as "no address on file", never as a match.
 app.get('/admin/athlete-markets', async (req, res) => {
-  const user = await store.getUser(req.session.userId);
+  const user = await store.getUser(_realId(req));
   if (!_inboundAdminOk(user)) return res.status(403).send('Forbidden');
   const esc = (x) => String(x == null ? '' : x)
     .replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -15394,7 +15400,7 @@ ${blocks}
 });
 
 app.get('/admin/national-index', async (req, res) => {
-  const user = await store.getUser(req.session.userId);
+  const user = await store.getUser(_realId(req));
   if (!_inboundAdminOk(user)) return res.status(403).send('Forbidden');
   const esc = (s) => String(s == null ? '' : s)
     .replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -15512,7 +15518,7 @@ ${recent.length ? recent.map((r) => `<tr style="border-bottom:1px solid #1a2133"
 });
 
 app.get('/admin/inbound', async (req, res) => {
-  const user = await store.getUser(req.session.userId);
+  const user = await store.getUser(_realId(req));
   if (!_inboundAdminOk(user)) return res.status(403).send('Forbidden');
   let rows = [];
   let err = null;
@@ -15643,7 +15649,7 @@ ${body}
 // on the page.
 app.get('/api/admin/hunter-audit', requireAuth, async (req, res) => {
   try {
-    const user = await store.getUser(req.session.userId);
+    const user = await store.getUser(_realId(req));
     if (!user || (user.email !== ADMIN_EMAIL && !isFounderEmail(user.email))) {
       return res.status(403).json({ error: 'Forbidden' });
     }
@@ -15788,7 +15794,7 @@ app.get('/api/admin/hunter-audit', requireAuth, async (req, res) => {
 // queue, not garbage.
 app.post('/api/admin/website-validate', requireAuth, async (req, res) => {
   try {
-    const user = await store.getUser(req.session.userId);
+    const user = await store.getUser(_realId(req));
     if (!user || (user.email !== ADMIN_EMAIL && !isFounderEmail(user.email))) {
       return res.status(403).json({ error: 'Forbidden' });
     }
@@ -16086,7 +16092,7 @@ async function _hunterRunJob(jobId, rows) {
 
 app.post('/api/admin/hunter-backfill', requireAuth, async (req, res) => {
   try {
-    const user = await store.getUser(req.session.userId);
+    const user = await store.getUser(_realId(req));
     if (!user || (user.email !== ADMIN_EMAIL && !isFounderEmail(user.email))) {
       return res.status(403).json({ error: 'Forbidden' });
     }
@@ -16235,7 +16241,7 @@ async function _hunterCoverageAndBurn() {
 
 app.get('/api/admin/hunter-backfill', requireAuth, async (req, res) => {
   try {
-    const user = await store.getUser(req.session.userId);
+    const user = await store.getUser(_realId(req));
     if (!user || (user.email !== ADMIN_EMAIL && !isFounderEmail(user.email))) {
       return res.status(403).json({ error: 'Forbidden' });
     }
@@ -16251,7 +16257,7 @@ app.get('/api/admin/hunter-backfill', requireAuth, async (req, res) => {
 
 app.post('/api/admin/site-email-backfill', requireAuth, async (req, res) => {
   try {
-    const user = await store.getUser(req.session.userId);
+    const user = await store.getUser(_realId(req));
     if (!user || (user.email !== ADMIN_EMAIL && !isFounderEmail(user.email))) {
       return res.status(403).json({ error: 'Forbidden' });
     }
@@ -16325,7 +16331,7 @@ app.post('/api/admin/site-email-backfill', requireAuth, async (req, res) => {
 // using the shared-domain chain count plus any cached parent-or-brand contacts,
 // which is exactly what the first backfill ran without.
 app.post('/api/admin/site-email-reclassify', requireAuth, async (req, res) => {
-  const user = await store.getUser(req.session.userId);
+  const user = await store.getUser(_realId(req));
   if (!user || (user.email !== ADMIN_EMAIL && !isFounderEmail(user.email))) {
     return res.status(403).json({ error: 'Forbidden' });
   }
@@ -16375,7 +16381,7 @@ app.post('/api/admin/site-email-reclassify', requireAuth, async (req, res) => {
 
 app.get('/api/admin/site-email-backfill', requireAuth, async (req, res) => {
   try {
-    const user = await store.getUser(req.session.userId);
+    const user = await store.getUser(_realId(req));
     if (!user || (user.email !== ADMIN_EMAIL && !isFounderEmail(user.email))) {
       return res.status(403).json({ error: 'Forbidden' });
     }
@@ -16410,7 +16416,7 @@ app.get('/api/admin/site-email-backfill', requireAuth, async (req, res) => {
 // written by placesLookup on every lookup. Nothing had to be captured for
 // question 1 -- it has been recorded all along, just never read back.
 app.get('/admin/local-coverage', async (req, res) => {
-  const user = await store.getUser(req.session.userId);
+  const user = await store.getUser(_realId(req));
   if (!user || (user.email !== ADMIN_EMAIL && !isFounderEmail(user.email))) {
     return res.status(403).send('Forbidden');
   }
@@ -17117,7 +17123,7 @@ poll();
 });
 
 app.get('/api/admin/requests', requireAuth, async (req, res) => {
-  const user = await store.getUser(req.session.userId);
+  const user = await store.getUser(_realId(req));
   if (!user || user.email !== ADMIN_EMAIL) return res.status(403).json({ error: 'Forbidden' });
   try {
     const r = await store.pool.query('SELECT * FROM access_requests ORDER BY created_at DESC');
@@ -17125,13 +17131,13 @@ app.get('/api/admin/requests', requireAuth, async (req, res) => {
   } catch(e) { res.status(500).json({ error: e.message }); }
 });
 app.post('/api/admin/requests/:id/approve', requireAuth, async (req, res) => {
-  const user = await store.getUser(req.session.userId);
+  const user = await store.getUser(_realId(req));
   if (!user || user.email !== ADMIN_EMAIL) return res.status(403).json({ error: 'Forbidden' });
   await store.pool.query('UPDATE access_requests SET status=$1 WHERE id=$2', ['approved', req.params.id]);
   res.json({ ok: true });
 });
 app.post('/api/admin/requests/:id/deny', requireAuth, async (req, res) => {
-  const user = await store.getUser(req.session.userId);
+  const user = await store.getUser(_realId(req));
   if (!user || user.email !== ADMIN_EMAIL) return res.status(403).json({ error: 'Forbidden' });
   await store.pool.query('UPDATE access_requests SET status=$1 WHERE id=$2', ['denied', req.params.id]);
   res.json({ ok: true });
@@ -17884,7 +17890,7 @@ app.post('/api/digest/unsubscribe', async (req, res) => {
 // digest_sends, so testing cannot consume anyone's real weekly send.
 app.post('/api/admin/digest/test', async (req, res) => {
   try {
-    const user = await store.getUser(req.session.userId);
+    const user = await store.getUser(_realId(req));
     if (!user || user.email !== ADMIN_EMAIL) return res.status(403).json({ error: 'Forbidden' });
     const digestJob = require('./jobs/weeklyDigest');
     const to = (req.body && req.body.to) || user.email;
@@ -17900,7 +17906,7 @@ app.post('/api/admin/digest/test', async (req, res) => {
 // POST /api/admin/digest/dry-run: build every agent's email, send nothing.
 app.post('/api/admin/digest/dry-run', async (req, res) => {
   try {
-    const user = await store.getUser(req.session.userId);
+    const user = await store.getUser(_realId(req));
     if (!user || user.email !== ADMIN_EMAIL) return res.status(403).json({ error: 'Forbidden' });
     const digestJob = require('./jobs/weeklyDigest');
     const out = await digestJob.run({ dryRun: true, force: true });

@@ -196,6 +196,14 @@ const ok = (n, c, g) => { N++; if (c) console.log('  PASS  ' + n); else { F++; c
   ok('names and emails are written as text, never as HTML', !/innerHTML/.test(UI));
   ok('the bar says whose account and which mailbox, with a way back', /You are working in /.test(UI) && /Emails you approve send from /.test(UI) && /Back to my account/.test(UI));
 
+  // Dec 8 2026: the founder, working in a client's account, got "Forbidden" on every admin page.
+  { const SRV = fs.readFileSync(REPO + 'server/index.js', 'utf8'); const lines = SRV.split('\n'); let cur = null; const bad = [];
+    for (const l of lines) { const m = l.match(/^\s*app\.(get|post|put|patch|delete)\(\s*'([^']+)'/); if (m) cur = m[2];
+      if (cur && /^\/(api\/)?admin/.test(cur) && !/^\/api\/admin\/work-as/.test(cur) && /store\.getUser\(req\.session\.userId\)/.test(l)) bad.push(cur); }
+    ok('no admin route asks who the CLIENT is when deciding if this is the admin', bad.length === 0, bad.slice(0, 5));
+    ok('admin routes ask who is really signed in', /function _realId\(req\) \{ return require\('\.\/services\/workAs'\)\.realUserId\(req\.session\); \}/.test(SRV) && (SRV.match(/store\.getUser\(_realId\(req\)\)/g) || []).length > 50);
+    ok('the status pages and the fill button too', /const _id = require\('\.\/services\/workAs'\)\.realUserId\(req\.session\);/.test(SRV) && /realUserId\(req\.session\)\);\n    if \(!canFillQueue\(_ru\)\)/.test(SRV)); }
+
   console.log(`\n${N - F}/${N} passed`);
   await P.end().catch(() => {});
   process.exit(F ? 1 : 0);
