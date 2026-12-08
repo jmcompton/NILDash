@@ -296,6 +296,36 @@ async function main() {
   ok('the columns a mix card records exist at boot', /ADD COLUMN IF NOT EXISTS market_tier TEXT/.test(fs.readFileSync(REPO + 'server/store.js', 'utf8'))
     && /ADD COLUMN IF NOT EXISTS fit_reasons JSONB/.test(fs.readFileSync(REPO + 'server/store.js', 'utf8')));
 
+  // ── A BRAND THE AGENT ASKED FOR (services/brandRequest, Dec 8 2026) ────────
+  OUT.push('-- a brand asked for by name goes through the same pipeline, in its own seat --');
+  setFlags({ EMAIL_FIVE_ON: 1, MARKET_MIX_ON: 1 });
+  {
+    const PB = require(REPO + 'server/services/proBrands');
+    PEOPLE['Mx Request Fuel'] = ['Robin Vale', 'Director of Partnerships'];
+    SITES['Mx Request Fuel'] = 'https://mxrequestfuel.com';
+    VALID.add('robin.vale@mxrequestfuel.com');
+    const idR = 'mxm-request';
+    const full = await fill(idR, 'local_star');
+    const before = await cards(idR);
+    ok('the athlete starts with a full five', before.length === 5, { n: before.length, note: full.note });
+    const target = async (brand, data) => (await PB.targetsFor({ ...data, athleteBrands: [], targetBrands: [{ brand, website: SITES[brand] ? SITES[brand].replace('https://', '') : null, why: 'asked for by name' }] }, { oneShot: null }))[0];
+    const data = { name: 'Mxm ' + idR, school: 'Baylor University', sport: 'Football' };
+    const wBefore = calls.writer.length, nBefore = calls.names.length;
+    const req = await fill(idR, 'local_star', { requestBrand: 'Mx Request Fuel', retryCands: [await target('Mx Request Fuel', data)], maxSlots: 1, noWiden: true, keepStale: true });
+    const after = await cards(idR);
+    const card = after.find((c) => c.brand_name === 'Mx Request Fuel');
+    ok('the requested brand is placed even though the five were full', req.filled === 1 && after.length === 6 && !!card, { filled: req.filled, n: after.length, tried: (req.tried || []).map((t) => [t.brand, t.result, t.reason]) });
+    ok('  to a named partnerships contact at a verified address', !!card && card.contact_name === 'Robin Vale' && card.email === 'robin.vale@mxrequestfuel.com' && card.email_verified === true && card.channel === 'email', card);
+    ok('  and the five that were waiting are untouched', before.every((b) => after.some((x) => x.brand_name === b.brand_name)));
+    ok('  one name search and one pitch written: nothing else was researched', calls.writer.length - wBefore === 1 && calls.names.length - nBefore === 1, { writer: calls.writer.slice(wBefore), names: calls.names.slice(nBefore) });
+    // A brand with nobody to write to: nothing is placed and nothing else fills the seat.
+    const w2 = calls.writer.length;
+    const none = await fill(idR, 'local_star', { requestBrand: 'Mx Nobody Home', retryCands: [await target('Mx Nobody Home', data)], maxSlots: 1, noWiden: true, keepStale: true });
+    const after2 = await cards(idR);
+    ok('a requested brand with no named contact places nothing, and says why', none.filled === 0 && after2.length === 6 && /no contact name/i.test(reasonFor(none, 'Mx Nobody Home') || ''), { filled: none.filled, n: after2.length, tried: (none.tried || []).map((t) => [t.brand, t.result, t.reason]) });
+    ok('  and no other business is written to in its place', calls.writer.length === w2, calls.writer.slice(w2));
+  }
+
   setFlags({});
   await clean();
 }

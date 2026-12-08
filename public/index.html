@@ -2271,6 +2271,20 @@ tbody td{padding:11px 14px;vertical-align:middle}
         <!-- What the work turned into, last 30 days (services/results). One line;
              hidden until the agent has sent anything. -->
         <div id="home-results" class="hq-results" hidden></div>
+        <!-- ══ PITCH A BRAND (services/brandRequest, Dec 8 2026). The agent names a
+             brand; a pitch to it is waiting for approval in minutes. ══ -->
+        <div id="br-card" style="background:var(--surface);border:1px solid var(--border);border-radius:var(--r);padding:16px;margin-bottom:14px">
+          <div style="font-size:14px;font-weight:700;color:var(--text)">Pitch a brand</div>
+          <div style="font-size:12px;color:var(--muted);line-height:1.5;margin:2px 0 10px">Saw a brand that fits? Type its name. NILDash finds the right person there and writes the pitch for you to approve.</div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap">
+            <input id="br-brand" class="input-sm" maxlength="80" autocomplete="off" placeholder="Brand name" style="flex:1;min-width:180px;font-size:16px" onkeydown="if(event.key==='Enter'){event.preventDefault();brSend();}">
+            <button id="br-go" class="run-btn" style="padding:9px 18px" onclick="brSend()">Pitch it</button>
+          </div>
+          <div style="font-size:11px;color:var(--muted);margin:10px 0 6px">For which athlete? Leave all off and NILDash picks the best fit.</div>
+          <div id="br-athletes" style="display:flex;gap:6px;flex-wrap:wrap"></div>
+          <div id="br-status" style="font-size:12px;line-height:1.5;margin-top:10px;color:var(--muted)"></div>
+          <div id="br-recent" style="margin-top:8px"></div>
+        </div>
         <div id="home-news"></div>
         <div id="home-tabs" class="hq-tabs" role="tablist" aria-label="Athletes"></div>
         <div id="home-panel"></div>
@@ -8909,7 +8923,7 @@ async function showView(id, btn) {
   if (id === 'rate') { try { loadBenchmarks(); } catch(e) {} }
   // Home fetches on every show rather than once: approving changes what is
   // on it, and a stale queue is the one thing this page must never render.
-  if (id === 'home') { try { hqLoad(HQ.selected); } catch (e) {} loadPinnedDeliverables(); loadNeedsFix(); loadHomeIgLine(); }
+  if (id === 'home') { try { hqLoad(HQ.selected); } catch (e) {} loadPinnedDeliverables(); loadNeedsFix(); loadHomeIgLine(); try { brLoad(); } catch (e) {} }
 }
 
 // ── Local deal benchmarks ───────────────────────────────────────────────────
@@ -20076,6 +20090,74 @@ async function loadScript() {
     return d;
   } catch (e) { return null; }
 }
+// ── PITCH A BRAND (services/brandRequest) ───────────────────────────────────
+var _brSel = {}, _brPoll = null;
+function _brEsc(t) { return String(t == null ? '' : t).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+async function brLoad() {
+  var box = document.getElementById('br-athletes'); if (!box) return;
+  try {
+    var r = await fetch(API_BASE + '/api/athletes', { credentials: 'include' });
+    if (!r.ok) return;
+    var d = await r.json(); var list = Array.isArray(d) ? d : (d.athletes || []);
+    box.innerHTML = list.map(function (a) {
+      return '<button type="button" data-id="' + _brEsc(a.id) + '" onclick="brToggle(this)" style="padding:6px 12px;border-radius:999px;border:1px solid var(--border);background:transparent;color:var(--text);font-size:12px;cursor:pointer;font-family:inherit">' + _brEsc(a.name) + '</button>';
+    }).join('');
+    document.getElementById('br-card').style.display = list.length ? '' : 'none';
+  } catch (e) {}
+  brRecent();
+}
+function brToggle(btn) {
+  var id = btn.getAttribute('data-id');
+  if (_brSel[id]) { delete _brSel[id]; btn.style.background = 'transparent'; btn.style.color = 'var(--text)'; btn.style.borderColor = 'var(--border)'; }
+  else { _brSel[id] = Date.now(); btn.style.background = 'var(--accent)'; btn.style.color = '#0b0f0a'; btn.style.borderColor = 'var(--accent)'; }
+}
+function _brSay(text, color) { var st = document.getElementById('br-status'); if (st) { st.style.color = color || 'var(--muted)'; st.textContent = text; } }
+async function brSend() {
+  var inp = document.getElementById('br-brand'), go = document.getElementById('br-go');
+  var brand = inp ? inp.value.trim() : ''; if (!brand) { _brSay('Type the brand\'s name.', '#f59e0b'); return; }
+  // In the order they were tapped: the first is pitched first.
+  var ids = Object.keys(_brSel).sort(function (a, b) { return _brSel[a] - _brSel[b]; });
+  if (go) go.disabled = true;
+  _brSay('Checking ' + brand + '...');
+  try {
+    var r = await fetch(API_BASE + '/api/agent/brand-request', { method: 'POST', headers: { 'Content-Type': 'application/json' }, credentials: 'include', body: JSON.stringify({ brand: brand, athleteIds: ids }) });
+    var d = await r.json();
+    if (!r.ok || !d.ok) { _brSay(d.error || 'That could not be started.', '#f87171'); if (go) go.disabled = false; return; }
+    _brSay('Finding the right person at ' + d.brand + ' and writing the pitch. This takes a few minutes. You can leave this page.');
+    if (inp) inp.value = '';
+    brWatch(d.id, 0);
+  } catch (e) { _brSay('Something went wrong. Try again.', '#f87171'); if (go) go.disabled = false; }
+}
+function brWatch(id, n) {
+  clearTimeout(_brPoll);
+  _brPoll = setTimeout(async function () {
+    try {
+      var r = await fetch(API_BASE + '/api/agent/brand-request/' + encodeURIComponent(id), { credentials: 'include' });
+      var d = await r.json();
+      if (d.status && d.status !== 'working') {
+        var go = document.getElementById('br-go'); if (go) go.disabled = false;
+        _brSay(d.message || '', d.status === 'ready' ? 'var(--accent)' : '#f59e0b');
+        brRecent();
+        if (d.status === 'ready') { try { hqLoad(HQ.selected); } catch (e) {} }
+        return;
+      }
+    } catch (e) {}
+    if (n < 120) brWatch(id, n + 1); else { _brSay('Still working. Check back here in a few minutes.'); var g = document.getElementById('br-go'); if (g) g.disabled = false; }
+  }, n < 6 ? 5000 : 10000);
+}
+async function brRecent() {
+  var box = document.getElementById('br-recent'); if (!box) return;
+  try {
+    var r = await fetch(API_BASE + '/api/agent/brand-request', { credentials: 'include' }); if (!r.ok) return;
+    var d = await r.json(); var items = (d.items || []).slice(0, 5);
+    box.innerHTML = items.map(function (x) {
+      var dot = x.status === 'ready' ? 'var(--accent)' : (x.status === 'working' ? 'var(--muted)' : '#f59e0b');
+      return '<div style="font-size:11px;color:var(--muted);line-height:1.5;padding:6px 0;border-top:1px solid var(--border)"><span style="display:inline-block;width:7px;height:7px;border-radius:50%;background:' + dot + ';margin-right:6px"></span><b style="color:var(--text)">' + _brEsc(x.brand) + '</b> ' + _brEsc(x.status === 'working' ? 'Working on it.' : (x.message || '')) + '</div>';
+    }).join('');
+    var w = items.find(function (x) { return x.status === 'working'; });
+    if (w && !_brPoll) brWatch(w.id, 6);
+  } catch (e) {}
+}
 async function loadFacts() {
   try {
     var r = await fetch(API_BASE + '/api/agent/settings/facts', { credentials: 'include' });
@@ -22628,6 +22710,7 @@ async function hqFixAthlete(id) {
 }
 
 async function hqLoad(athleteId) {
+  if (!window._brLoaded) { window._brLoaded = true; try { brLoad(); } catch (e) {} }
   var opts = arguments[1];   // { firstPaint: true } from the first-paint load below
   var url = '/api/agent/home' + (athleteId ? '?athlete=' + encodeURIComponent(athleteId) : '');
   var panel = document.getElementById('home-panel');

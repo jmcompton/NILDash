@@ -1,0 +1,242 @@
+'use strict';
+// ── "PITCH THIS BRAND": THE AGENT NAMES IT, THE PITCH IS WAITING IN MINUTES ──
+//
+// Zane Hampton, Dec 8 2026: "let's say I see this brand online and I'm like
+// that would be great for our athletes.. then there's a chat where I can type
+// rockin protein and then it starts doing outreach to them." Asked whether he
+// wants one athlete or several: "both, or I could just specify which athletes.
+// Like rockin protein: cooper McDonald and azel Banag."
+//
+// An agent naming a brand is the best pick the system will ever get, and the
+// cheapest: one business researched, not hundreds. A request:
+//
+//   1. IS CHECKED FIRST, before a cent is spent, against what the account told
+//      us and what it has already done: a brand the account already works with
+//      (services/agentFacts), a brand this account has written to in the last
+//      CONTACTED_DAYS days (double outreach is how Dude Wipes happened), and a
+//      brand one of the named athletes is already signed with.
+//   2. GOES THROUGH THE SAME NIGHT PIPELINE AS EVERY OTHER PITCH, as the whole
+//      slate for one athlete (jobs/outreachQueue, ctx.requestBrand + the
+//      fixed-slate mode): a named marketing or partnerships contact, a verified
+//      address, the agent's own script, every lint, the second read. Nothing
+//      about a requested pitch is held to a lower bar.
+//   3. LANDS IN THE APPROVAL QUEUE in its own seat, even when the athlete's
+//      five are full. Nothing is sent: the agent approves it like any other.
+//   4. SAYS WHY when it cannot be done ("no named contact with a verified
+//      address was found at X"), in plain words, on the request.
+//
+// ONE BRAND, ONE EMAIL. When several athletes are named, the first is pitched
+// now and the rest are kept on the request, in order. Two emails to the same
+// person at the same brand on the same day is the mistake this account already
+// complained about; the next athlete is offered only after the first pitch is
+// answered or its follow-ups end.
+
+const AF = require('./agentFacts');
+const CONTACTED_DAYS = parseInt(process.env.BRAND_REQUEST_CONTACTED_DAYS, 10) || 120;
+const MAX_ATHLETES = 5;
+const MAX_PER_DAY = parseInt(process.env.BRAND_REQUEST_MAX_PER_DAY, 10) || 15;
+
+let _table = null;
+function ensureTable(pool) {
+  if (_table) return _table;
+  _table = pool.query(`CREATE TABLE IF NOT EXISTS brand_requests (
+      id TEXT PRIMARY KEY, agent_id TEXT NOT NULL, brand TEXT NOT NULL, athlete_ids JSONB NOT NULL DEFAULT '[]'::jsonb,
+      status TEXT NOT NULL DEFAULT 'working', message TEXT, athlete_id TEXT, athlete_name TEXT, contact TEXT, waiting JSONB NOT NULL DEFAULT '[]'::jsonb,
+      detail JSONB, asked_by TEXT, created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), done_at TIMESTAMPTZ)`)
+    .then(() => pool.query(`CREATE INDEX IF NOT EXISTS brand_requests_agent_idx ON brand_requests (agent_id, created_at DESC)`))
+    .catch((e) => { _table = null; throw e; });
+  return _table;
+}
+
+const tidy = (s, n) => String(s == null ? '' : s).replace(/\s+/g, ' ').trim().slice(0, n);
+const first = (name) => String(name || '').split(/\s+/)[0] || 'this athlete';
+
+// ── the checks that cost nothing ─────────────────────────────────────────────
+// -> { ok: true, athletes: [rows in the order asked] } | { ok: false, status, error }
+async function precheck(pool, agentId, { brand, athleteIds } = {}, deps = {}) {
+  const b = tidy(brand, 80);
+  if (b.length < 2) return { ok: false, status: 400, error: 'Type the brand\'s name.' };
+  if (/^(https?:|www\.)|@/i.test(b)) return { ok: false, status: 400, error: 'Type the brand\'s name, not a link or an address.' };
+  const PB = require('./proBrands');
+  if (PB.BLOCKED.test(b)) return { ok: false, status: 400, error: `${b} is in a category NILDash does not pitch for athletes.` };
+  const facts = await (deps.facts ? deps.facts(agentId) : AF.get(pool, agentId));
+  const nc = AF.neverContactHit(facts, b);
+  if (nc) return { ok: false, status: 409, error: `${nc} is on your list of brands you already work with, so NILDash will not write to them. Take it off in Settings if that has changed.` };
+  // Already written to by this account, recently, for anyone.
+  const prior = (await pool.query(
+    `SELECT l.brand_name, l.sent_at, l.created_at, l.status, a.data->>'name' AS athlete
+       FROM outreach_logs l LEFT JOIN athletes a ON a.id = l.athlete_id
+      WHERE l.agent_id = $1 AND COALESCE(l.touch_no, 1) = 1 AND l.created_at > NOW() - ($2 || ' days')::interval
+        AND l.cadence_stop_reason IS DISTINCT FROM 'skipped'
+      ORDER BY l.created_at DESC LIMIT 800`, [String(agentId), String(CONTACTED_DAYS)])).rows
+    .find((r) => AF.neverContactHit({ neverContact: [b] }, r.brand_name));
+  if (prior) {
+    const when = new Date(prior.sent_at || prior.created_at).toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'America/Chicago' });
+    return { ok: false, status: 409, error: prior.sent_at
+      ? `You already wrote to ${prior.brand_name} on ${when}${prior.athlete ? ' for ' + prior.athlete : ''}. A second first email to the same brand is not sent.`
+      : `A pitch to ${prior.brand_name}${prior.athlete ? ' for ' + prior.athlete : ''} is already waiting for your approval.` };
+  }
+  const roster = await (deps.roster ? deps.roster(agentId) : require('../store').getAthletesByAgent(agentId));
+  const byId = new Map((roster || []).map((a) => [String(a.id), a]));
+  if (!byId.size) return { ok: false, status: 400, error: 'Add an athlete first.' };
+  const ids = [...new Set((Array.isArray(athleteIds) ? athleteIds : []).map(String))].slice(0, MAX_ATHLETES);
+  const bad = ids.filter((id) => !byId.has(id));
+  if (bad.length) return { ok: false, status: 404, error: 'One of those athletes is not on your roster.' };
+  let athletes = ids.map((id) => byId.get(id));
+  const usable = (a) => {
+    if (a.outreachHold === true || a.outreachHold === 'true') return `outreach is on hold for ${a.name}`;
+    if ((Array.isArray(a.partnerships) ? a.partnerships : []).some((p) => AF.neverContactHit({ neverContact: [b] }, p && p.brand))) return `${a.name} already has a deal with ${b}`;
+    if (require('./judgment').neverPromoteHit(require('./judgment').athletePrefs(a), b)) return `${a.name} never promotes ${b}`;
+    return null;
+  };
+  if (athletes.length) {
+    const why = athletes.map(usable).find(Boolean);
+    if (why) return { ok: false, status: 409, error: why.charAt(0).toUpperCase() + why.slice(1) + '.' };
+  }
+  return { ok: true, brand: b, athletes, roster: (roster || []).filter((a) => !usable(a)), facts };
+}
+
+// ── THE BRAND'S REAL NAME (Dec 8 2026) ───────────────────────────────────────
+// An agent types "rockin protein". The brand is "Rockin' Protein", and an
+// email that gets a company's own name wrong is finished before it is read.
+// One web search settles the official spelling, the website (which is what
+// the contact search and the email check work from) and what it sells. No
+// answer is not a failure: the typed name is tidied and used.
+function tidyName(typed) {
+  const t = tidy(typed, 80);
+  if (/[A-Z]/.test(t)) return t;                       // they wrote capitals: theirs stands
+  return t.replace(/\b([a-z])([a-z']*)/g, (m, a, b) => a.toUpperCase() + b);
+}
+async function identify(typed, deps = {}) {
+  const fallback = { name: tidyName(typed), website: null, category: null, found: false };
+  const search = deps.identify || ((q) => { const ai = require('../ai'); return ai.oneShotWebSearch(q,
+    'You identify consumer brands and businesses. You answer in JSON only, from what you find, and never guess a website.', 400, 2, ai.MODEL_FAST); });
+  try {
+    const raw = await search(`A sports agent typed this brand name: "${tidy(typed, 80)}". Find the brand they mean. Return ONLY JSON: {"name": "the brand's official name exactly as the brand writes it", "website": "its own website domain, like example.com, or null", "category": "what it sells in two or three words", "sure": true or false}. Set sure to false if more than one well-known brand could be meant or you could not find it.`);
+    const m = String(raw || '').match(/\{[\s\S]*\}/); if (!m) return fallback;
+    const j = JSON.parse(m[0]);
+    const name = tidy(j.name, 80);
+    // The answer must still be the brand that was typed, not a different company.
+    if (!name || j.sure === false || !AF.neverContactHit({ neverContact: [typed] }, name)) return fallback;
+    const site = tidy(j.website, 120).toLowerCase().replace(/^https?:\/\//, '').replace(/^www\./, '').replace(/\/.*$/, '');
+    return { name, website: /^[a-z0-9.-]+\.[a-z]{2,}$/.test(site) ? site : null, category: tidy(j.category, 40) || null, found: true };
+  } catch (e) { console.warn('[brand-request] identify: ' + e.message); return fallback; }
+}
+
+// When no athlete was named: which one fits best. One cheap call; no answer
+// means the agent is asked to choose, never a guess.
+async function choose(brand, roster, deps = {}) {
+  if (!roster.length) return null;
+  if (roster.length === 1) return roster[0];
+  const oneShot = deps.oneShot; if (typeof oneShot !== 'function') return null;
+  const FJ = require('./fitJudge');
+  const lines = roster.slice(0, 40).map((a, i) => `${i + 1}. ${FJ.athleteLines({ ...a, _lessons: null }).split('\n').slice(0, 6).join('; ')}`);
+  try {
+    const raw = await oneShot(`BRAND: ${brand}\n\nTHE ROSTER\n${lines.join('\n')}\n\nWhich ONE of these is the most natural fit for this brand to sponsor? Go by what the brand sells and who buys it against each person's sport, level, following and what is on file. Return ONLY JSON: {"n": <number from the list>, "why": "one short sentence"}`,
+      'You match athletes and creators to brands for a sports marketing agency. You answer in JSON only.', 200);
+    const m = String(raw || '').match(/\{[\s\S]*\}/); if (!m) return null;
+    const j = JSON.parse(m[0]); const a = roster[(parseInt(j.n, 10) || 0) - 1];
+    return a ? { ...a, _chosenWhy: tidy(j.why, 200) } : null;
+  } catch (_) { return null; }
+}
+
+async function get(pool, agentId, id) {
+  await ensureTable(pool);
+  const r = (await pool.query(`SELECT * FROM brand_requests WHERE id = $1 AND agent_id = $2`, [String(id), String(agentId)])).rows[0];
+  return r ? view(r) : null;
+}
+async function list(pool, agentId, n = 10) {
+  await ensureTable(pool);
+  return (await pool.query(`SELECT * FROM brand_requests WHERE agent_id = $1 ORDER BY created_at DESC LIMIT $2`, [String(agentId), Math.min(50, n)])).rows.map(view);
+}
+function view(r) {
+  return { id: r.id, brand: r.brand, status: r.status, message: r.message || null, athlete: r.athlete_name || null, contact: r.contact || null,
+    waiting: Array.isArray(r.waiting) ? r.waiting : [], at: r.created_at, doneAt: r.done_at || null };
+}
+const finish = (pool, id, status, message, extra = {}) => pool.query(
+  `UPDATE brand_requests SET status = $2, message = $3, athlete_id = COALESCE($4, athlete_id), athlete_name = COALESCE($5, athlete_name), contact = $6, waiting = $7::jsonb, detail = $8::jsonb, done_at = NOW() WHERE id = $1`,
+  [id, status, tidy(message, 600), extra.athleteId || null, extra.athleteName || null, extra.contact || null, JSON.stringify(extra.waiting || []), JSON.stringify(extra.detail || null)]);
+
+// Why the pipeline did not produce a card, in the agent's words.
+function reasonFor(brand, r) {
+  const t = (r && Array.isArray(r.tried) ? r.tried : []).filter((x) => x && AF.neverContactHit({ neverContact: [brand] }, x.brand)).pop() || null;
+  const why = String((t && t.reason) || (r && r.note) || '').trim();
+  if (/no contact name|no name found/i.test(why)) return `No marketing or partnerships contact could be found at ${brand} by name. NILDash does not write to a general inbox.`;
+  if (/catch-all|no verified|could not be verified|no format|no address/i.test(why)) return `A contact was found at ${brand}, but no email address for them could be verified, so nothing was written.`;
+  if (/reviewer sent it back/i.test(why)) return `The pitch was written and then held back on a second read: ${why.replace(/^.*reviewer sent it back:\s*/i, '')}`;
+  if (/on hold/i.test(why)) return 'Outreach is on hold for that athlete.';
+  if (/never-contact|already works with/i.test(why)) return `${brand} is on your list of brands you already work with.`;
+  if (t && t.fault) return `Something on our side failed while researching ${brand}. Try again in a few minutes.`;
+  return why ? `${brand} could not be pitched: ${tidy(why, 240)}.` : `${brand} could not be pitched this time. Nothing was sent.`;
+}
+
+// Starts a request and returns at once; the work runs in the background.
+// deps: { fill(pool, agentId, athlete, cand, brand), oneShot, facts, roster, sync }
+async function start(pool, agentId, body = {}, deps = {}) {
+  await ensureTable(pool);
+  const today = (await pool.query(`SELECT COUNT(*)::int AS n FROM brand_requests WHERE agent_id = $1 AND created_at > NOW() - INTERVAL '24 hours'`, [String(agentId)])).rows[0].n;
+  if (today >= MAX_PER_DAY) return { ok: false, status: 429, error: `That is ${MAX_PER_DAY} brand requests today. More tomorrow.` };
+  const pre = await precheck(pool, agentId, body, deps);
+  if (!pre.ok) return pre;
+  const id = 'br_' + Date.now().toString(36) + '_' + require('crypto').randomBytes(3).toString('hex');
+  await pool.query(`INSERT INTO brand_requests (id, agent_id, brand, athlete_ids, asked_by) VALUES ($1, $2, $3, $4::jsonb, $5)`,
+    [id, String(agentId), pre.brand, JSON.stringify(pre.athletes.map((a) => a.id)), body.askedBy || null]);
+  const job = work(pool, agentId, id, pre, deps).catch(async (e) => {
+    console.error('[brand-request] ' + id + ': ' + e.message);
+    await finish(pool, id, 'failed', `Something on our side failed while researching ${pre.brand}. Nothing was sent. Try again in a few minutes.`).catch(() => {});
+  });
+  if (deps.sync) await job;
+  return { ok: true, id, brand: pre.brand };
+}
+
+async function work(pool, agentId, id, pre, deps) {
+  const ident = await identify(pre.brand, deps);
+  const brand = ident.name;
+  if (brand !== pre.brand) await pool.query(`UPDATE brand_requests SET brand = $2 WHERE id = $1`, [id, brand]).catch(() => {});
+  let athletes = pre.athletes.slice();
+  if (!athletes.length) {
+    const pick = await choose(brand, pre.roster, { oneShot: deps.oneShot || ((p, s, mt) => { const ai = require('../ai'); return require('../scanMeter').label({ site: 'brand-request.choose', agentId }, () => ai.oneShot(p, s, mt, ai.MODEL_FAST)); }) });
+    if (!pick) return finish(pool, id, 'needs_athlete', `Which athlete is ${brand} for? Pick one and send it again.`);
+    athletes = [pick];
+  }
+  const lead = athletes[0];
+  const waiting = athletes.slice(1).map((a) => ({ id: a.id, name: a.name }));
+  const PB = require('./proBrands');
+  const cands = await PB.targetsFor({ ...lead, athleteBrands: [], targetBrands: [{ brand, website: ident.website, category: ident.category, why: 'asked for by name' }] }, { oneShot: null, skip: [], tried: [] });
+  const cand = cands[0];
+  if (!cand) return finish(pool, id, 'declined', `${brand} cannot be pitched for ${lead.name}: it is a brand they already have a deal with, or a category NILDash does not pitch.`, { athleteId: lead.id, athleteName: lead.name, waiting });
+  const fill = deps.fill || defaultFill;
+  const r = await fill(pool, agentId, lead, { ...cand, requested: true }, brand);
+  if (r && Number(r.filled) > 0) {
+    const card = (await pool.query(
+      `SELECT contact_name, contact_title, channel FROM outreach_queue WHERE athlete_id = $1 AND state = 'queued' AND LOWER(brand_name) = LOWER($2) ORDER BY created_at DESC LIMIT 1`, [String(lead.id), cand.brand_name])
+      .catch(() => ({ rows: [] }))).rows[0] || {};
+    const who = card.contact_name ? `${card.contact_name}${card.contact_title ? ', ' + card.contact_title : ''}` : null;
+    const more = waiting.length ? ` ${waiting.map((w) => first(w.name)).join(' and ')} ${waiting.length === 1 ? 'is' : 'are'} next in line for ${brand}: one brand gets one email at a time, so they are offered once this one is answered or runs its course.` : '';
+    return finish(pool, id, 'ready', `A pitch to ${brand} for ${lead.name}${who ? ', written to ' + who : ''}, is waiting for your approval.${lead._chosenWhy ? ' Chosen because: ' + lead._chosenWhy : ''}${more}`,
+      { athleteId: lead.id, athleteName: lead.name, contact: who, waiting, detail: { channel: card.channel || null } });
+  }
+  return finish(pool, id, 'not_possible', reasonFor(brand, r), { athleteId: lead.id, athleteName: lead.name, waiting, detail: { note: r && r.note, tried: ((r && r.tried) || []).slice(-3) } });
+}
+
+// The night's own fill, for one athlete, with the request as the whole slate.
+async function defaultFill(pool, agentId, athlete, cand, brand) {
+  const job = require('../jobs/outreachQueue');
+  const OQ = require('./outreachQueue');
+  const qRow = (await job.loadAthletesForQueue(pool, agentId, athlete.id))[0];
+  if (!qRow) return { filled: 0, note: 'athlete not found' };
+  const agentFirstName = require('./agentName').pitchSignOffName({ name: qRow.agent_name, email: qRow.agent_email, sign_first_name: qRow.agent_sign_first_name });
+  if (!agentFirstName) return { filled: 0, note: 'no agent name to sign with' };
+  let lc = {};
+  try { lc = (await job.localContextFor(qRow)) || {}; } catch (_) { lc = {}; }
+  return job.fillAthlete(pool, {
+    agentId: qRow.agent_id, athleteId: qRow.id, athleteName: qRow.name, agentFirstName,
+    athleteRow: qRow.data || null, signature: require('./signature').signatureOf(qRow),
+    budget: OQ.newBudget(job.CAP_USD), region: lc.region || job.regionForAthlete(qRow), regionFault: lc.fault || null,
+    athleteProfile: lc.profile || undefined,
+    requestBrand: brand, retryCands: [cand], maxSlots: 1, noWiden: true, keepStale: true,
+    onProgress: (m) => console.log('[brand-request] ' + m),
+  });
+}
+
+module.exports = { ensureTable, precheck, identify, tidyName, choose, start, get, list, reasonFor, CONTACTED_DAYS, MAX_ATHLETES, MAX_PER_DAY };

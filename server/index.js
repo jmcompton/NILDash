@@ -2606,6 +2606,25 @@ app.post('/api/agent/settings/facts', requireAuth, async (req, res) => {
     res.json({ ok: true, ...out, scriptProblem });
   } catch (e) { console.error('[settings/facts]', e.message); res.status(500).json({ error: e.message }); }
 });
+// ── PITCH THIS BRAND (services/brandRequest): the agent names a brand, and a
+// pitch to it is waiting for approval in minutes. POST answers at once with an
+// id; GET /:id says how it went, in plain words.
+app.post('/api/agent/brand-request', requireAuth, requireAgentSubscription, async (req, res) => {
+  try {
+    const b = req.body || {};
+    const out = await require('./services/brandRequest').start(store.pool, req.session.userId, { brand: b.brand, athleteIds: b.athleteIds, askedBy: req.session.memberId || req.session.adminId || null });
+    res.status(out.ok ? 200 : (out.status || 400)).json(out);
+  } catch (e) { console.error('[brand-request]', e.message); res.status(500).json({ error: 'Something went wrong on our side. Try again.' }); }
+});
+app.get('/api/agent/brand-request', requireAuth, async (req, res) => {
+  try { res.set('Cache-Control', 'no-store').json({ items: await require('./services/brandRequest').list(store.pool, req.session.userId) }); }
+  catch (e) { res.status(500).json({ error: e.message }); }
+});
+app.get('/api/agent/brand-request/:id', requireAuth, async (req, res) => {
+  try { const r = await require('./services/brandRequest').get(store.pool, req.session.userId, req.params.id); if (!r) return res.status(404).json({ error: 'Not found' }); res.set('Cache-Control', 'no-store').json(r); }
+  catch (e) { res.status(500).json({ error: e.message }); }
+});
+
 // A brand research found (services/partnerResearch) that the holder says is fine to write to, or not.
 app.post('/api/agent/settings/facts/allow', requireAuth, async (req, res) => {
   try {

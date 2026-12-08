@@ -1146,8 +1146,16 @@ async function _fillAthlete(pool, ctx, nightFaults) {
     partnershipCount = 0;
   }
 
+  // ── A BRAND THE AGENT ASKED FOR (services/brandRequest, Dec 8 2026) ───────
+  // "I see this brand online and I'm like that would be great for our
+  // athletes, then there's a chat where I can type it and it starts doing
+  // outreach." The request is the whole slate (ctx.retryCands, the fixed-slate
+  // mode: nothing else is drawn, judged or refilled), it gets its own seat even
+  // when the five are full, and a paused market does not block a brand the
+  // agent named himself.
+  const _request = !!ctx.requestBrand;
   const state = await athleteState(pool, athleteId);
-  if (state && state.paused_at) {
+  if (state && state.paused_at && !_request) {
     // ── A PAUSE IS A "NOT NOW", NEVER A VERDICT ────────────────────────────
     // Markets are not fixed objects: businesses open, a scan widens the radius,
     // the social index grows -- and sometimes the only thing that was broken was
@@ -1217,7 +1225,8 @@ async function _fillAthlete(pool, ctx, nightFaults) {
   const _creator = _proAthlete && !!((ctx.athleteRow || {}).creator);
   const _localOnly = _managedAgent || _proAthlete;
   // Brands the agent named for a college or high school athlete (services/proBrands.fromAgent).
-  const _namedTargets = !_proAthlete && require('../services/proBrands').fromAgent(ctx.athleteRow || {}).length > 0;
+  // A brand asked for by name (ctx.requestBrand) is a named target: the tier that has brand seats.
+  const _namedTargets = !_proAthlete && (!!ctx.requestBrand || require('../services/proBrands').fromAgent(ctx.athleteRow || {}).length > 0);
   const _noOffer = _managedAgent || _proAthlete;
   const PF = require('../services/poorFit');
   // THE CARDS ALREADY WAITING FOLLOW THE SAME RULES. Without this the fix would
@@ -1285,6 +1294,13 @@ async function _fillAthlete(pool, ctx, nightFaults) {
     _mix.backfill.entries.push({ seat: card.mixBackfill.seat, why: card.mixBackfill.why, slot, brand: card.brandName,
       contact: card.contactName || null, email: card.email || null });
   };
+  if (_request) {
+    const _taken = new Set((await pool.query(`SELECT slot FROM outreach_queue WHERE athlete_id = $1 AND state = 'queued'`, [athleteId])).rows.map((r) => Number(r.slot)));
+    let _s = 1; while (_taken.has(_s)) _s++;
+    open = [_s];
+    if (_mix) { _mix.quota = { local: 0, social: 0, national: 1 }; _mix.seats = { ..._mix.quota }; }
+    say(`${athleteName}: ${ctx.requestBrand} was asked for by name; it gets its own seat (slot ${_s})`);
+  }
   if (!open.length) {
     // Says the real number. It said "three" while SLOTS_PER_ATHLETE was five,
     // which made a full athlete look like a bug in the slot count.
