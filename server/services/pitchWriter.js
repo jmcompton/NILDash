@@ -989,8 +989,19 @@ function verifyAthleteFacts(message, athlete, opts = {}) {
   const v = a.igVerified || {};
   const allowed = [ig, tt, ig + tt, Number(v.followers), Number(v.avgReachPerPost), Number(v.avgViewsPerPost)].filter((n) => Number.isFinite(n) && n > 0);
   const bizNums = (opts.businessNumbers || []).map(Number).filter((n) => Number.isFinite(n));
+  // A NUMBER ON THE ATHLETE'S OWN RECORD IS NOT A FOLLOWER COUNT (Dec 8 2026).
+  // "1,227 receiving yards" is in the stored stats, and every pitch that said
+  // so was refused as an invented follower count, which left that athlete
+  // with nothing. A figure that is in the stored stats, known-for or notes
+  // exactly stands, unless the sentence calls it an audience.
+  const recordNums = _bigNumbers([a.stats, a.knownFor, a.notes].filter(Boolean).join(' ; ')).map((x) => x.n);
+  const _asAudience = (raw) => {
+    const i = t.indexOf(raw); if (i < 0) return false;
+    return /^\s*\+?\s*(?:instagram|tiktok|social|combined|total|loyal|engaged)?\s*(?:followers?|fans|subscribers?|reach|views|impressions|audience)\b/i.test(t.slice(i + raw.length, i + raw.length + 40));
+  };
   for (const b of _bigNumbers(t)) {
     if (bizNums.some((n) => _near(b.n, n, 0.02))) continue;          // a business figure
+    if (recordNums.includes(b.n) && !_asAudience(b.raw)) continue;    // a stat on the record
     if (!allowed.length) { problems.push(`cites "${b.raw}" as reach and we hold no follower counts`); break; }
     if (!allowed.some((n) => _near(b.n, n))) {
       problems.push(`cites "${b.raw}" which matches no stored follower count (${allowed.join(', ')})`); break;

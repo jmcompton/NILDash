@@ -164,6 +164,7 @@ function reasonFor(brand, r) {
   if (/no contact name|no name found/i.test(why)) return `No marketing or partnerships contact could be found at ${brand} by name. NILDash does not write to a general inbox.`;
   if (/catch-all|no verified|could not be verified|no format|no address/i.test(why)) return `A contact was found at ${brand}, but no email address for them could be verified, so nothing was written.`;
   if (/reviewer sent it back/i.test(why)) return `The pitch was written and then held back on a second read: ${why.replace(/^.*reviewer sent it back:\s*/i, '')}`;
+  if (/could not write the middle|returned nothing usable/i.test(why)) return `The pitch to ${brand} was written twice and both drafts said something that is not on the athlete's record, so it was held back. Nothing was sent. Try again, or add the missing detail to the athlete's profile.`;
   if (/on hold/i.test(why)) return 'Outreach is on hold for that athlete.';
   if (/never-contact|already works with/i.test(why)) return `${brand} is on your list of brands you already work with.`;
   if (t && t.fault) return `Something on our side failed while researching ${brand}. Try again in a few minutes.`;

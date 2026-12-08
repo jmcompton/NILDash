@@ -146,6 +146,12 @@ async function main() {
     ok('  a bare follower count is refused',
       p1.some((x) => /as if it were live/.test(x)), p1);
     ok('  a dated one passes', !p2.some((x) => /as if it were live/.test(x)), p2);
+    // A stat on the record is not a follower count (Dec 8 2026).
+    const ev = { name: 'Evan Nanez', sport: 'Football', instagram: 2200, stats: '1,227 receiving yards through 10 games this season.' };
+    const cites = (t) => probs(t, ev).filter((x) => /^cites "/.test(x));
+    ok('  a stat from the stored record is not read as a follower count', cites('Evan Nanez has 1,227 receiving yards through 10 games.').length === 0);
+    ok('  the same number called followers is still refused', cites('Evan Nanez has 1,227 followers nearby.').length === 1);
+    ok('  a stat that is not on the record is still refused', cites('Evan Nanez has 3,400 receiving yards.').length === 1);
     const p3 = probs(bare, { ...athlete, reachSource: 'instagram' }) || [];
     ok('  and a connected account lifts the rule entirely',
       !p3.some((x) => /as if it were live/.test(x)), p3);
