@@ -551,6 +551,28 @@ const run = (ladder, d, extra) => EF.finishLadder({ ladder, out: (extra && extra
     ok(!/VB\.limiter|spentToday|PER_ATHLETE_DAY/.test(ef), 'the night\'s verification is never held to Home\'s per-athlete daily budget');
   }
 
+  console.log('\nTHE COMPANY BEHIND THE BRAND (Dec 8 2026)');
+  {
+    const person = () => ({ name: 'Dan Kubik', title: 'Senior Brand Manager', source: 'site', sources: ['site'], affiliationScope: 'this-location', email: null });
+    const runAlt = (L, d, alt) => EF.finishLadder({ ladder: L, out: { website: 'https://rockfuel.com' }, ig: { instagram: 'rockfuel', instagramScope: 'business' },
+      brand: 'Rock Fuel', region: '', place: null, Q, altDomains: alt }, d);
+    const L1 = ladderOf([person()], 'rockfuel.com');
+    const d1 = deps({ verdicts: { 'dan.kubik@greenleaffoods.com': 'valid' }, finder: { email: null } });
+    d1.emailFinder = async (f, l, dom) => { d1.calls.emailFinder.push(`${f} ${l} @ ${dom}`); return dom === 'greenleaffoods.com' ? { email: 'dan.kubik@greenleaffoods.com' } : { email: null }; };
+    const r1 = await runAlt(L1, d1, ['greenleaffoods.com']);
+    ok(r1.after === 'email' && r1.finder.email === 'dan.kubik@greenleaffoods.com', 'no address at the brand\'s own domain: the parent company\'s domain is tried, and a valid mailbox there is used', r1.finder);
+    ok(/the company behind Rock Fuel/.test(r1.finder.how || ''), '  and the record says where it was found', r1.finder.how);
+    const L2 = ladderOf([person()], 'rockfuel.com');
+    const d2 = deps({ defaultVerdict: 'accept_all' });
+    d2.emailFinder = async (f, l, dom) => ({ email: dom === 'greenleaffoods.com' ? 'dan.kubik@greenleaffoods.com' : null });
+    const r2 = await runAlt(L2, d2, ['greenleaffoods.com']);
+    ok(r2.after !== 'email' || !/greenleaffoods/.test(String(r2.finder.email || '')), '  a catch-all at the parent is never used: valid only', r2.finder);
+    const L3 = ladderOf([person()], 'rockfuel.com');
+    const d3 = deps({});
+    const r3 = await runAlt(L3, d3, undefined);
+    ok(!r3.finder.parent, '  with no parent named, nothing extra is tried');
+  }
+
   console.log(`\n${N - F}/${N} passed`);
   process.exit(F ? 1 : 0);
 })().catch((e) => { console.error('THREW', e.stack); process.exit(1); });

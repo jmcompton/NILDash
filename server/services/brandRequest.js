@@ -110,16 +110,18 @@ function tidyName(typed) {
 async function identify(typed, deps = {}) {
   const fallback = { name: tidyName(typed), website: null, category: null, found: false };
   const search = deps.identify || ((q) => { const ai = require('../ai'); return ai.oneShotWebSearch(q,
-    'You identify consumer brands and businesses. You answer in JSON only, from what you find, and never guess a website.', 400, 2, ai.MODEL_FAST); });
+    'You identify consumer brands and businesses. You answer in JSON only, from what you find, and never guess a website.', 500, 2, ai.MODEL_FAST); });
   try {
-    const raw = await search(`A sports agent typed this brand name: "${tidy(typed, 80)}". Find the brand they mean. Return ONLY JSON: {"name": "the brand's official name exactly as the brand writes it", "website": "its own website domain, like example.com, or null", "category": "what it sells in two or three words", "sure": true or false}. Set sure to false if more than one well-known brand could be meant or you could not find it.`);
+    const raw = await search(`A sports agent typed this brand name: "${tidy(typed, 80)}". Find the brand they mean. Return ONLY JSON: {"name": "the brand's official name exactly as the brand writes it", "website": "its own website domain, like example.com, or null", "category": "what it sells in two or three words", "parent": "the company that owns or makes the brand if it is a different company, or null", "parentWebsite": "that company's own website domain, or null", "sure": true or false}. Set sure to false if more than one well-known brand could be meant or you could not find it.`);
     const m = String(raw || '').match(/\{[\s\S]*\}/); if (!m) return fallback;
     const j = JSON.parse(m[0]);
     const name = tidy(j.name, 80);
     // The answer must still be the brand that was typed, not a different company.
     if (!name || j.sure === false || !AF.neverContactHit({ neverContact: [typed] }, name)) return fallback;
     const site = tidy(j.website, 120).toLowerCase().replace(/^https?:\/\//, '').replace(/^www\./, '').replace(/\/.*$/, '');
-    return { name, website: /^[a-z0-9.-]+\.[a-z]{2,}$/.test(site) ? site : null, category: tidy(j.category, 40) || null, found: true };
+    const psite = tidy(j.parentWebsite, 120).toLowerCase().replace(/^https?:\/\//, '').replace(/^www\./, '').replace(/\/.*$/, '');
+    return { name, website: /^[a-z0-9.-]+\.[a-z]{2,}$/.test(site) ? site : null, category: tidy(j.category, 40) || null, found: true,
+      parent: tidy(j.parent, 80) || null, parentWebsite: /^[a-z0-9.-]+\.[a-z]{2,}$/.test(psite) && psite !== site ? psite : null };
   } catch (e) { console.warn('[brand-request] identify: ' + e.message); return fallback; }
 }
 
@@ -214,7 +216,7 @@ async function work(pool, agentId, id, pre, deps) {
   const cand = cands[0];
   if (!cand) return finish(pool, id, 'declined', `${brand} cannot be pitched for ${lead.name}: it is a brand they already have a deal with, or a category NILDash does not pitch.`, { athleteId: lead.id, athleteName: lead.name, waiting });
   const fill = deps.fill || defaultFill;
-  const r = await fill(pool, agentId, lead, { ...cand, requested: true }, brand);
+  const r = await fill(pool, agentId, lead, { ...cand, requested: true, altDomains: ident.parentWebsite ? [ident.parentWebsite] : undefined }, brand);
   if (r && Number(r.filled) > 0) {
     const card = (await pool.query(
       `SELECT contact_name, contact_title, channel FROM outreach_queue WHERE athlete_id = $1 AND state = 'queued' AND LOWER(brand_name) = LOWER($2) ORDER BY created_at DESC LIMIT 1`, [String(lead.id), cand.brand_name])

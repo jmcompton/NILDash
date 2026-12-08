@@ -3005,7 +3005,8 @@ async function _fillAthlete(pool, ctx, nightFaults) {
       if (FINDER.on()) {
         let _fin = null;
         try {
-          _fin = await EF.finishLadder({ ladder, out, ig, brand: cand.brand_name, region: cand.region || region || '', place, more: FINDER.more(),
+          _fin = await EF.finishLadder({ ladder, out, ig, brand: cand.brand_name, region: cand.region || region || '', place, more: FINDER.more() || _request,
+            altDomains: cand.altDomains || undefined,
             // SEND_GATE_ON: a named person's valid address only. No general
             // inbox, and a catch-all never passes (the gate would block both).
             smart: FINDER.smart(), allowGeneral: !SG.ON() && generalPlaced < 1, validOnly: SG.ON() || undefined,

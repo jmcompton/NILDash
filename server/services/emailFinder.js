@@ -505,6 +505,14 @@ async function finishLadder(args, deps) {
     const all = ((ladder && ladder.tiers) || []).flatMap((t) => t.rows || []).filter((r) => r && r.email && sameDomain(r.email, domain));
     roleOnly = all.length > 0 && all.every((r) => isDesk(r.email));
   }
+  // THE COMPANY THAT OWNS THE BRAND (Dec 8 2026). Rockin' Protein is made by
+  // Shamrock Foods and its brand manager's mailbox is at Shamrock's domain,
+  // not the brand's. args.altDomains are domains the brand's people may be at
+  // (a parent company the request's lookup named). Only a mailbox the
+  // verifier confirms as valid is ever used there.
+  const altDomains = (Array.isArray(args.altDomains) ? args.altDomains : []).map((d) => rootOf(String(d || '').toLowerCase().replace(/^https?:\/\//, '').replace(/\/.*$/, '')))
+    .filter((d, i, arr) => d && !platformOf(d) && arr.indexOf(d) === i);
+  if (!domain && altDomains.length) domain = altDomains.shift();
   if (!domain) {
     rec.finder = { stop: platformSite ? `${platformSite} is the platform's domain, not the business's, and no website of its own was found`
       : (rec.website ? 'no website found' : 'no domain'), platform: platformSite || undefined };
@@ -568,6 +576,30 @@ async function finishLadder(args, deps) {
     }
     // Nobody else verified: back to the first person in the order.
     if (!rec.finder.email && smart && person !== Q.greetRowOf(ladder)) ladder.greetPreferred = person;
+  }
+
+  // ── THE SAME PEOPLE, AT THE PARENT COMPANY'S DOMAIN ────────────────────
+  if (!rec.finder.email && altDomains.length && !/could not run|credits/i.test(String(rec.finder.stop || ''))) {
+    const people = [person].concat(smart ? smartPeople(ladder, Q).filter((x) => x !== person) : alternatesFor(ladder, person, Q)).slice(0, 1 + ALT_MAX_PEOPLE);
+    rec.finder.parent = [];
+    outer: for (const d of altDomains.filter((x) => x !== rootOf(domain)).slice(0, 2)) {
+      let hk = null;
+      if (typeof deps.hunterCached === 'function') { try { hk = await deps.hunterCached(d); } catch (_) { hk = null; } }
+      for (const who of people) {
+        const rp = await find({ name: who.name, domain: d, examples: [], strictDomain: false, hunter: hk, validOnly: true }, deps);
+        credits.search += rp.credits.search;
+        credits.verify += rp.credits.verify;
+        rec.finder.parent.push({ domain: d, name: who.name, email: rp.email || null, stop: rp.stop || null });
+        if (!rp.email) continue;
+        if (who !== person) ladder.greetPreferred = who;
+        if (attachTo(ladder, who, rp, Q)) {
+          Object.assign(rec.finder, { domain: d, email: rp.email, how: `${rp.how}, at ${d}, the company behind ${brand}` + (who !== person ? `, for ${who.name}` : ''),
+            verdict: rp.verdict, kind: rp.kind, pattern: rp.pattern || null, patternFrom: rp.patternFrom || null, catchAllPass: false, stop: null });
+          break outer;
+        }
+        if (who !== person) delete ladder.greetPreferred;
+      }
+    }
   }
 
   // ── THE GENERAL INBOX, LAST, AND ONLY FOR A VERY SMALL BUSINESS ──────────
