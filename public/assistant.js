@@ -187,6 +187,10 @@ function naStyles() {
     // the far left: it is the only way to close, so it must stay where a thumb is.
     '@media (max-width:' + NA_MOBILE + 'px){',
     '  #na-panel{width:100vw;}',
+    // Closed, the tab is just the mark: the full label sat on top of buttons and
+    // table columns on a phone.
+    '  body:not(.na-open) #na-tab > span:nth-child(2), body:not(.na-open) #na-tab .na-chev{display:none;}',
+    '  body:not(.na-open) #na-tab{padding:8px;bottom:88px;}',
     '  body.na-open #na-tab{right:0;}',
     '  body.na-open .main{margin-right:0;}}',
 
@@ -815,7 +819,7 @@ function naWatchImport() {
 // open happens before the fetch (see naStart); this is deliberately the
 // exception, and it is not a dismissal-counted auto-open.
 function naRevealOwed() {
-  if (!NA.open) naOpen();
+  if (!NA.open && window.innerWidth > NA_MOBILE) naOpen();
 }
 
 // ── Conversation ─────────────────────────────────────────────────────────────
@@ -831,7 +835,11 @@ async function naStart(autoOpenAllowed) {
   // THE PANEL OPENS NOW, NOT WHEN THE GREETING ARRIVES. naOpen() used to be called
   // after the round trip, so for the whole time the server was working there was
   // nothing on screen at all and the assistant read as broken rather than as busy.
-  var eager = !NA.onboarding && autoOpenAllowed && NA.autoOpen && !sessionStorage.getItem(NA_SESSION_KEY);
+  // ON A PHONE THE PANEL IS THE WHOLE SCREEN (Dec 8 2026). Opening it by itself
+  // put the assistant over the entire app on sign-in, with the only way out a
+  // tab at the bottom corner: the app read as broken on mobile. On a phone it
+  // opens only when the agent taps the tab.
+  var eager = !NA.onboarding && autoOpenAllowed && NA.autoOpen && !sessionStorage.getItem(NA_SESSION_KEY) && window.innerWidth > NA_MOBILE;
   if (eager) {
     try { sessionStorage.setItem(NA_SESSION_KEY, '1'); } catch (_) {}
     naOpen();
