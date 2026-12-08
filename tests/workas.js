@@ -169,7 +169,8 @@ const ok = (n, c, g) => { N++; if (c) console.log('  PASS  ' + n); else { F++; c
   r = await call('A', 'GET', '/api/admin/clients');
   ok('  the list still loads, and says whose account he is in', r.code === 200 && r.body.workingAs && r.body.workingAs.id === 'ag1' && r.body.workingAs.mailbox === 'dana@riverbendsports.com', r.body && r.body.workingAs);
   r = await call('A', 'GET', '/api/admin/users');
-  ok('  every other admin route is closed while he is in a client\'s account', r.code === 403, r);
+  // Dec 8 2026: he is still the admin with a client's account open (middleware/adminGate).
+  ok('  the admin\'s own pages still work while he is in a client\'s account', r.code === 200, r);
   r = await call('A', 'POST', '/api/admin/clients/managed', { agentId: 'ag1', on: true });
   ok('  he can mark a client done-for-you from inside an account too', r.code === 200 && r.body.managed === true, r);
   r = await call('Z', 'POST', '/api/admin/clients/managed', { agentId: 'ag2', on: true });

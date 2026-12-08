@@ -27,15 +27,17 @@ function makeAdminGate({ getUser, adminEmail, isFounderEmail }) {
   return async function adminGate(req, res, next) {
     const api = req.originalUrl.startsWith('/api/');
     const deny = (status, msg) => (api ? res.status(status).json({ error: msg }) : res.status(status).type('text').send(msg));
-    // The admin working in a client's account (services/workAs): the session
-    // user is the agent, so every admin route is closed to it like any agent.
-    // Three paths are the exception, and are judged on who is really signed in
-    // (session.adminId): the client list, opening another client, and going
-    // back. Without this the admin could open a client and never get out
-    // (Nov 2026: the first live open did exactly that).
+    // THE ADMIN WORKING IN A CLIENT'S ACCOUNT (services/workAs) IS STILL THE
+    // ADMIN. This gate used to judge the session's user, which is the client
+    // while he works in their account, and let only three paths through on who
+    // was really signed in. So with a client's account open, follow-ups, the
+    // status pages and every other admin action answered Forbidden (Dec 8
+    // 2026: "I just went to do follow-ups for Zane, and it said forbidden").
+    // Every admin path is now judged on who is really signed in
+    // (session.adminId when a client's account is open). An agent's own
+    // session has no adminId and is refused exactly as before.
     const path = req.originalUrl.split('?')[0].replace(/\/+$/, '');
-    const real = req.session && req.session.adminId && WORK_AS_PATHS.includes(path);
-    const uid = req.session && (real ? req.session.adminId : req.session.userId);
+    const uid = req.session && (req.session.adminId || req.session.userId);
     // The founder's CRM is opened from a home screen icon: signed out, it goes
     // to the sign-in screen instead of a bare "Not authenticated".
     if (!uid && !api && req.method === 'GET' && path === '/admin/crm') return res.redirect(302, '/app');
