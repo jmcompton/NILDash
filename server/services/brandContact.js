@@ -81,7 +81,7 @@ async function _oneAddress({ pool, person, cand, agentId, athleteId, more, noAlt
   try {
     const deps = { ...EF.liveDeps(pool, { agentId, athleteId, business: cand.brand_name, source: 'nightly' }), corporate: null };
     fin = await EF.finishLadder({ ladder, out: { website: cand.website || null }, ig: null, brand: cand.brand_name, region: '', place: null,
-      more: !!more, smart: false, allowGeneral: false, validOnly: true, altDomains: (cand && cand.altDomains) || undefined }, deps);
+      more: !!more, smart: false, allowGeneral: false, validOnly: true, altDomains: (cand && cand.altDomains) || undefined, acceptFound: !!(cand && cand.requested) }, deps);
   } catch (e) {
     return { ok: false, stage: 'email', fault: e.message, why: 'the email finder failed on our side: ' + e.message };
   }
@@ -99,6 +99,10 @@ async function _oneAddress({ pool, person, cand, agentId, athleteId, more, noAlt
   }
   const gt = DM.contactTitleOk(g.title, { owner: _owner });
   if (!gt.ok) return { ok: false, stage: 'title', ladder, fin, why: `${g.name}: ${gt.why}` };
+  // Found, not confirmed: written down, so the send gate knows this address was let through on purpose.
+  if (g.emailVerify && g.emailVerify.unconfirmed) {
+    await require('./sendGate').allowFound(pool, { email: g.email, brand: cand.brand_name, agentId, score: f.score }).catch((e) => console.error('[brand-contact] allowFound: ' + e.message));
+  }
   return { ok: true, ladder, fin, why: null };
 }
 

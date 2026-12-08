@@ -78,6 +78,9 @@ const ok = (n, c, g) => { N++; if (c) console.log('  PASS  ' + n); else { F++; c
   const s4 = await BR.start(P, 'ag', { brand: 'Nowhere Brand', athleteIds: ['azel'] }, deps({ identify: async () => 'x', fill: async () => ({ filled: 0, tried: [{ brand: 'Nowhere Brand', reason: 'no contact name found after all sources' }] }) }));
   const r4 = await BR.get(P, 'ag', s4.id);
   ok('a request that cannot be done ends with the reason, not silence', r4.status === 'not_possible' && /general inbox/.test(r4.message), r4);
+  const s4b = await BR.start(P, 'ag', { brand: 'Wall Brand', athleteIds: ['azel'] }, deps({ identify: async () => 'x', fill: async () => ({ filled: 0, tried: [{ brand: 'Wall Brand', reason: 'no verified address for Dana Wall (Brand Manager) at wall.com: catch-all domain', person: { name: 'Dana Wall', title: 'Brand Manager' } }] }) }));
+  const r4b = await BR.get(P, 'ag', s4b.id);
+  ok('never empty-handed: no usable email still names the person and where to find them', r4b.status === 'not_possible' && /The person to reach is Dana Wall, Brand Manager/.test(r4b.message) && /Dana Wall/.test(r4b.contact || '') && /linkedin\.com\/search/.test(r4b.lookup || ''), r4b);
   const s5 = await BR.start(P, 'ag', { brand: 'Crash Co', athleteIds: ['azel'] }, deps({ identify: async () => 'x', fill: async () => { throw new Error('boom'); } }));
   ok('a crash ends as failed, with nothing sent', (await BR.get(P, 'ag', s5.id)).status === 'failed');
   ok('the list shows the latest first', (await BR.list(P, 'ag'))[0].brand === 'Crash Co');

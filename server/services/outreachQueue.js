@@ -650,7 +650,8 @@ function emailNoteOf(ladder) {
     const vf = offered.row.emailVerify;
     // An implicit-MX address (RFC 5321: no MX record, but the domain resolves)
     // carries its line word for word from services/emailValidation.
-    const head = vf && vf.pass ? `Email verified: ${offered.email} (${vf.verdict === 'catch-all' ? 'catch-all domain, built from its confirmed pattern' : 'the verifier confirmed the mailbox'})`
+    const head = vf && vf.pass && vf.unconfirmed ? `Email found, not confirmed: ${offered.email} (the email finder found this address for them; the company's mail server will not confirm any address)`
+      : vf && vf.pass ? `Email verified: ${offered.email} (${vf.verdict === 'catch-all' ? 'catch-all domain, built from its confirmed pattern' : 'the verifier confirmed the mailbox'})`
       : c && c.ok === true ? `Email checked: ${offered.email} (${c.reason})`
       : c && c.ok === null && c.note ? c.note
       : c && c.ok === null ? `Email unverified: ${offered.email} (${c.reason})`
@@ -843,7 +844,7 @@ function buildCard(cand, ladder, ig) {
       ? `General inbox: ${inbox.email} (verified). No named person's address could be verified, so this goes to the shop's inbox, greeting ${top.name || 'the owner'} by name.`
       : emailNoteOf(ladder),
     // Said on the card beside the address: "General inbox" (EMAIL_SMART_PICK).
-    emailLabel: inbox && inbox.general ? 'General inbox' : null,
+    emailLabel: inbox && inbox.general ? 'General inbox' : ((greetRowOf(ladder) || {}).emailVerify || {}).unconfirmed ? 'Found, not confirmed' : null,
     subject: channel === 'email' ? subjectFor(c.brand || c.brandName, { pro: !!c.pro, framedFor: (c.pitch && c.pitch.framed && c.athleteName) || null }) : null,
     channel,
     // Only written when it can actually be sent. A DM drafted for a corporate

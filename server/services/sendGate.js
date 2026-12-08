@@ -172,6 +172,27 @@ function liveVerifier(pool, { agentId, athleteId, business, fetchImpl = null } =
   };
 }
 
+// ── FOUND, NOT CONFIRMED (Dec 8 2026) ───────────────────────────────────────
+// The only catch-all addresses that ever send: one the email finder found
+// for a named person at a brand an agent asked for by name. The nightly five
+// never write here.
+let _foundTable = null;
+function ensureFound(pool) {
+  if (!_foundTable) _foundTable = pool.query(`CREATE TABLE IF NOT EXISTS found_addresses (
+      email TEXT PRIMARY KEY, brand TEXT, agent_id TEXT, score INTEGER, created_at TIMESTAMPTZ NOT NULL DEFAULT NOW())`).catch((e) => { _foundTable = null; throw e; });
+  return _foundTable;
+}
+async function allowFound(pool, { email, brand, agentId, score }) {
+  const e = lc(email); if (!e) return false;
+  await ensureFound(pool);
+  await pool.query(`INSERT INTO found_addresses (email, brand, agent_id, score) VALUES ($1, $2, $3, $4) ON CONFLICT (email) DO NOTHING`,
+    [e, brand || null, agentId ? String(agentId) : null, Number.isFinite(Number(score)) ? Math.round(Number(score)) : null]);
+  return true;
+}
+async function isAllowedFound(pool, email) {
+  try { await ensureFound(pool); return !!(await pool.query(`SELECT 1 FROM found_addresses WHERE email = $1`, [lc(email)])).rowCount; } catch (_) { return false; }
+}
+
 // ── THE GATE ────────────────────────────────────────────────────────────────
 // args: { email, contactName, agentId, athleteId, business, typed, now }
 // deps: { verifier(email) } (tests); live Hunter otherwise.
@@ -202,6 +223,9 @@ async function check(pool, args = {}, deps = {}) {
   }
   if (v.result === 'invalid') return { ok: false, code: 'invalid', status: 'invalid', why: `${email} does not accept mail (${v.detail || 'the verifier says invalid'})` };
   if (String(v.status || '').toLowerCase() === 'accept_all') {
+    // A brand the agent asked for by name, whose address the finder found
+    // and the agent approved knowing it could not be confirmed (allowFound).
+    if (await isAllowedFound(pool, email)) return { ok: true, status: 'found', checkedAt: new Date(), reverified: true, unconfirmed: true };
     return { ok: false, code: 'catch-all', status: 'catch-all', why: `${email} is on a domain that accepts any address, so it cannot be verified` };
   }
   return { ok: false, code: 'unverified', status: 'unverified', why: `${email} could not be confirmed as a working mailbox (${v.detail || 'unknown'})` };
@@ -339,7 +363,7 @@ async function blockAndOffer(pool, log, verdict, opts = {}) {
   return { message, offer: offer ? { channel: offer.channel, phone: offer.phone || null, instagram: offer.instagram || null } : null, converted };
 }
 
-module.exports = {
+module.exports = { allowFound, isAllowedFound,
   ON, FRESH_DAYS, ensureColumns, addressProblem, platformProblem, platformCheck, contextFor, categoryOf, verificationOf, check, peek,
   contactNameFor, pathOf, recordSend, offerFor, offerSentence, blockAndOffer, liveVerifier,
 };

@@ -20152,7 +20152,7 @@ async function brRecent() {
     var d = await r.json(); var items = (d.items || []).slice(0, 5);
     box.innerHTML = items.map(function (x) {
       var dot = x.status === 'ready' ? 'var(--accent)' : (x.status === 'working' ? 'var(--muted)' : '#f59e0b');
-      return '<div style="font-size:11px;color:var(--muted);line-height:1.5;padding:6px 0;border-top:1px solid var(--border)"><span style="display:inline-block;width:7px;height:7px;border-radius:50%;background:' + dot + ';margin-right:6px"></span><b style="color:var(--text)">' + _brEsc(x.brand) + '</b> ' + _brEsc(x.status === 'working' ? 'Working on it.' : (x.message || '')) + '</div>';
+      return '<div style="font-size:11px;color:var(--muted);line-height:1.5;padding:6px 0;border-top:1px solid var(--border)"><span style="display:inline-block;width:7px;height:7px;border-radius:50%;background:' + dot + ';margin-right:6px"></span><b style="color:var(--text)">' + _brEsc(x.brand) + '</b> ' + _brEsc(x.status === 'working' ? 'Working on it.' : (x.message || '')) + (x.lookup ? ' <a href="' + _brEsc(x.lookup) + '" target="_blank" rel="noopener" style="color:var(--accent)">Find them on LinkedIn</a>' : '') + '</div>';
     }).join('');
     var w = items.find(function (x) { return x.status === 'working'; });
     if (w && !_brPoll) brWatch(w.id, 6);

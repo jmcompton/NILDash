@@ -2456,6 +2456,7 @@ async function _fillAthlete(pool, ctx, nightFaults) {
               if (_st) BR.record(pool, { brand: cand.brand_name, domain: (f && f.finder && f.finder.domain) || cand.website || null, status: _st, why: _mixContact.why }); }
             tried.push({ brand: cand.brand_name, result: _mixContact.fault ? 'error' : 'rejected', stage: 'mix', reason: _mixContact.why, fault: !!_mixContact.fault,
               route: 'email', routeWhy: _mixRouteWhy, mixTier: _mix.tier, lane: cand.lane, places: { found: false }, risk: 'normal',
+              person: pperson ? { name: pperson.name || null, title: pperson.title || null } : null,
               emailCheck: f ? { verify: f.verify, finder: f.finder, website: f.website } : null });
             continue;
           }

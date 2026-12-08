@@ -950,6 +950,13 @@
       "tries": "INT DEFAULT 1",
       "why": "TEXT"
     },
+    "found_addresses": {
+      "agent_id": "TEXT",
+      "brand": "TEXT",
+      "created_at": "TIMESTAMPTZ DEFAULT NOW()",
+      "email": "TEXT",
+      "score": "INTEGER"
+    },
     "gifted_deals": {
       "agent_id": "TEXT",
       "athlete_id": "TEXT",

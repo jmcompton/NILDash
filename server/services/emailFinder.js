@@ -75,6 +75,7 @@ const CATCHALL_STATED = process.env.FINDER_CATCHALL_STATED === '1';
 
 // ── ONE VERDICT WORD ────────────────────────────────────────────────────────
 // From emailVerify.verifyMany's entry: { result, status, notRun }.
+const ACCEPT_FOUND_SCORE = parseInt(process.env.ACCEPT_FOUND_SCORE, 10) || 90;
 function verdictOf(v) {
   if (!v) return 'not-run';
   if (v.notRun) return 'not-run';
@@ -273,6 +274,20 @@ async function find(ctx, deps) {
       const hit = await attempt(f.email, 'Hunter Email Finder', { kind: 'hunter', built: true, confirmed: !!matches,
         pattern: matches ? matches.pattern : null, from: matches ? matches.from : 'hunter-finder', stated: (f.sources || 0) > 0, sourceUrl: f.sourceUrl });
       if (hit) return done(hit);
+      // FOUND, NOT CONFIRMED (Dec 8 2026). A brand's mail server that accepts
+      // every address confirms nobody, and that is most large brands: the
+      // ones agents ask for by name. For a brand the agent asked for
+      // (ctx.acceptFound), an address the finder FOUND for this person, seen
+      // published or scored as near certain, is used and labelled as what it
+      // is. An address built from a guessed format never is.
+      const last = steps[steps.length - 1] || {};
+      if (ctx.acceptFound && last.email === lc(f.email) && last.verdict === 'catch-all'
+        && ((Number(f.sources) || 0) > 0 || (Number(f.score) || 0) >= ACCEPT_FOUND_SCORE)) {
+        last.ok = true; last.why = 'found by the email finder; the domain cannot confirm any address';
+        return done({ email: lc(f.email), how: 'Hunter Email Finder (found; the domain cannot confirm any address)', verdict: 'catch-all', kind: 'hunter',
+          pattern: null, patternFrom: 'hunter-finder', confirmed: false, sourceUrl: f.sourceUrl || null, catchAllPass: true,
+          unconfirmed: true, score: f.score != null ? f.score : null, sources: Number(f.sources) || 0 });
+      }
       if (catchAll) return res({ stop: 'catch-all domain', catchAll });
     }
   }
@@ -531,12 +546,12 @@ async function finishLadder(args, deps) {
   if (typeof deps.hunterCached === 'function') { try { hunterKnown = await deps.hunterCached(domain); } catch (_) { hunterKnown = null; } }
   const examples = examplesOf(ladder, siteOut, domain, null);
   const r = await find({ name: person.name, domain, examples, strictDomain: strict, roleOnly, hunter: hunterKnown,
-    skip: rec.verify && !rec.verify.pass ? [rec.verify.email] : [], validOnly: !!args.validOnly }, deps);
+    skip: rec.verify && !rec.verify.pass ? [rec.verify.email] : [], validOnly: !!args.validOnly, acceptFound: !!args.acceptFound }, deps);
   credits.search += r.credits.search;
   credits.verify += r.credits.verify;
   rec.finder = { domain, roleOnly, examples: examples.length, email: r.email || null, how: r.how || null, verdict: r.verdict || null,
     kind: r.kind || null, pattern: r.pattern || null, patternFrom: r.patternFrom || null, catchAll: !!r.catchAll,
-    catchAllPass: !!r.catchAllPass, stop: r.stop || null, heldStated: r.steps.some((s) => s.heldStated),
+    catchAllPass: !!r.catchAllPass, unconfirmed: !!r.unconfirmed, score: r.score != null ? r.score : undefined, stop: r.stop || null, heldStated: r.steps.some((s) => s.heldStated),
     steps: r.steps.map((s) => `${s.how}: ${s.email || ''}${s.verdict ? ' ' + s.verdict : ''}${s.ok ? ' OK' : (s.why ? ' (' + s.why + ')' : '')}`).slice(0, 10) };
   if (r.email && !attachTo(ladder, person, r, Q)) {
     rec.finder.email = null;
@@ -586,7 +601,7 @@ async function finishLadder(args, deps) {
       let hk = null;
       if (typeof deps.hunterCached === 'function') { try { hk = await deps.hunterCached(d); } catch (_) { hk = null; } }
       for (const who of people) {
-        const rp = await find({ name: who.name, domain: d, examples: [], strictDomain: false, hunter: hk, validOnly: true }, deps);
+        const rp = await find({ name: who.name, domain: d, examples: [], strictDomain: false, hunter: hk, validOnly: true, acceptFound: !!args.acceptFound }, deps);
         credits.search += rp.credits.search;
         credits.verify += rp.credits.verify;
         rec.finder.parent.push({ domain: d, name: who.name, email: rp.email || null, stop: rp.stop || null });
@@ -594,7 +609,7 @@ async function finishLadder(args, deps) {
         if (who !== person) ladder.greetPreferred = who;
         if (attachTo(ladder, who, rp, Q)) {
           Object.assign(rec.finder, { domain: d, email: rp.email, how: `${rp.how}, at ${d}, the company behind ${brand}` + (who !== person ? `, for ${who.name}` : ''),
-            verdict: rp.verdict, kind: rp.kind, pattern: rp.pattern || null, patternFrom: rp.patternFrom || null, catchAllPass: false, stop: null });
+            verdict: rp.verdict, kind: rp.kind, pattern: rp.pattern || null, patternFrom: rp.patternFrom || null, catchAllPass: !!rp.catchAllPass, unconfirmed: !!rp.unconfirmed, stop: null });
           break outer;
         }
         if (who !== person) delete ladder.greetPreferred;
@@ -681,8 +696,8 @@ function attachTo(ladder, row, r, Q) {
   row.emailKind = r.kind === 'pattern' ? 'pattern' : (r.kind || 'hunter');
   row.emailPattern = r.pattern ? { pattern: r.pattern, from: r.patternFrom, example: null } : null;
   row.emailSourceUrl = r.sourceUrl || null;
-  row.emailVerify = { verdict: r.verdict, pass: true, catchAll: !!r.catchAllPass, how: r.how };
-  row.emailCheck = { ok: true, reason: r.verdict === 'valid' ? 'the verifier confirmed the mailbox' : 'catch-all domain, built from its confirmed pattern', source: 'hunter' };
+  row.emailVerify = { verdict: r.verdict, pass: true, catchAll: !!r.catchAllPass, how: r.how, unconfirmed: !!r.unconfirmed };
+  row.emailCheck = { ok: true, reason: r.verdict === 'valid' ? 'the verifier confirmed the mailbox' : r.unconfirmed ? 'found by the email finder; the company\'s mail server will not confirm any address' : 'catch-all domain, built from its confirmed pattern', source: 'hunter' };
   delete row.emailTier;
   ET.annotateLadder(ladder);
   if (Q.greetRowOf(ladder) === row) return true;

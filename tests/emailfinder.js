@@ -573,6 +573,24 @@ const run = (ladder, d, extra) => EF.finishLadder({ ladder, out: (extra && extra
     ok(!r3.finder.parent, '  with no parent named, nothing extra is tried');
   }
 
+  console.log('\nFOUND, NOT CONFIRMED: only for a brand the agent asked for (Dec 8 2026)');
+  {
+    const person = () => ({ name: 'Dan Kubik', title: 'Senior Brand Manager', source: 'site', sources: ['site'], affiliationScope: 'this-location', email: null });
+    const go = (accept, finder) => { const L = ladderOf([person()], 'rockfuel.com'); const d = deps({ defaultVerdict: 'accept_all', finder });
+      return EF.finishLadder({ ladder: L, out: { website: 'https://rockfuel.com' }, ig: null, brand: 'Rock Fuel', region: '', place: null, Q, validOnly: true, acceptFound: accept }, d).then((r) => ({ r, L })); };
+    const a1 = await go(true, { email: 'dan.kubik@rockfuel.com', score: 96, sources: 0 });
+    ok(a1.r.finder.email === 'dan.kubik@rockfuel.com' && a1.r.finder.unconfirmed === true && a1.r.after === 'email', 'asked for by name: an address the finder found with a high score is used on a catch-all domain', a1.r.finder);
+    ok(/Email found, not confirmed/.test(Q.emailNoteOf(a1.L) || ''), '  and the card says found, not confirmed', Q.emailNoteOf(a1.L));
+    const a2 = await go(false, { email: 'dan.kubik@rockfuel.com', score: 96, sources: 0 });
+    ok(!a2.r.finder.email, '  the nightly run (not asked for) never uses it', a2.r.finder);
+    const a3 = await go(true, { email: 'dan.kubik@rockfuel.com', score: 55, sources: 0 });
+    ok(!a3.r.finder.email, '  a low score with no published source is not used even when asked for', a3.r.finder);
+    const a4 = await go(true, { email: 'dan.kubik@rockfuel.com', score: 60, sources: 2 });
+    ok(a4.r.finder.email === 'dan.kubik@rockfuel.com', '  seen published somewhere counts as found', a4.r.finder);
+    const a5 = await go(true, { email: null });
+    ok(!a5.r.finder.email, '  nothing found: a guessed format is never used', a5.r.finder);
+  }
+
   console.log(`\n${N - F}/${N} passed`);
   process.exit(F ? 1 : 0);
 })().catch((e) => { console.error('THREW', e.stack); process.exit(1); });

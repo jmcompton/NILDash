@@ -229,6 +229,10 @@ async function rule(P) {
   ok('valid 45 days ago, invalid now: blocked as invalid', !c3.ok && c3.code === 'invalid' && !c3.retry, c3);
   const c4 = await SG.check(P, { email: 'kim@catchco.com', contactName: 'Kim Catch' }, deps);
   ok('a catch-all: blocked, it cannot be verified', !c4.ok && c4.code === 'catch-all', c4);
+  await SG.allowFound(P, { email: 'Kim@CatchCo.com', brand: 'Catch Co', agentId: 'ag', score: 96 });
+  const c4b = await SG.check(P, { email: 'kim@catchco.com', contactName: 'Kim Catch' }, deps);
+  ok('  the same address, found for a brand the agent asked for, is let through and says so', c4b.ok && c4b.unconfirmed === true && c4b.status === 'found', c4b);
+  await P.query(`DELETE FROM found_addresses WHERE email = 'kim@catchco.com'`);
   const c5 = await SG.check(P, { email: 'rae@downco.com', contactName: 'Rae Down' }, deps);
   ok('the check could not run: held to retry, never sent', !c5.ok && c5.retry === true && c5.code === 'not-run', c5);
   const before = calls.length;

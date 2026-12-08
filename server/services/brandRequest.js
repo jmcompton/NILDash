@@ -160,7 +160,10 @@ async function list(pool, agentId, n = 10) {
 }
 function view(r) {
   return { id: r.id, brand: r.brand, status: r.status, message: r.message || null, athlete: r.athlete_name || null, contact: r.contact || null,
-    waiting: Array.isArray(r.waiting) ? r.waiting : [], at: r.created_at, doneAt: r.done_at || null };
+    waiting: Array.isArray(r.waiting) ? r.waiting : [], at: r.created_at, doneAt: r.done_at || null,
+    // Where to look the person up when no email could be used.
+    lookup: r.status === 'not_possible' && r.detail && r.detail.person && r.detail.person.name
+      ? 'https://www.linkedin.com/search/results/people/?keywords=' + encodeURIComponent(r.detail.person.name + ' ' + r.brand) : null };
 }
 const finish = (pool, id, status, message, extra = {}) => pool.query(
   `UPDATE agent_brand_asks SET status = $2, message = $3, athlete_id = COALESCE($4, athlete_id), athlete_name = COALESCE($5, athlete_name), contact = $6, waiting = $7::jsonb, detail = $8::jsonb, done_at = NOW() WHERE id = $1`,
@@ -221,14 +224,22 @@ async function work(pool, agentId, id, pre, deps) {
   const r = await fill(pool, agentId, lead, { ...cand, requested: true, altDomains: ident.parentWebsite ? [ident.parentWebsite] : undefined }, brand);
   if (r && Number(r.filled) > 0) {
     const card = (await pool.query(
-      `SELECT contact_name, contact_title, channel FROM outreach_queue WHERE athlete_id = $1 AND state = 'queued' AND LOWER(brand_name) = LOWER($2) ORDER BY created_at DESC LIMIT 1`, [String(lead.id), cand.brand_name])
+      `SELECT contact_name, contact_title, channel, email_label FROM outreach_queue WHERE athlete_id = $1 AND state = 'queued' AND LOWER(brand_name) = LOWER($2) ORDER BY created_at DESC LIMIT 1`, [String(lead.id), cand.brand_name])
       .catch(() => ({ rows: [] }))).rows[0] || {};
     const who = card.contact_name ? `${card.contact_name}${card.contact_title ? ', ' + card.contact_title : ''}` : null;
     const more = waiting.length ? ` ${waiting.map((w) => first(w.name)).join(' and ')} ${waiting.length === 1 ? 'is' : 'are'} next in line for ${brand}: one brand gets one email at a time, so they are offered once this one is answered or runs its course.` : '';
-    return finish(pool, id, 'ready', `A pitch to ${brand} for ${lead.name}${who ? ', written to ' + who : ''}, is waiting for your approval.${lead._chosenWhy ? ' Chosen because: ' + lead._chosenWhy : ''}${more}`,
+    const unsure = /not confirmed/i.test(String(card.email_label || '')) ? ` Their email was found but ${brand}'s mail server will not confirm any address, so the card is marked "Found, not confirmed".` : '';
+    return finish(pool, id, 'ready', `A pitch to ${brand} for ${lead.name}${who ? ', written to ' + who : ''}, is waiting for your approval.${lead._chosenWhy ? ' Chosen because: ' + lead._chosenWhy : ''}${unsure}${more}`,
       { athleteId: lead.id, athleteName: lead.name, contact: who, waiting, detail: { channel: card.channel || null } });
   }
-  return finish(pool, id, 'not_possible', reasonFor(brand, r), { athleteId: lead.id, athleteName: lead.name, waiting, detail: { ident, note: r && r.note, tried: ((r && r.tried) || []).slice(-3) } });
+  // NEVER EMPTY-HANDED. No email NILDash will stand behind is not the end:
+  // the person it found is named, so the agent can reach them directly.
+  const tr = ((r && r.tried) || []).filter((x) => x && x.person && x.person.name && AF.neverContactHit({ neverContact: [brand] }, x.brand)).pop();
+  const who = tr ? tr.person : null;
+  const reach = who ? ` The person to reach is ${who.name}${who.title ? ', ' + tidy(who.title, 90) : ''}. Look them up on LinkedIn and message them directly.` : '';
+  return finish(pool, id, 'not_possible', reasonFor(brand, r) + reach, { athleteId: lead.id, athleteName: lead.name, waiting,
+    contact: who ? `${who.name}${who.title ? ', ' + tidy(who.title, 90) : ''}` : null,
+    detail: { ident, person: who, note: r && r.note, tried: ((r && r.tried) || []).slice(-3) } });
 }
 
 // The night's own fill, for one athlete, with the request as the whole slate.
