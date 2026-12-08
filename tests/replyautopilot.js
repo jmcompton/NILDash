@@ -73,12 +73,15 @@ async function main() {
   ok('handled: a question, a draft, one email', r1.intent === 'question' && r1.drafted && r1.emailed, r1);
   ok('the model read only their words, not the quoted pitch', y.calls.prompts[0].includes('What would Jay post') && !/^> Hi Dana/m.test(y.calls.prompts[0].split('THE BUSINESS REPLIED:')[1] || ''));
   ok('the prompt carries the scheduling link and forbids prices', /https:\/\/cal\.test\/ann/.test(y.calls.prompts[0]) && /Never name a price/.test(y.calls.prompts[0]));
-  const row = (await P().query(`SELECT reply_intent, reply_summary, reply_draft, reply_handled_at FROM outreach_logs WHERE id = 'ra-yes'`)).rows[0];
+  const row = (await P().query(`SELECT reply_intent, reply_summary, reply_draft, reply_auto_at FROM outreach_logs WHERE id = 'ra-yes'`)).rows[0];
   ok('saved on the outreach: intent, summary, draft without em dashes', row.reply_intent === 'question' && /how often/.test(row.reply_summary)
-    && row.reply_draft && !/—/.test(row.reply_draft) && row.reply_handled_at, row);
+    && row.reply_draft && !/—/.test(row.reply_draft) && row.reply_auto_at, row);
   const deal = (await P().query(`SELECT stage, crm_stage, next_step FROM athlete_self_deals WHERE athlete_id = 'ra-ath' AND brand_name = 'Smoothie Hut'`)).rows[0];
   ok('the deal: Negotiating, Replied, next step Negotiate', deal && deal.stage === 'Negotiating' && deal.crm_stage === 'replied' && deal.next_step === 'negotiate', deal);
+  ok('read by NILDash is not answered by the agent: it still waits in the Inbox', (await P().query(`SELECT reply_handled_at FROM outreach_logs WHERE id = 'ra-yes'`)).rows[0].reply_handled_at === null);
   const mail = y.calls.sent[0];
+  const al = RA.alertFor({ brand: 'Smoothie Hut', athlete: 'Jay Runner', reply: 'Sounds great.', subject: 'Quick idea', replyFrom: 'dana@smoothiehut.test' }, { intent: 'interested' });
+  ok('hitting Reply on the alert goes to the business, and the email says so', al.replyTo === 'dana@smoothiehut.test' && /reply to this email/.test(al.text) && !/sent mail/.test(al.text), al.text);
   ok('one email, to the agent who sent the pitch', y.calls.sent.length === 1 && mail.to === 'ann@agents.test');
   ok('the email: who, which athlete, what they said, the suggested reply, what moved', mail && /Smoothie Hut replied about Jay Runner/.test(mail.msg.subject)
     && /What would Jay post/.test(mail.msg.text) && /A reply you can send/.test(mail.msg.text) && /moved this deal to Negotiating/.test(mail.msg.text), mail && mail.msg.text);
@@ -138,14 +141,14 @@ async function main() {
   const savedKey = process.env.RESEND_API_KEY; delete process.env.RESEND_API_KEY;   // no real email can leave
   await FU.markReplied('ra-mr', new Date(), { text: 'Interested!', from: 'x@live.test', subject: 'Re: s' });
   await new Promise((r) => setTimeout(r, 1500));
-  const mr = (await P().query(`SELECT reply_handled_at FROM outreach_logs WHERE id = 'ra-mr'`)).rows[0];
-  ok('markReplied starts it (claimed once, deal moved)', !!mr.reply_handled_at
+  const mr = (await P().query(`SELECT reply_auto_at FROM outreach_logs WHERE id = 'ra-mr'`)).rows[0];
+  ok('markReplied starts it (claimed once, deal moved)', !!mr.reply_auto_at
     && !!(await P().query(`SELECT 1 FROM athlete_self_deals WHERE brand_name = 'Live Shop' AND crm_stage = 'replied'`)).rowCount);
   await P().query(`INSERT INTO outreach_logs (id, agent_id, athlete_id, brand_name, subject, body_html, status, sent_to_email, sent_at)
     VALUES ('ra-amb', 'ra-agent', 'ra-ath', 'Maybe Shop', 's', '<p>pitch</p>', 'sent', 'x@maybe.test', NOW() - INTERVAL '1 day')`);
   await FU.markReplied('ra-amb', new Date(), { text: 'Yes', autopilot: false });
   await new Promise((r) => setTimeout(r, 800));
-  ok('an ambiguous match (autopilot: false) moves nothing and drafts nothing', (await P().query(`SELECT reply_handled_at FROM outreach_logs WHERE id = 'ra-amb'`)).rows[0].reply_handled_at === null
+  ok('an ambiguous match (autopilot: false) moves nothing and drafts nothing', (await P().query(`SELECT reply_auto_at FROM outreach_logs WHERE id = 'ra-amb'`)).rows[0].reply_auto_at === null
     && !(await P().query(`SELECT 1 FROM athlete_self_deals WHERE brand_name = 'Maybe Shop'`)).rowCount);
   const RI = require('fs').readFileSync(REPO + 'server/routes/resendInbound.js', 'utf8');
   ok('the reply-domain path: the old email only when the autopilot is off or the match is ambiguous', /markReplied\(logRow\.id, [^;]*\{ autopilot: !ambiguous \}\)/.test(RI)

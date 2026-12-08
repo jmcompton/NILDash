@@ -145,6 +145,13 @@ async function get(pool, agentId, id) {
   const r = (await pool.query(`SELECT * FROM agent_brand_asks WHERE id = $1 AND agent_id = $2`, [String(id), String(agentId)])).rows[0];
   return r ? view(r) : null;
 }
+// What the run actually tried, for the admin only: the plain message the
+// agent sees leaves out the detail a fix needs.
+async function detail(pool, id) {
+  await ensureTable(pool);
+  const r = (await pool.query(`SELECT * FROM agent_brand_asks WHERE id = $1`, [String(id)])).rows[0];
+  return r ? { ...view(r), agentId: r.agent_id, detail: r.detail || null } : null;
+}
 async function list(pool, agentId, n = 10) {
   await ensureTable(pool);
   return (await pool.query(`SELECT * FROM agent_brand_asks WHERE agent_id = $1 ORDER BY created_at DESC LIMIT $2`, [String(agentId), Math.min(50, n)])).rows.map(view);
@@ -240,4 +247,4 @@ async function defaultFill(pool, agentId, athlete, cand, brand) {
   });
 }
 
-module.exports = { ensureTable, precheck, identify, tidyName, choose, start, get, list, reasonFor, CONTACTED_DAYS, MAX_ATHLETES, MAX_PER_DAY };
+module.exports = { detail, ensureTable, precheck, identify, tidyName, choose, start, get, list, reasonFor, CONTACTED_DAYS, MAX_ATHLETES, MAX_PER_DAY };

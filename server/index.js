@@ -13645,6 +13645,10 @@ app.get('/brands/off', async (req, res) => {
   try { ok = await require('./services/brandMarket').optOut(store.pool, req.query.a, req.query.s); } catch (e) { console.error('[brands] off:', e.message); }
   res.set('Cache-Control', 'no-store').type('html').send(_brandPage('Brand requests', ok ? '<h1>Done.</h1><p>You will not get brand requests by email again.</p>' : '<h1>That link did not work.</h1><p>Reply to any of these emails and we will turn them off.</p>'));
 });
+app.get('/api/admin/brand-request/:id', _coldAdmin, async (req, res) => {
+  try { const r = await require('./services/brandRequest').detail(store.pool, req.params.id); if (!r) return res.status(404).json({ error: 'Not found' }); res.set('Cache-Control', 'no-store').json(r); }
+  catch (e) { res.status(500).json({ error: e.message }); }
+});
 app.get('/api/admin/brand-requests', _coldAdmin, async (req, res) => {
   try { res.json({ requests: await require('./services/brandMarket').list(store.pool) }); } catch (e) { res.status(500).json({ error: e.message }); }
 });

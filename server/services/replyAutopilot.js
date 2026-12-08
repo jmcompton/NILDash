@@ -7,7 +7,7 @@
 // connected mailbox). The deal sat at "Outreach Sent" until the agent logged in
 // and moved it by hand, which agents do not do.
 //
-// Now, once per reply (outreach_logs.reply_handled_at):
+// Now, once per reply (outreach_logs.reply_auto_at):
 //
 //   1. READ IT. One Sonnet call reads the business's reply against the pitch:
 //      interested, a question, not interested, or unclear; one line of what
@@ -37,9 +37,18 @@ let _cols = null;
 function ensureColumns(pool) {
   if (_cols) return _cols;
   _cols = (async () => {
-    for (const c of ['reply_handled_at TIMESTAMPTZ', 'reply_intent TEXT', 'reply_summary TEXT', 'reply_draft TEXT']) {
+    for (const c of ['reply_handled_at TIMESTAMPTZ', 'reply_auto_at TIMESTAMPTZ', 'reply_intent TEXT', 'reply_summary TEXT', 'reply_draft TEXT']) {
       await pool.query(`ALTER TABLE outreach_logs ADD COLUMN IF NOT EXISTS ${c}`);
     }
+    // READ BY NILDASH IS NOT ANSWERED BY THE AGENT (Dec 8 2026). This used to
+    // claim a reply by writing reply_handled_at, which is the column the
+    // Inbox, Today and the morning report read as "the agent dealt with it".
+    // So every reply was marked handled seconds after it arrived and the
+    // Inbox showed nothing waiting, for every account. The claim is its own
+    // column now, and the replies it hid are put back as waiting. Runs once:
+    // after it, a row with reply_auto_at set is never touched again here.
+    await pool.query(`UPDATE outreach_logs SET reply_auto_at = reply_handled_at, reply_handled_at = NULL
+                       WHERE reply_auto_at IS NULL AND reply_handled_at IS NOT NULL AND reply_intent IS NOT NULL`);
     await require('./crm').ensureColumns(pool);
   })().catch((e) => { _cols = null; throw e; });
   return _cols;
@@ -113,6 +122,16 @@ const INTENT_LINE = {
 };
 
 // The email to the agent. -> { subject, text, html }
+// The bare address out of "Daquan <d@x.com>", or null.
+function addressOf(from) {
+  const m = String(from || '').match(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/i);
+  return m ? m[0].toLowerCase() : null;
+}
+// THE AGENT ANSWERS BY HITTING REPLY (Dec 8 2026). A reply to a pitch sent
+// through NILDash's address never lands in the agent's own mailbox: this
+// email is the only place they see it. It told them to find the pitch in
+// their sent mail, where it is not. Now Reply on this email goes straight to
+// the business, and the email says so.
 function alertFor(c, r) {
   const ath = c.athlete || 'your athlete';
   const subject = `${c.brand} replied about ${ath}`;
@@ -124,30 +143,33 @@ function alertFor(c, r) {
     '',
   ];
   if (r.draft) lines.push('A reply you can send (edit anything):', '', r.draft, '');
-  lines.push(`To answer, open your pitch "${c.subject || 'to them'}" in your sent mail and reply, using the suggestion if it helps.`,
+  const how = c.replyFrom ? `To answer, reply to this email. Your reply goes straight to ${c.replyFrom}, not to NILDash.`
+    : `To answer, open your pitch "${c.subject || 'to them'}" in your sent mail and reply, using the suggestion if it helps.`;
+  lines.push(how,
     r.intent === 'interested' || r.intent === 'question' ? 'NILDash moved this deal to Negotiating.' : 'NILDash marked this deal Replied.',
     '', `Open NILDash: ${APP_URL()}/`);
   const html = `<p><b>${esc(c.brand)}</b> replied to your pitch for <b>${esc(ath)}</b>. ${esc(INTENT_LINE[r.intent] || '')}</p>`
     + `<p style="color:#374151;border-left:3px solid #d1d5db;padding-left:10px;margin:14px 0;white-space:pre-wrap">${esc(c.reply.slice(0, 1200))}</p>`
     + (r.draft ? `<p style="margin:18px 0 6px"><b>A reply you can send</b> (edit anything):</p>`
       + `<div style="background:#f9fafb;border:1px solid #e5e7eb;border-radius:8px;padding:12px 14px;white-space:pre-wrap">${esc(r.draft)}</div>` : '')
-    + `<p style="color:#6b7280;font-size:13px">To answer, open your pitch "${esc(c.subject || 'to them')}" in your sent mail and reply, using the suggestion if it helps. `
+    + `<p style="color:#6b7280;font-size:13px">${esc(how)} `
     + (r.intent === 'interested' || r.intent === 'question' ? 'NILDash moved this deal to Negotiating.' : 'NILDash marked this deal Replied.') + '</p>'
     + `<p><a href="${esc(APP_URL())}/">Open NILDash</a></p>`;
-  return { subject, text: lines.join('\n'), html };
+  return { subject, text: lines.join('\n'), html, replyTo: c.replyFrom || null };
 }
 
 async function sendAlert(to, msg) {
   if (!process.env.RESEND_API_KEY) throw new Error('RESEND_API_KEY is not set');
   const resend = require('./resendChecked').makeResend(process.env.RESEND_API_KEY);
-  const r = await resend.emails.send({ from: 'NILDash <noreply@mynildash.com>', to, subject: msg.subject, text: msg.text, html: msg.html });
+  const r = await resend.emails.send({ from: 'NILDash <noreply@mynildash.com>', to, subject: msg.subject, text: msg.text, html: msg.html,
+    ...(msg.replyTo ? { replyTo: msg.replyTo } : {}) });
   if (r && r.error) throw new Error(r.error.message || JSON.stringify(r.error));
 }
 
 // Everything the read needs, for one reply. -> context or null
 async function contextFor(pool, logId) {
   const r = (await pool.query(
-    `SELECT l.id, l.agent_id, l.athlete_id, l.brand_name, l.subject, l.body_html, l.reply_text, l.reply_subject,
+    `SELECT l.id, l.agent_id, l.athlete_id, l.brand_name, l.subject, l.body_html, l.reply_text, l.reply_subject, l.reply_from,
             a.data->>'name' AS athlete, a.data->>'school' AS school, a.data->>'sport' AS sport,
             u.email AS agent_email, u.name AS agent_name, u.sign_first_name, u.scheduling_url
        FROM outreach_logs l
@@ -158,7 +180,7 @@ async function contextFor(pool, logId) {
   return {
     logId: r.id, agentId: r.agent_id, athleteId: r.athlete_id, brand: r.brand_name || 'The business',
     subject: r.reply_subject || r.subject || null, pitch: strip(r.body_html), reply: ownWords(r.reply_text),
-    athlete: r.athlete || null, school: r.school || null, sport: r.sport || null,
+    athlete: r.athlete || null, school: r.school || null, sport: r.sport || null, replyFrom: addressOf(r.reply_from),
     agentEmail: r.agent_email, agentFirst: firstName(r.sign_first_name || r.agent_name) || 'the agent', scheduling: r.scheduling_url || null,
   };
 }
@@ -185,7 +207,7 @@ async function onReply(pool, logId, { deps = {} } = {}) {
   if (!ON()) return { skipped: 'CRM_AUTO_ON is off' };
   await ensureColumns(pool);
   // Once per reply, across both paths and every instance.
-  const claim = await pool.query(`UPDATE outreach_logs SET reply_handled_at = NOW() WHERE id = $1 AND reply_handled_at IS NULL AND replied_at IS NOT NULL`, [logId]);
+  const claim = await pool.query(`UPDATE outreach_logs SET reply_auto_at = NOW() WHERE id = $1 AND reply_auto_at IS NULL AND replied_at IS NOT NULL`, [logId]);
   if (!claim.rowCount) return { skipped: 'already handled, or not a reply' };
   const c = await contextFor(pool, logId);
   if (!c || !c.agentId) return { skipped: 'no such outreach' };
