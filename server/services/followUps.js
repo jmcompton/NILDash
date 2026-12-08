@@ -377,8 +377,20 @@ async function stopReason(pool, root, chain, opts = {}) {
 const FREE_MAIL = ['gmail.com', 'yahoo.com', 'hotmail.com', 'outlook.com', 'icloud.com', 'aol.com', 'me.com', 'live.com', 'msn.com', 'comcast.net', 'att.net', 'protonmail.com', 'proton.me', 'ymail.com', 'mail.com'];
 const ADDR_SQL = (col) => `LOWER(SUBSTRING(${col} FROM '[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}'))`;
 const SUBJ_SQL = (col) => `LOWER(BTRIM(REGEXP_REPLACE(COALESCE(${col}, ''), '^(\\s*(re|fw|fwd)\\s*:\\s*)+', '', 'i')))`;
+// NOT THE AGENT'S OWN EMAIL (Dec 8 2026). A copy of the agent's own
+// follow-up ("Re: Quick idea for Pet Wants...") sitting in their mailbox was
+// read as the business replying: Jamond was told Pet Wants wrote back, and
+// nobody had. A reply comes from someone other than the agent: not their
+// sign-in address, not any mailbox they connected, not anyone at their own
+// domain (a colleague), and not NILDash.
+const _FROM_ADDR = `LOWER(COALESCE(SUBSTRING(e.from_address FROM '[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+'), e.from_address, ''))`;
+const NOT_SELF = `${_FROM_ADDR} NOT IN (SELECT LOWER(email_address) FROM email_accounts WHERE user_id = l.agent_id)
+                        AND ${_FROM_ADDR} <> LOWER(COALESCE((SELECT email FROM users WHERE id = l.agent_id), ''))
+                        AND SPLIT_PART(${_FROM_ADDR}, '@', 2) NOT IN (SELECT SPLIT_PART(LOWER(email_address), '@', 2) FROM email_accounts WHERE user_id = l.agent_id AND SPLIT_PART(LOWER(email_address), '@', 2) NOT IN (${FREE_MAIL.map((d) => `'${d}'`).join(', ')}))
+                        AND SPLIT_PART(${_FROM_ADDR}, '@', 2) <> 'mynildash.com'`;
 const NOT_AUTO = `COALESCE(e.subject, '') !~* '^(automatic reply|auto[- ]?reply|out of (the )?office|autoreply|undeliverable|delivery status|mail delivery)'
-                        AND LOWER(e.from_address) !~ '(mailer-daemon|postmaster|no-?reply|donotreply|do-not-reply|notifications?@|newsletter)'`;
+                        AND LOWER(e.from_address) !~ '(mailer-daemon|postmaster|no-?reply|donotreply|do-not-reply|notifications?@|newsletter)'
+                        AND ${NOT_SELF}`;
 
 // A card marked by hand is a reply on the email's record too. Idempotent.
 async function syncCardReplies(pool, { agentId } = {}) {
@@ -401,8 +413,39 @@ function _replyText(r) {
     .replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&#39;|&rsquo;/g, "'").replace(/&quot;/g, '"')
     .replace(/[ \t]+/g, ' ').replace(/\n\s*\n\s*\n+/g, '\n\n').trim() || null;
 }
+// UNDO what the agent's own email marked as a reply (see NOT_SELF). Once per
+// row: the reply is taken off, the sequence and the card are put back, and
+// the deal goes back to sent if the false reply was all that moved it.
+async function undoSelfReplies(pool, { agentId } = {}) {
+  const FROM = `LOWER(COALESCE(SUBSTRING(l.reply_from FROM '[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+'), l.reply_from, ''))`;
+  const rows = (await pool.query(
+    `SELECT l.id, l.agent_id, l.athlete_id, l.brand_name, COALESCE(l.parent_id, l.id) AS root FROM outreach_logs l
+      WHERE l.replied_at IS NOT NULL AND l.reply_from IS NOT NULL ${agentId ? 'AND l.agent_id = $1' : ''}
+        AND ( ${FROM} IN (SELECT LOWER(email_address) FROM email_accounts WHERE user_id = l.agent_id)
+              OR ${FROM} = LOWER(COALESCE((SELECT email FROM users WHERE id = l.agent_id), ''))
+              OR SPLIT_PART(${FROM}, '@', 2) = 'mynildash.com'
+              OR SPLIT_PART(${FROM}, '@', 2) IN (SELECT SPLIT_PART(LOWER(email_address), '@', 2) FROM email_accounts WHERE user_id = l.agent_id
+                                                   AND SPLIT_PART(LOWER(email_address), '@', 2) NOT IN (${FREE_MAIL.map((d) => `'${d}'`).join(', ')})) )`,
+    agentId ? [agentId] : []).catch((err) => { console.error('[followUps] undo self replies:', err.message); return { rows: [] }; })).rows;
+  for (const r of rows) {
+    await pool.query(`UPDATE outreach_logs SET replied_at = NULL, status = 'sent', reply_text = NULL, reply_from = NULL, reply_subject = NULL, updated_at = NOW() WHERE id = $1`, [r.id])
+      .catch((err) => console.error('[followUps] undo self reply:', err.message));
+    // The reply reader's own columns, where they exist.
+    await pool.query(`UPDATE outreach_logs SET reply_handled_at = NULL, reply_intent = NULL, reply_summary = NULL, reply_draft = NULL WHERE id = $1`, [r.id]).catch(() => {});
+    await pool.query(`UPDATE outreach_logs SET cadence_stopped_at = NULL, cadence_stop_reason = NULL, updated_at = NOW()
+                       WHERE (id = $1 OR parent_id = $1) AND sent_at IS NULL AND cadence_stop_reason = 'they replied'`, [r.root]).catch(() => {});
+    await pool.query(`UPDATE outreach_queue SET replied_at = NULL WHERE agent_id = $1 AND athlete_id = $2 AND LOWER(brand_name) = LOWER($3) AND outcome IS NULL`,
+      [r.agent_id, r.athlete_id, r.brand_name || '']).catch(() => {});
+    await pool.query(`UPDATE athlete_self_deals SET crm_stage = 'sent', crm_stage_at = NOW(), updated_at = NOW()
+                       WHERE athlete_id = $1 AND LOWER(TRIM(brand_name)) = LOWER(TRIM($2)) AND crm_stage = 'replied'`, [r.athlete_id, r.brand_name || '']).catch(() => {});
+    console.log(`[followUps] undid a false reply (the agent's own email): ${r.brand_name} / ${r.id}`);
+  }
+  return rows.length;
+}
+
 async function detectMailboxReplies(pool, { agentId, since } = {}) {
   const FU = require('./followUpAutomation');
+  await undoSelfReplies(pool, { agentId });
   const fromCards = await syncCardReplies(pool, { agentId });
   const A = ADDR_SQL('e.from_address'), T = `LOWER(BTRIM(l.sent_to_email))`;
   const rows = (await pool.query(
@@ -656,7 +699,7 @@ function historyOf(chain, now) {
 }
 
 module.exports = {
-  syncCardReplies, FREE_MAIL,
+  syncCardReplies, undoSelfReplies, FREE_MAIL,
   refusedRecently, noteRefusal, REFUSAL_REST_DAYS,
   GAP_DAYS, MAX_TOUCHES, REST_DAYS, LOOKBACK_DAYS, BANNED,
   deliverableFor, textOf, reuses, checkFollowUp, materialFor, compose, nudge, NUDGES, subjectFor,

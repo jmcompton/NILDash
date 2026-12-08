@@ -209,6 +209,18 @@ const FIRST = '<p>Hi Pat,</p><p>Here is something concrete for FU Bakery: two In
     await FUP.detectMailboxReplies(P, { agentId: AG });
     const ht = (await P.query(`SELECT reply_text, reply_from FROM outreach_logs WHERE id = $1`, [hand])).rows[0];
     ok('  a reply with no words on file gets them from the mailbox, HTML read as text', /Yes, we are interested\./.test(ht.reply_text || '') && /Call me Thursday/.test(ht.reply_text || '') && !/</.test(ht.reply_text || '') && /byhand-biz/.test(ht.reply_from || ''), ht);
+    // The agent's own email is never a reply (Dec 8 2026).
+    const own = 'fu-own-' + Date.now();
+    await P.query(`INSERT INTO email_accounts (id, user_id, provider, email_address) VALUES ($1, $2, 'gmail', 'jo@agency-own.example') ON CONFLICT DO NOTHING`, ['acct-' + own, AG]);
+    await P.query(`INSERT INTO outreach_logs (id, agent_id, athlete_id, brand_name, subject, body_html, status, sent_at, sent_to_email, touch_no) VALUES ($1, $2, $3, 'Own Shop', 'Quick idea for Own Shop', '<p>Hi</p>', 'sent', NOW() - INTERVAL '3 days', 'chris@ownshop.example', 1)`, [own, AG, ATH]);
+    await P.query(`INSERT INTO emails (id, account_id, thread_id, user_id, direction, from_address, subject, body_text, body_html, sent_at) VALUES ($1, 'fu-acct', 'th-own', $2, 'received', 'Jo Agent <jo@agency-own.example>', 'Re: Quick idea for Own Shop', NULL, '<p>Hi Chris, sending my note back</p>', NOW() - INTERVAL '1 hour')`, ['e-' + own, AG]);
+    await P.query(`INSERT INTO emails (id, account_id, thread_id, user_id, direction, from_address, subject, body_text, body_html, sent_at) VALUES ($1, 'fu-acct', 'th-own2', $2, 'received', 'sam@agency-own.example', 'Re: Quick idea for Own Shop', 'fwd', NULL, NOW() - INTERVAL '50 minutes')`, ['e2-' + own, AG]);
+    await FUP.detectMailboxReplies(P, { agentId: AG });
+    ok('  the agent\'s own follow-up, or a colleague at their domain, is never read as the business replying', !(await P.query(`SELECT replied_at FROM outreach_logs WHERE id = $1`, [own])).rows[0].replied_at);
+    await P.query(`UPDATE outreach_logs SET replied_at = NOW(), status = 'replied', reply_from = 'Jo Agent <jo@agency-own.example>' WHERE id = $1`, [own]);
+    await FUP.detectMailboxReplies(P, { agentId: AG });
+    const und = (await P.query(`SELECT replied_at, status, reply_from FROM outreach_logs WHERE id = $1`, [own])).rows[0];
+    ok('  and a reply marked that way before the fix is taken back off', !und.replied_at && und.status === 'sent' && !und.reply_from, und);
     ok('  and the card route does it at once', /if \(replied && card\.outreach_log_id\)/.test(require('fs').readFileSync(REPO + 'server/index.js', 'utf8'))); }
   // A bounce that landed in the mailbox.
   const mb = await first('mbounce', 'FU Mailbox Bounce', 'gone@fu.example', 6);
