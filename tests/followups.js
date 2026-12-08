@@ -228,6 +228,16 @@ const FIRST = '<p>Hi Pat,</p><p>Here is something concrete for FU Bakery: two In
   ok('the admin plan shows every thread by agent with what happens next', pl.status === 0 && /Jo Agent <jo@agency\.example>/.test(pl.stdout) && /STOPPED: hard bounce/.test(pl.stdout) && /SUMMARY/.test(pl.stdout), (pl.stdout || '') + (pl.stderr || ''));
   ok('  registered as an admin script', ((require(REPO + 'server/services/adminScripts.js').registry()['follow-up-plan'] || {}).file === 'scripts/follow-up-plan.js'));
 
+  // Dec 8 2026: a follow-up that failed its checks was written again every hour.
+  await FUP.noteRefusal(P, 'root-x', 2, 'nothing new to say');
+  ok('  a refused follow-up is remembered', (await FUP.refusedRecently(P)).has('root-x|2') && !(await FUP.refusedRecently(P)).has('root-x|3'));
+  await P.query(`UPDATE follow_up_refusals SET at = NOW() - INTERVAL '8 days' WHERE root_id = 'root-x'`);
+  ok('  and tried again after a week', !(await FUP.refusedRecently(P)).has('root-x|2') && FUP.REFUSAL_REST_DAYS === 7);
+  { const src = require('fs').readFileSync(REPO + 'server/services/followUps.js', 'utf8');
+    ok('  the hourly pass skips it and does not pay the writer', /if \(_refused\.has\(it\.root\.id \+ '\|' \+ it\.next\)\) \{[^}]*continue; \}\n    const r = await prepare/.test(src));
+    ok('  our own failure is not a refusal', /!\/\^our failure\/\.test/.test(src)); }
+  await P.query(`DELETE FROM follow_up_refusals WHERE root_id = 'root-x'`);
+
   await clean();
   OUT.push('', 'failures: ' + F);
   console.log(OUT.join('\n'));

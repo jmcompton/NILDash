@@ -927,6 +927,13 @@
       "verdict": "TEXT",
       "why": "TEXT"
     },
+    "follow_up_refusals": {
+      "at": "TIMESTAMPTZ DEFAULT NOW()",
+      "root_id": "TEXT",
+      "touch_no": "INT",
+      "tries": "INT DEFAULT 1",
+      "why": "TEXT"
+    },
     "gifted_deals": {
       "agent_id": "TEXT",
       "athlete_id": "TEXT",

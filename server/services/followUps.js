@@ -431,6 +431,37 @@ async function prepare(pool, item, { now, aiDeps } = {}) {
   return { ok: true, id, touch: next, material: body.material };
 }
 
+// ── A REFUSED FOLLOW-UP IS NOT WRITTEN AGAIN EVERY HOUR (Dec 8 2026) ────────
+// A due follow-up whose draft failed the checks left nothing behind, so the
+// hourly pass found it due again and paid the writer again: 1,376 Sonnet calls
+// in 36 hours for follow-ups nobody ever saw, the largest line on the API bill.
+// A refusal is now remembered per first email and touch, and that follow-up is
+// left alone for REFUSAL_REST_DAYS. Our own failures (a model error) are not
+// refusals and are tried again next pass.
+const REFUSAL_REST_DAYS = parseInt(process.env.FOLLOW_UP_REFUSAL_REST_DAYS, 10) || 7;
+let _refTable = null;
+function ensureRefusals(pool) {
+  if (_refTable) return _refTable;
+  _refTable = pool.query(`CREATE TABLE IF NOT EXISTS follow_up_refusals (
+      root_id TEXT NOT NULL, touch_no INT NOT NULL, why TEXT, tries INT NOT NULL DEFAULT 1, at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      PRIMARY KEY (root_id, touch_no))`).catch((e) => { _refTable = null; throw e; });
+  return _refTable;
+}
+async function refusedRecently(pool) {
+  try {
+    await ensureRefusals(pool);
+    return new Set((await pool.query(`SELECT root_id, touch_no FROM follow_up_refusals WHERE at > NOW() - ($1 || ' days')::interval`, [String(REFUSAL_REST_DAYS)])).rows
+      .map((r) => r.root_id + '|' + r.touch_no));
+  } catch (e) { console.error('[followUps] refusals:', e.message); return new Set(); }
+}
+async function noteRefusal(pool, rootId, touch, why) {
+  try {
+    await ensureRefusals(pool);
+    await pool.query(`INSERT INTO follow_up_refusals (root_id, touch_no, why) VALUES ($1, $2, $3)
+      ON CONFLICT (root_id, touch_no) DO UPDATE SET why = EXCLUDED.why, tries = follow_up_refusals.tries + 1, at = NOW()`, [String(rootId), Number(touch) || 0, String(why || '').slice(0, 400)]);
+  } catch (e) { console.error('[followUps] note refusal:', e.message); }
+}
+
 // The whole pass: match replies, then write what is due. Run by the hourly
 // poller (followUpAutomation) and on demand from admin.
 async function run(pool, { now, agentId, gateDeps, aiDeps } = {}) {
@@ -440,6 +471,7 @@ async function run(pool, { now, agentId, gateDeps, aiDeps } = {}) {
   await require('./founderReview').pullBack(pool).catch((e) => console.error('[followUps] pull back:', e.message));
   await retireOldDrafts(pool);
   const items = await plan(pool, { now, agentId, gateDeps });
+  const _refused = await refusedRecently(pool);
   for (const it of items) {
     if (it.stop) {
       out.stopped.push({ root: it.root.id, brand: it.root.brand_name, why: it.stop });
@@ -449,7 +481,9 @@ async function run(pool, { now, agentId, gateDeps, aiDeps } = {}) {
     if (it.done) { out.done++; continue; }
     if (it.waiting) { out.waiting++; continue; }
     if (!it.due) { out.notYet++; continue; }
+    if (_refused.has(it.root.id + '|' + it.next)) { out.resting = (out.resting || 0) + 1; continue; }
     const r = await prepare(pool, it, { now, aiDeps }).catch((e) => ({ ok: false, root: it.root.id, why: 'our failure: ' + e.message }));
+    if (!r.ok && !/^our failure/.test(String(r.why || ''))) await noteRefusal(pool, it.root.id, it.next, r.why);
     if (r.ok) out.written.push({ id: r.id, brand: it.root.brand_name, touch: r.touch, material: r.material });
     else out.refused.push({ root: it.root.id, brand: it.root.brand_name, why: r.why });
   }
@@ -503,6 +537,7 @@ function historyOf(chain, now) {
 }
 
 module.exports = {
+  refusedRecently, noteRefusal, REFUSAL_REST_DAYS,
   GAP_DAYS, MAX_TOUCHES, REST_DAYS, LOOKBACK_DAYS, BANNED,
   deliverableFor, textOf, reuses, checkFollowUp, materialFor, compose, subjectFor,
   chainOf, stopReason, isHold, retireOldDrafts, OTHER_BUSINESS, MIN_WORDS, detectMailboxReplies, plan, prepare, run, stopForSend, historyOf,

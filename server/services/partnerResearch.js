@@ -24,7 +24,8 @@
 // and on a weekly sweep. One web-search call per athlete, one per agency.
 
 const AF = require('./agentFacts');
-const RECHECK_DAYS = parseInt(process.env.PARTNER_RECHECK_DAYS, 10) || 7;
+// Dec 8 2026: a search costs about 18 cents an athlete. Monthly, not weekly.
+const RECHECK_DAYS = parseInt(process.env.PARTNER_RECHECK_DAYS, 10) || 30;
 const MAX_FOUND = 400;
 
 const SYSTEM = `You research which brands and businesses a specific athlete, creator or sports agency ALREADY has a paid partnership, sponsorship, NIL deal, ambassador role or campaign with. Search the web thoroughly: news of NIL deals, the person's own social posts and bios, brand ambassador pages, the school's or team's announcements, the agency's website, client and press pages.
