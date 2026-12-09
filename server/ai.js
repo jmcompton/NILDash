@@ -82,11 +82,20 @@ function guardAnthropic(c, where) {
   if (!c || !c.messages || c.__guarded) return c;
   const OF = require('./services/ourFault');
   const m = c.messages;
+  // NO ANTHROPIC API (services/anthropicOff, Dec 9 2026): unless ANTHROPIC_ON=1
+  // every call is answered by DeepSeek in Anthropic's shape. Checked per call,
+  // so the switch needs no restart.
+  const AO = require('./services/anthropicOff');
   const create = m.create.bind(m);
-  m.create = (...args) => create(...args).then(undefined, (e) => { OF.providerError('anthropic', e, where); throw e; });
+  m.create = (...args) => (AO.anthropicOn() ? create(...args) : AO.create(args[0], where))
+    .then(undefined, (e) => { OF.providerError(AO.anthropicOn() ? 'anthropic' : 'deepseek', e, where); throw e; });
   if (typeof m.stream === 'function') {
     const stream = m.stream.bind(m);
-    m.stream = (...args) => { const st = stream(...args); try { st.on('error', (e) => OF.providerError('anthropic', e, where + ' (stream)')); } catch (_) {} return st; };
+    m.stream = (...args) => {
+      const st = AO.anthropicOn() ? stream(...args) : AO.stream(args[0], where);
+      try { st.on('error', (e) => OF.providerError(AO.anthropicOn() ? 'anthropic' : 'deepseek', e, where + ' (stream)')); } catch (_) {}
+      return st;
+    };
   }
   Object.defineProperty(c, '__guarded', { value: true });
   return c;
