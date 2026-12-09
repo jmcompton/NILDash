@@ -654,6 +654,8 @@ async function matchFor(pool, agentId, athleteId, brandName) {
 // lose it on the other. Returns true only when a row was actually written; the
 // partial unique index on (athlete_id, slot) WHERE state='queued' is what makes
 // a double-fill a no-op rather than a duplicate.
+const NEVER_PITCH = /\b(cannabis|marijuana|thc|cbd|hemp|delta[- ]?[89]|kratom|dispensar(y|ies)|vapes?|vaping|e-?cig(arette)?s?|nicotine|tobacco|cigars?|hookah|casino|sportsbook|sports betting|onlyfans)\b/i;
+const NEVER_BRANDS = /^(mfused|stiiizy|raw garden|wyld|kiva confections|plus products|cbdmd|charlotte's web|juul|zyn|puff bar|elf bar)$/i;
 const CONTACT_REST_DAYS = parseInt(process.env.CONTACT_REST_DAYS, 10) || 30;
 // -> a plain reason when this address had, or is waiting on, another pitch; else null.
 async function contactTaken(pool, { email, athleteId, brandName }) {
@@ -695,6 +697,27 @@ async function insertCard(pool, { agentId, athleteId, slot, card, marketKey }) {
       return false;
     }
   }
+  // ── THE LAST LOOK BEFORE A CARD IS SAVED (Dec 9 2026) ──────────────────
+  // Two cards reached Cameron and Cayden by a path that skipped the checks
+  // the others pass: MFUSED (cannabis vapes) and Omorpho's head of finance.
+  // Every path ends here, so the same two rules are held here for all of them.
+  if (card && card.channel === 'email') {
+    const blob = [card.brandName, card.businessCategory, card.category, card.angle, card.ask, card.why, card.emailBody].filter(Boolean).join(' \n ');
+    if (NEVER_PITCH.test(blob) || NEVER_BRANDS.test(String(card.brandName || ''))) {
+      card._complianceRejected = 'a cannabis, vape, alcohol, gambling or tobacco business is never pitched';
+      console.log(`[queue] athlete=${athleteId} "${card.brandName}": not written, ${card._complianceRejected}`);
+      return false;
+    }
+    if (card.lane && card.lane !== 'local' && card.lane !== 'hometown' && card.contactTitle) {
+      const t = require('../services/dealMix').contactTitleOk(card.contactTitle, { owner: true });
+      if (!t.ok) {
+        card._complianceRejected = t.why;
+        console.log(`[queue] athlete=${athleteId} "${card.brandName}": not written, ${t.why}`);
+        return false;
+      }
+    }
+  }
+
   // ── ONE PERSON, ONE PITCH A MONTH (Dec 9 2026) ────────────────────────────
   // Raycon's buyer got a pitch for Montorie on Dec 5 and a card for Cameron
   // was written to the same person; Therabody's contact had Jamond's pitch
@@ -4284,7 +4307,7 @@ async function status(pool) {
   return r.rows;
 }
 
-module.exports = { contactTaken,
+module.exports = { contactTaken, NEVER_PITCH, NEVER_BRANDS,
   run, fillAgent, fillAthlete, fillOnDemand, regionForAthlete, claimNight, candidatesFor, applyFaultRule,
   athleteState, recordAttempt, releasePause, expireStaleCards,
   insertCard, slotStillOpen, SLOT_TAKEN_REASON, NAME_REQUIRED, textToParagraphs, inactiveSkip, INACTIVE_AFTER_DAYS, unworkedSkip, UNWORKED_DAYS,

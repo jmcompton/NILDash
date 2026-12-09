@@ -76,7 +76,7 @@ function athleteLines(a) {
 }
 
 // "brew" alone is coffee (7 Brew, Dutch Bros): only the alcohol words are blocked.
-const BLOCKED = /\b(beer|breweries|brewery|brewing|brewpub|vodka|whiskey|bourbon|tequila|wine|spirits|casino|sportsbook|betting|draftkings|fanduel|betmgm|caesars|vape|juul|zyn|tobacco|cigar|cannabis|dispensary|firearm|ammo|onlyfans)\b/i;
+const BLOCKED = /\b(beer|breweries|brewery|brewing|brewpub|vodka|whiskey|bourbon|tequila|wine|spirits|casino|sportsbook|betting|draftkings|fanduel|betmgm|caesars|vape|vapes|vaping|juul|zyn|tobacco|cigar|cannabis|thc|cbd|hemp|kratom|delta[- ]?8|mfused|dispensary|firearm|ammo|onlyfans)\b/i;
 
 function listOf(v) {
   const raw = Array.isArray(v) ? v : String(v || '').split(/[,\n;]/);

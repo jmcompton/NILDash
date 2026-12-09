@@ -14727,6 +14727,26 @@ app.post('/api/admin/morning/send', async (req, res) => {
     res.json({ status: r.status || r.skipped, error: r.error || null, subject: r.msg && r.msg.subject });
   } catch (e) { res.status(500).json({ error: e.message }); }
 });
+// An athlete put on hold or taken off it, from the admin, without switching
+// into the client's account (Dec 9 2026). { hold: true|false, reason }
+app.post('/api/admin/athletes/:id/hold', async (req, res) => {
+  if (!(await _statusAdminOk(req))) return res.status(403).json({ error: 'Forbidden' });
+  try {
+    const b = req.body || {};
+    const hold = b.hold === true || b.hold === 'true';
+    const r = await store.pool.query(
+      `UPDATE athletes SET data = (data - 'outreachHold' - 'outreachHoldReason') || $2::jsonb WHERE id = $1 RETURNING id, data->>'name' AS name`,
+      [String(req.params.id), JSON.stringify(hold ? { outreachHold: true, outreachHoldReason: String(b.reason || '').slice(0, 200) } : {})]);
+    if (!r.rowCount) return res.status(404).json({ error: 'No such athlete' });
+    res.json({ ok: true, athlete: r.rows[0].name, hold });
+  } catch (e) { res.status(500).json({ error: e.message }); }
+});
+// One agent's approvals that did not send, as the agent sees them.
+app.get('/api/admin/agent-faults/:agentId', async (req, res) => {
+  if (!(await _statusAdminOk(req))) return res.status(403).json({ error: 'Forbidden' });
+  try { res.set('Cache-Control', 'no-store').json(await require('./services/sendFaults').forAgent(store.pool, String(req.params.agentId))); }
+  catch (e) { res.status(500).json({ error: e.message }); }
+});
 app.post('/api/admin/release-not-run', async (req, res) => {
   if (!(await _statusAdminOk(req))) return res.status(403).json({ error: 'Forbidden' });
   try {
