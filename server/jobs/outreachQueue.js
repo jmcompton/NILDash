@@ -3104,6 +3104,8 @@ async function _fillAthlete(pool, ctx, nightFaults) {
               : (_f.stop || (_fin.verify && !_fin.verify.pass ? `${_fin.verify.email}: ${_fin.verify.why || _fin.verify.verdict}` : 'no address found'));
             const why = `no verified email for a named person (${_r})`;
             say(`${cand.brand_name}: dropped, ${why}`);
+            // Our check failing is not a verdict on the business: tried again on the next fill today.
+            if (_couldNotRun) await Claims.releaseResearch(pool, athleteId, cand.brand_name, ctx.runDate || today());
             tried.push({ brand: cand.brand_name, result: 'rejected', stage: 'email', reason: why, lane: cand.lane,
               places: facts, risk: pre.risk, why: _why, emailCheck: ladder.emailCheck || null });
             continue;

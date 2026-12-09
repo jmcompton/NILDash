@@ -56,4 +56,16 @@ async function releaseDiscovery(pool, athleteId, label, night) {
   } catch (e) { console.error('[queue] releaseDiscovery failed: ' + e.message); }
 }
 
-module.exports = { claimDiscovery, releaseDiscovery, claimResearch, MAX_DISCOVERY_PER_ATHLETE_NIGHT, RESEARCHED_TONIGHT_REASON };
+// HANDED BACK WHEN OUR CHECK FAILED (Dec 9 2026). A business dropped only
+// because the mailbox check could not run was not really tried: its claim is
+// returned, so a refill the same day tries it again instead of skipping it
+// as "already researched tonight" (391 of Azel Banag's 588 refill lines).
+async function releaseResearch(pool, athleteId, brand, night) {
+  const key = String(brand || '').trim().toLowerCase().replace(/\s+/g, ' ');
+  if (!key) return;
+  try {
+    await pool.query(`DELETE FROM research_claims WHERE athlete_id = $1 AND brand_key = $2 AND night = $3`, [String(athleteId), key, night]);
+  } catch (e) { console.error('[queue] releaseResearch failed: ' + e.message); }
+}
+
+module.exports = { releaseResearch, claimDiscovery, releaseDiscovery, claimResearch, MAX_DISCOVERY_PER_ATHLETE_NIGHT, RESEARCHED_TONIGHT_REASON };

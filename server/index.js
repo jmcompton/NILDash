@@ -14704,6 +14704,31 @@ app.post('/api/admin/judge', async (req, res) => {
   try { const b = req.body || {}; const out = await require('./services/judgment').judge(store.pool, b.id, b.verdict, b.why); res.status(out.ok ? 200 : 400).json(out); }
   catch (e) { res.status(500).json({ error: e.message }); }
 });
+// Hands back the businesses a night lost only to a check of ours that could
+// not run, so a refill that day tries them again (Dec 9 2026). { date } is
+// the run date (YYYY-MM-DD); every agent's run that night.
+app.post('/api/admin/release-not-run', async (req, res) => {
+  if (!(await _statusAdminOk(req))) return res.status(403).json({ error: 'Forbidden' });
+  try {
+    const date = String((req.body || {}).date || '').slice(0, 10);
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return res.status(400).json({ error: 'date YYYY-MM-DD' });
+    const Claims = require('./services/nightlyClaims');
+    const rows = (await store.pool.query(`SELECT agent_id, details FROM outreach_queue_runs WHERE run_date = $1`, [date])).rows;
+    let n = 0; const byAthlete = {};
+    for (const r of rows) {
+      const d = r.details || {};
+      const list = Array.isArray(d) ? d.map((x) => [x.athleteId || x.athlete_id, x]) : Object.entries(d);
+      for (const [aid, det] of list) {
+        for (const t of ((det && det.tried) || [])) {
+          if (!t || !t.brand || !/could not run/i.test(String(t.reason || ''))) continue;
+          await Claims.releaseResearch(store.pool, aid, t.brand, date); n++;
+          byAthlete[(det && det.athleteName) || aid] = (byAthlete[(det && det.athleteName) || aid] || 0) + 1;
+        }
+      }
+    }
+    res.json({ ok: true, released: n, byAthlete });
+  } catch (e) { res.status(500).json({ error: e.message }); }
+});
 app.post('/api/admin/house-rules', async (req, res) => {
   if (!(await _statusAdminOk(req))) return res.status(403).json({ error: 'Forbidden' });
   try { const b = req.body || {}; const J = require('./services/judgment');
