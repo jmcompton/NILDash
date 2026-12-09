@@ -3109,6 +3109,27 @@ app.delete('/api/agent/signature/logo', requireAuth, async (req, res) => {
     res.json({ ok: true, logo: null, previewHtml: SIG.renderHtml(sig) });
   } catch (e) { res.status(500).json({ error: 'Could not remove the logo.' }); }
 });
+// What an agent's next email will look like on the wire, without sending:
+// their newest waiting draft through the same steps the send path runs (no
+// figures, the logo signature, the CAN-SPAM footer). For checking a change
+// before telling the agent it works.
+app.get('/api/admin/wire-preview/:agentId', async (req, res) => {
+  if (!(await _statusAdminOk(req))) return res.status(403).json({ error: 'Forbidden' });
+  try {
+    const id = String(req.params.agentId);
+    const log = (await store.pool.query(
+      `SELECT id, subject, body_html, agent_id FROM outreach_logs
+        WHERE agent_id = $1 AND status = 'draft' AND sent_at IS NULL AND COALESCE(body_html, '') <> ''
+        ORDER BY updated_at DESC NULLS LAST LIMIT 1`, [id])).rows[0];
+    if (!log) return res.status(404).json({ error: 'No waiting draft for that agent.' });
+    const canSpam = require('./services/canSpam');
+    const sa = await canSpam.senderAddress(store.pool, id);
+    const senderName = (await store.pool.query(`SELECT name FROM users WHERE id = $1`, [id])).rows[0];
+    const branded = await require('./services/signatureLogo').brandForSend(store.pool, id, require('./services/priceOut').forSend(log.body_html));
+    const html = canSpam.appendHtml(branded, 'business@example.com', { senderName: senderName && senderName.name, address: sa.address });
+    res.set('Cache-Control', 'no-store').json({ logId: log.id, subject: log.subject, branded: branded !== require('./services/priceOut').forSend(log.body_html), html });
+  } catch (e) { res.status(500).json({ error: e.message }); }
+});
 // The founder sets an agent's signature for them (done-for-you accounts),
 // without switching into the account. Any of: signatureText, image, accent.
 app.post('/api/admin/users/:id/signature', async (req, res) => {
