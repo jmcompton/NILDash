@@ -3130,6 +3130,35 @@ app.get('/api/admin/wire-preview/:agentId', async (req, res) => {
     res.set('Cache-Control', 'no-store').json({ logId: log.id, subject: log.subject, branded: branded !== require('./services/priceOut').forSend(log.body_html), html });
   } catch (e) { res.status(500).json({ error: e.message }); }
 });
+// Agents whose email cannot go out for want of their own business address
+// (services/canSpam.senderAddress has no fallback for agents, Dec 9 2026).
+app.get('/api/admin/address-missing', async (req, res) => {
+  if (!(await _statusAdminOk(req))) return res.status(403).json({ error: 'Forbidden' });
+  try {
+    const r = await store.pool.query(
+      `SELECT u.id, u.name,
+              (SELECT COUNT(*)::int FROM outreach_queue q WHERE q.agent_id = u.id AND q.state = 'queued') AS waiting,
+              (SELECT COUNT(*)::int FROM outreach_logs l WHERE l.agent_id = u.id AND l.sent_at > NOW() - INTERVAL '30 days') AS sent30
+         FROM users u
+        WHERE u.role IN ('agent','admin') AND u.archived IS NOT TRUE
+          AND (COALESCE(u.business_street,'') = '' OR COALESCE(u.business_city,'') = '' OR COALESCE(u.business_state,'') = '' OR COALESCE(u.business_zip,'') = '')
+        ORDER BY waiting DESC, sent30 DESC`);
+    res.set('Cache-Control', 'no-store').json({ agents: r.rows });
+  } catch (e) { res.status(500).json({ error: e.message }); }
+});
+// The founder sets an agent's business address for them. { street, city, state, zip }
+app.post('/api/admin/users/:id/business-address', async (req, res) => {
+  if (!(await _statusAdminOk(req))) return res.status(403).json({ error: 'Forbidden' });
+  try {
+    const CS = require('./services/canSpam');
+    const c = CS.cleanAddress(req.body || {});
+    if (!c.ok) return res.status(400).json({ error: c.error });
+    const r = await store.pool.query(`UPDATE users SET business_street = $2, business_city = $3, business_state = $4, business_zip = $5 WHERE id = $1 RETURNING id`,
+      [String(req.params.id), c.value.street, c.value.city, c.value.state, c.value.zip]);
+    if (!r.rowCount) return res.status(404).json({ error: 'No such user' });
+    res.json({ ok: true, formatted: CS.formatAddress({ business_street: c.value.street, business_city: c.value.city, business_state: c.value.state, business_zip: c.value.zip }) });
+  } catch (e) { res.status(500).json({ error: e.message }); }
+});
 // The founder sets an agent's signature for them (done-for-you accounts),
 // without switching into the account. Any of: signatureText, image, accent.
 app.post('/api/admin/users/:id/signature', async (req, res) => {

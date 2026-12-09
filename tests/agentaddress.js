@@ -46,7 +46,7 @@ async function main() {
   const own = await CS.senderAddress(P, OWN);
   ok('AN AGENT WITH AN ADDRESS: their own on the footer', own.ok && own.source === 'agent' && own.address === '200 Commerce St, Montgomery, AL 36104', own);
   const old = await CS.senderAddress(P, OLD);
-  ok('AN AGENT WHO HAS SENT, NO ADDRESS YET: the NILDash fallback from the env', old.ok && old.source === 'nildash' && /PO Box 100/.test(old.address), old);
+  ok('AN AGENT WHO HAS SENT, NO ADDRESS YET: refused too, never the NILDash fallback (Dec 9 2026)', !old.ok && old.code === 'NEEDS_BUSINESS_ADDRESS' && !old.address, old);
   const neu = await CS.senderAddress(P, NEW);
   ok('AN AGENT WITH NO ADDRESS AND NO SENDS: refused, with why', !neu.ok && neu.code === 'NEEDS_BUSINESS_ADDRESS' && /business address in Settings/.test(neu.why) && /CAN-SPAM/.test(neu.why), neu);
   delete process.env.BUSINESS_MAILING_ADDRESS;
@@ -75,7 +75,7 @@ async function main() {
   ok('saving the address releases what was held for it', /app\.post\('\/api\/agent\/business-address'/.test(idx) && /send_hold_reason = \$2`,\s*\[req\.session\.userId, CS\.FIRST_SEND_WHY\]/.test(idx));
   const page = fs.readFileSync(REPO + 'public/index.html', 'utf8');
   ok('THE PROMPT AT SIGN-IN: an agent with no address is asked for it, with why', /promptBusinessAddress/.test(page) && /setTimeout\(promptBusinessAddress, 400\)/.test(page)
-    && /Add your business address\.<\/b> The law \(CAN-SPAM\)/.test(page) && /id="biz-address-card"/.test(page));
+    && /Add your business address\.<\/b> <span class="bab-long">The law \(CAN-SPAM\)/.test(page) && /id="biz-address-card"/.test(page));
   if (saved === undefined) delete process.env.BUSINESS_MAILING_ADDRESS; else process.env.BUSINESS_MAILING_ADDRESS = saved;
   await clean();
 }

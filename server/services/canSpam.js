@@ -200,9 +200,11 @@ async function senderAddress(pool, userId) {
     const u = (await pool.query(`SELECT ${ADDRESS_FIELDS.join(', ')} FROM users WHERE id = $1`, [userId]).catch(() => ({ rows: [] }))).rows[0];
     const own = formatAddress(u);
     if (own) return { ok: true, address: own, source: 'agent', why: null };
-    const sentBefore = (await pool.query(`SELECT 1 FROM outreach_logs WHERE agent_id = $1 AND sent_at IS NOT NULL LIMIT 1`, [userId])
-      .catch(() => ({ rows: [] }))).rows.length > 0;
-    if (!sentBefore) return { ok: false, address: null, source: null, why: FIRST_SEND_WHY, code: 'NEEDS_BUSINESS_ADDRESS' };
+    // Dec 9 2026: no fallback for an agent, ever. The fallback was the
+    // founder's own address, and it went out on agents' pitches (Jamond's
+    // read "3796 Turnberry Court"). An agent's email carries the agent's
+    // business address or it waits until they add one.
+    return { ok: false, address: null, source: null, why: FIRST_SEND_WHY, code: 'NEEDS_BUSINESS_ADDRESS' };
   }
   const fallback = mailingAddress();
   if (!fallback) return { ok: false, address: null, source: null, why: problem(), code: 'CANSPAM_UNCONFIGURED' };
