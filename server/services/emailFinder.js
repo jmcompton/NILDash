@@ -67,6 +67,7 @@ const platformWhy = (x) => `${domainOf(x) || rootOf(x) || lc(x)} is the platform
 const COMMON_FORMATS = ['{first}.{last}', '{first}', '{f}{last}', '{first}{last}'];
 // A ceiling per business, so one stubborn domain cannot spend a night's checks.
 const MAX_VERIFIES = parseInt(process.env.FINDER_MAX_VERIFIES, 10) || 6;
+const PAID_GUESSES_AFTER_FINDER = Number.isFinite(parseInt(process.env.FINDER_PAID_GUESSES, 10)) ? parseInt(process.env.FINDER_PAID_GUESSES, 10) : 2;
 // Off by default: the rule as written lets a catch-all pass only for an
 // address built from a confirmed pattern. With this on, an address FOUND
 // stated for the named person (on their site, or listed by Hunter) also
@@ -270,6 +271,14 @@ async function find(ctx, deps) {
     if (f && !f.cached && !f.fault && !f.budget) credits.search++;
     steps.push({ how: 'Hunter Email Finder', ok: !!(f && f.email), why: f && f.email ? `${f.email}${f.score != null ? ' score ' + f.score : ''}` : ((f && (f.why || (f.fault && f.fault.reason))) || 'no address'), cached: !!(f && f.cached) });
     if (f && f.email) {
+      // THE FINDER'S OWN CHECK IS THE CHECK (Dec 9 2026). Hunter's Email
+      // Finder includes verification in the one credit it charges (and
+      // charges nothing when it finds no one). Checking its answer again was
+      // half a credit more for the same verdict. Its status is written down
+      // as the address's verdict, so the step below reads it for free.
+      if (f.hunterStatus && typeof deps.seedVerdict === 'function') {
+        try { await deps.seedVerdict(f.email, f.hunterStatus); } catch (_) { /* the paid check still runs */ }
+      }
       const matches = confirmed.find((c) => EP.construct(c.pattern, n, domain) === lc(f.email));
       const hit = await attempt(f.email, 'Hunter Email Finder', { kind: 'hunter', built: true, confirmed: !!matches,
         pattern: matches ? matches.pattern : null, from: matches ? matches.from : 'hunter-finder', stated: (f.sources || 0) > 0, sourceUrl: f.sourceUrl });
@@ -298,7 +307,15 @@ async function find(ctx, deps) {
     try { const m = await deps.peek(formats.map((x) => x.e)); cachedSet = new Set([...m.keys()]); } catch (_) { /* order stays */ }
   }
   formats.sort((a, b) => (cachedSet.has(b.e) ? 1 : 0) - (cachedSet.has(a.e) ? 1 : 0));
+  // FEWER PAID GUESSES (Dec 9 2026). The Email Finder already tried this
+  // person and charges nothing when it finds no one, so a long run of paid
+  // guesses after it mostly proved what it had just said. A guess checked
+  // before is free and always looked at; after the finder ran, at most two
+  // new guesses are paid for (the two formats small businesses use most).
+  const finderRan = typeof deps.emailFinder === 'function' && n.last && !steps.some((st) => st.how === 'Hunter Email Finder' && /budget|fault|could not|spent|HTTP/i.test(String(st.why || '')));
+  let paidLeft = finderRan ? PAID_GUESSES_AFTER_FINDER : Infinity;
   for (const x of formats) {
+    if (!cachedSet.has(x.e)) { if (paidLeft <= 0) continue; paidLeft--; }
     const hit = await attempt(x.e, `common format (${x.p})`, { kind: 'pattern', built: true, confirmed: false, pattern: x.p, from: 'common-format' });
     if (hit) return done(hit);
     if (catchAll) return res({ stop: 'catch-all domain: a guessed format cannot be confirmed', catchAll });
@@ -786,6 +803,10 @@ function liveDeps(pool, { agentId = null, athleteId = null, business = null, sou
       return m.get(EV.norm(email)) || null;
     },
     peek: (emails) => EV.cached(pool, emails),
+    seedVerdict: async (email, hunterStatus) => {
+      const m = EV.mapHunter(hunterStatus);
+      await EV.record(pool, email, m.result, 'checked by the Hunter Email Finder: ' + String(hunterStatus).toLowerCase(), 'hunter', String(hunterStatus).toLowerCase());
+    },
     domainSearch: async (domain) => {
       if (platformOf(domain)) return null;
       const h = await H.findDomainEmails(domain, { withPattern: true });

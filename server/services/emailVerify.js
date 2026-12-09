@@ -315,4 +315,4 @@ async function verifyMany(pool, emails, opts = {}) {
   return out;
 }
 
-module.exports = { verifyMany, hasMx, mapHunter, statusOf, cached, domainOf, norm, CACHE_DAYS, _isNullMx: isNullMx };
+module.exports = { verifyMany, hasMx, mapHunter, statusOf, cached, record, domainOf, norm, CACHE_DAYS, _isNullMx: isNullMx };

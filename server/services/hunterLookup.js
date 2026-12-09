@@ -65,7 +65,10 @@ const CACHE_DAYS = parseInt(process.env.HUNTER_CACHE_DAYS, 10) || 30;
 // A recorded failure is NOT served as a result -- a 429 today must not mean this
 // domain is written off for a month. It does suppress re-calling for a short
 // while, so a failing key cannot be hammered once per scan.
-const LIMIT = 5;
+// Domain Search bills 1 credit for EVERY address it reveals (Hunter's own
+// rules, checked Dec 9 2026): at 5 a search cost up to 5 credits. Two is
+// enough to read the domain's pattern and one named person.
+const LIMIT = parseInt(process.env.HUNTER_DOMAIN_LIMIT, 10) || 2;
 const LANE = 'hunter';
 
 // ── Monthly credit budget ────────────────────────────────────────────────────
@@ -155,7 +158,7 @@ async function creditsThisMonth(force) {
           const w = await HPer.forCount();
           const r = await store.pool.query(
             `SELECT COUNT(*)::int AS n FROM brand_evidence_cache
-              WHERE lane = ANY($1::text[]) AND outcome <> 'NO_KEY'
+              WHERE lane = ANY($1::text[]) AND outcome NOT IN ('NO_KEY', 'NONE')
                 AND refreshed_at >= $2`, [SEARCH_LANES, w.start]);
           _budgetCache = { at: Date.now(), used: r.rows[0].n, since: _since(w) };
         } catch (e) {
@@ -751,6 +754,8 @@ async function _findEmail(first, last, dom, key, opts) {
     // 404 is Hunter's "no address for this person", an answer, not a fault.
     if (resp.status === 404) {
       const ev = { email: null, score: null, sources: 0, acceptAll: null, status: 404 };
+      // Hunter charges nothing when it finds no one: neither do we.
+      try { HP.refund('search'); } catch (_) { /* counting only */ }
       await _recordFinder(key, OUTCOME.NONE, ev);
       return ev;
     }
@@ -768,6 +773,7 @@ async function _findEmail(first, last, dom, key, opts) {
     sourceUrl: (Array.isArray(d.sources) && d.sources[0] && d.sources[0].uri) || null,
     acceptAll: d.accept_all === true ? true : (d.accept_all === false ? false : null),
     hunterStatus: (d.verification && d.verification.status) || null, status: 200 };
+  if (!ev.email) { try { HP.refund('search'); } catch (_) { /* counting only */ } }
   console.log(`[hunter-finder] ${key} -> ${ev.email || 'none'}${ev.score != null ? ' score=' + ev.score : ''}`);
   await _recordFinder(key, ev.email ? OUTCOME.OK : OUTCOME.NONE, ev);
   return ev;

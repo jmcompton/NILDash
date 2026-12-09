@@ -129,10 +129,25 @@ function sizeOf(cand) {
 }
 
 // May this candidate take a seat on this tier's lane? -> { ok, why, size }
+// NOT A BRAND (Dec 9 2026). A creator's backup list held "local gym
+// franchise", "LSU" and "Multiple: Puma, JBL, Amazon, Meta, Samsung": a
+// description, a school and a list, none of them one business to write to.
+function notABrand(name) {
+  const n = String(name || '').trim();
+  if (!n) return 'no name';
+  if (/^(multiple|various|several|many|other|misc)\b|^(a|an|the)\s+(local|small|regional)\b|^local\s/i.test(n)) return 'a description, not one business';
+  if ((n.match(/,/g) || []).length >= 2 || /:\s*\S+,/.test(n)) return 'a list of brands, not one business';
+  if (/^[a-z][a-z\s]+$/.test(n) && n.split(/\s+/).length >= 2) return 'a description, not one business';
+  if (/\b(university|college|high school|academy)\b/i.test(n) || /^(LSU|USC|UCLA|TCU|SMU|BYU|UCF|UNLV|UTEP|FIU|FAU|OSU|MSU|ASU)$/.test(n)) return 'a school, not a sponsor';
+  return null;
+}
+
 function seatOk(tier, cand) {
   const lane = laneOf(cand);
-  const s = sizeOf(cand);
   const label = TIER_LABEL[tier] || tier;
+  const nb = lane !== 'local' && lane !== 'hometown' ? notABrand((cand || {}).brand_name || (cand || {}).brand) : null;
+  if (nb) return { ok: false, size: null, why: nb };
+  const s = sizeOf(cand);
   if (s.size === 'incumbent') return { ok: false, size: s.size, why: `${s.why}: never pitched` };
   if (lane === 'local') {
     if (tier === 'local_star' && s.size === 'national') return { ok: false, size: s.size, why: `${s.why}; a Local Star is never pitched a national brand` };
@@ -140,6 +155,11 @@ function seatOk(tier, cand) {
   }
   const allowed = (SIZES[tier] || SIZES.local_star)[lane] || [];
   if (!allowed.length) return { ok: false, size: s.size, why: `a ${label} has no ${lane} seats` };
+  // EVERY SIZE WELCOME, SO NO SIZE NEEDED (Dec 9 2026). A Creator's or a
+  // pro's national seats take small, mid and national brands alike, and an
+  // unrecorded size refused every brand Cameron Schmidt and Cayden Kubler
+  // were offered. Household incumbents are still caught above.
+  if (!s.size && ['small', 'mid', 'national'].every((x) => allowed.includes(x))) return { ok: true, size: null, why: null };
   if (!s.size) return { ok: false, size: null, why: `${s.why}, so it cannot be matched to a ${label}` };
   if (!allowed.includes(s.size)) {
     return { ok: false, size: s.size, why: `${SIZE_WORD[s.size]} (${s.why}); a ${label}'s ${lane} seats take ${allowed.map((x) => SIZE_WORD[x].replace(/^an? /, '')).join(' or ')}` };
@@ -253,7 +273,7 @@ function describe(tier, rem) {
   return `${TIER_LABEL[tier] || tier}: ${parts.join(', ')}` + (rem ? `; open tonight: ${LANES.map((l) => `${rem[l]} ${l}`).join(', ')}` : '');
 }
 
-module.exports = {
+module.exports = { notABrand,
   ON, MIX, SIZES, LANES, TIER_LABEL, mixFor, laneOf, lanesFor, remaining, sizeOf, seatOk,
   isOfficialProgramPage, officialPageOf, contactTitleOk, holdsUnderMix, heldByLane, describe, ensureColumns,
   PROGRAM_HOSTS, PROGRAM_PATH, CONTACT_TITLE,

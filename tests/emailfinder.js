@@ -124,7 +124,17 @@ const run = (ladder, d, extra) => EF.finishLadder({ ladder, out: (extra && extra
     const d = deps({ defaultVerdict: 'invalid' });
     const r = await run(L, d);
     ok(r.after === 'dm' && !r.finder.email, 'nothing verifies: the card stays a DM', r.finder);
-    ok(d.calls.verify.length === EF.COMMON_FORMATS.length, '  every common format was tried once', d.calls.verify);
+    ok(d.calls.verify.length === 2 && d.calls.verify[0] === 'tom.smith@joespizza.com', '  after the finder came back empty, only two paid guesses are made (Dec 9 2026)', d.calls.verify);
+    // The finder's own check is the check: an address it found valid is not checked again.
+    {
+      const L2 = ladderOf([{ name: 'Tom Smith', title: 'Owner', source: 'site', sources: ['site'], affiliationScope: 'this-location', email: null }], 'joespizza.com');
+      const d2 = deps({ finder: { email: 'tom.smith@joespizza.com', score: 95, hunterStatus: 'valid' } });
+      const seeded = [];
+      d2.seedVerdict = async (e, st) => { seeded.push([e, st]); };
+      d2.verify = async (e) => { d2.calls.verify.push(e); return { result: 'valid', status: 'valid', cached: seeded.some((x) => x[0] === e) }; };
+      const r2 = await run(L2, d2);
+      ok(r2.finder.email === 'tom.smith@joespizza.com' && seeded.length === 1 && seeded[0][1] === 'valid', '  the Email Finder\'s own check is used: no extra paid check', r2.finder);
+    }
   }
   {
     const L = ladderOf([owner({ name: 'Tom' })]);

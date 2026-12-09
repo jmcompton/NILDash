@@ -2760,7 +2760,10 @@ async function getBrandContacts(brand, website, locationHint, ctx) {
   // Step 1 already succeeded -> nothing to escalate to.
   const _hunterEligible = (_deep || localityRequired) && _hunterDomainOk
     && _addr.step === null && (!_seFoundEmail || (_seGenericOnly && _namedNoEmail)) && process.env.HUNTER_API_KEY;
-  if (_hunterEligible && !_deep) {
+  // NO SPECULATIVE SEARCH (Dec 9 2026). This "warmed the cache" with a paid
+  // Domain Search for every business a scan looked at, pitched or not, and a
+  // Domain Search bills per address revealed. The night asks when it needs to.
+  if (_hunterEligible && !_deep && process.env.HUNTER_CARD_WARM === '1') {
     // CHEAP PATH: warm the cache, never block the card on it. Same trick the
     // Instagram lookup uses -- this scan may not show the address, but it is
     // free on the next one, and ladderPrewarm re-reads it seconds later anyway.

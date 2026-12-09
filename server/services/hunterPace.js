@@ -294,6 +294,13 @@ function take(kind) {
   checkAllowance();
   return { ok: true };
 }
+// A call Hunter did not bill (an Email Finder that found no one): the count
+// taken for it is given back.
+function refund(kind) {
+  const n = _night;
+  if (!n || !n.spent || !(n.spent[kind] > 0)) return;
+  n.spent[kind] -= 1;
+}
 // Would `take` refuse? No count. For a caller that writes its own credit
 // log row first (emailFinder.liveDeps).
 function blocked(kind) {
@@ -431,7 +438,7 @@ function renderMorning(row, runDate) {
   return { lines: L, warn: low.length > 0, cacheOnly: !!row.cache_only };
 }
 
-module.exports = {
+module.exports = { refund,
   ON, ensureTable, readAccount, parseAccount, estimateAccount, nightsUntil, poolsOf, planFor, projection,
   beginNight, endNight, take, blocked, markExhausted, cacheOnly, night, alertIfRunningOut, tick, morningLines, renderMorning,
   centralDate, COST, RESERVE_PCT, WARN_BELOW, CACHE_DAYS, cachedBrands, _reset: () => { _night = null; _refs = 0; },
