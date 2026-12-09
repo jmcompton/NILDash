@@ -24,7 +24,10 @@
 //
 // FIVE_KEEPER_ON: on unless set to 0/off.
 
-const ON = () => !/^(0|false|off|no)$/i.test(String(process.env.FIVE_KEEPER_ON == null ? 'on' : process.env.FIVE_KEEPER_ON).trim());
+// Dec 9 2026: OFF unless FIVE_KEEPER_ON=on. Its first day ran the contact
+// search all day long: about $76 of AI in 8 hours. It stays off until it runs
+// under a daily AI budget.
+const ON = () => /^(1|true|on|yes)$/i.test(String(process.env.FIVE_KEEPER_ON || '').trim());
 const FIVE = 5;
 const TICK_MINUTES = parseInt(process.env.FIVE_KEEPER_TICK_MINUTES, 10) || 30;
 const FROM_HOUR = parseInt(process.env.FIVE_KEEPER_FROM_HOUR, 10) || 7;
