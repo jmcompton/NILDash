@@ -14707,6 +14707,26 @@ app.post('/api/admin/judge', async (req, res) => {
 // Hands back the businesses a night lost only to a check of ours that could
 // not run, so a refill that day tries them again (Dec 9 2026). { date } is
 // the run date (YYYY-MM-DD); every agent's run that night.
+// The 5:30 report: the last few mornings' status, and a send now (Dec 9 2026).
+app.get('/api/admin/morning', async (req, res) => {
+  if (!(await _statusAdminOk(req))) return res.status(403).json({ error: 'Forbidden' });
+  try {
+    const S5 = require('./services/shortOfFive'); await S5.ensureTable(store.pool);
+    const rows = (await store.pool.query(`SELECT alert_date, status, athletes, subject, attempts, error, sent_at, created_at FROM short_five_alerts ORDER BY alert_date DESC LIMIT 7`)).rows;
+    res.set('Cache-Control', 'no-store').json({ rows, switches: { EMAIL_FIVE_ON: process.env.EMAIL_FIVE_ON === '1', HUNTER_PACE_ON: process.env.HUNTER_PACE_ON === '1' } });
+  } catch (e) { res.status(500).json({ error: e.message }); }
+});
+app.post('/api/admin/morning/send', async (req, res) => {
+  if (!(await _statusAdminOk(req))) return res.status(403).json({ error: 'Forbidden' });
+  try {
+    const S5 = require('./services/shortOfFive'); await S5.ensureTable(store.pool);
+    const day = require('./jobs/outreachQueue').today();
+    // A send now replaces whatever this morning's row says.
+    await store.pool.query(`DELETE FROM short_five_alerts WHERE alert_date = $1`, [day]);
+    const r = await S5.runOnce(store.pool, { force: true, secondTry: false });
+    res.json({ status: r.status || r.skipped, error: r.error || null, subject: r.msg && r.msg.subject });
+  } catch (e) { res.status(500).json({ error: e.message }); }
+});
 app.post('/api/admin/release-not-run', async (req, res) => {
   if (!(await _statusAdminOk(req))) return res.status(403).json({ error: 'Forbidden' });
   try {
@@ -17806,6 +17826,9 @@ try {
 } catch (e) {
   console.error('[marketScore] scheduler failed to start:', e.message);
 }
+
+// ── Five ready, all day (services/fiveKeeper) ──────────────────────────────
+try { require('./services/fiveKeeper').start(store.pool); } catch (e) { console.error('[five-keeper] failed to start:', e.message); }
 
 // ── Athletes short of five verified emails (services/shortOfFive) ──────────
 // EMAIL_FIVE_ON only: at 5:30am Central, once a day, the admin gets the list

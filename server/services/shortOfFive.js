@@ -163,7 +163,19 @@ async function collect(pool, { now } = {}) {
   short.sort((a, b) => a.verified - b.verified || String(a.agent).localeCompare(String(b.agent)));
   backfills.sort((a, b) => String(a.agent).localeCompare(String(b.agent)) || String(a.athlete).localeCompare(String(b.athlete)));
   skips.sort((a, b) => String(a.agent).localeCompare(String(b.agent)) || String(a.athlete || '').localeCompare(String(b.athlete || '')));
-  const out = { runDate, athletes, short, backfills, mixOn, skippedByDesign, skips, fiveOn: process.env.EMAIL_FIVE_ON === '1' };
+  // EVERY ATHLETE'S COUNT, NOT ONLY THE SHORT ONES (Dec 9 2026): what each
+  // account holds right now, accounts we run for the client first.
+  const readyNow = (await pool.query(
+    `SELECT u.name AS agent, u.managed_since IS NOT NULL AS managed, u.subscription_status = 'active' AS paying,
+            a.data->>'name' AS athlete, a.data->>'outreachHold' AS hold,
+            (SELECT COUNT(*)::int FROM outreach_queue q WHERE q.athlete_id = a.id AND q.state = 'queued'
+               AND ((q.channel = 'email' AND q.email_verified) OR q.channel = 'program')) AS ready
+       FROM athletes a JOIN users u ON u.id = a.agent_id
+      WHERE EXISTS (SELECT 1 FROM outreach_queue_runs r WHERE r.agent_id = a.agent_id AND r.run_date = $1)
+        AND COALESCE(a.data->>'name', '') !~* '\\mtest\\M'
+      ORDER BY (u.managed_since IS NOT NULL) DESC, (u.subscription_status = 'active') DESC, u.name, a.data->>'name'`, [runDate])
+    .catch(() => ({ rows: [] }))).rows;
+  const out = { runDate, athletes, short, backfills, mixOn, skippedByDesign, skips, readyNow, fiveOn: process.env.EMAIL_FIVE_ON === '1' };
   if (HP.ON()) {
     out.hunter = await HP.morningLines(pool, runDate).catch((e) => ({ lines: [`Hunter: the night's record could not be read (${e.message})`], warn: false }));
     out.cost = await require('./nightCost').forRunDate(pool, runDate).catch((e) => ({ error: e.message }));
@@ -218,6 +230,18 @@ function render(r) {
   for (const s of r.short) {
     if (s.agent !== agent) { L.push(String(s.agent)); agent = s.agent; }
     L.push(`  ${s.athlete}: ${s.verified} of ${FIVE} (${s.placedTonight} placed tonight). ${s.reason}`);
+  }
+  // READY NOW, EVERY ATHLETE (Dec 9 2026).
+  const rn = r.readyNow || [];
+  if (rn.length) {
+    L.push('', 'READY NOW, BY ACCOUNT (on hold shown as hold):');
+    let ag2 = null, row = [];
+    const flush = () => { if (row.length) L.push('  ' + row.join(', ')); row = []; };
+    for (const x of rn) {
+      if (x.agent !== ag2) { flush(); L.push(`${x.agent}${x.managed ? ' (done for you)' : x.paying ? ' (paying)' : ''}`); ag2 = x.agent; }
+      row.push(`${x.athlete} ${String(x.hold) === 'true' ? 'hold' : x.ready + '/' + FIVE}`);
+    }
+    flush();
   }
   // THE DEAL MIX'S BACKFILL: every seat that came to the local lane, and why.
   if (bf.length) {

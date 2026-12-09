@@ -3054,12 +3054,12 @@ async function _fillAthlete(pool, ctx, nightFaults) {
             // inbox, and a catch-all never passes (the gate would block both).
             smart: FINDER.smart(), allowGeneral: !SG.ON() && generalPlaced < 1, validOnly: SG.ON() || undefined,
             type: _placeType || cand.businessCategory || null },
-            (_paidSpent >= ATHLETE_PAID_CAP && !_request) ? EF.freeOnly(EF.liveDeps(pool, { agentId, athleteId, business: cand.brand_name, source: 'nightly' }), pool)
+            (_paidSpent >= (ctx.paidCap || ATHLETE_PAID_CAP) && !_request) ? EF.freeOnly(EF.liveDeps(pool, { agentId, athleteId, business: cand.brand_name, source: 'nightly' }), pool)
               : EF.liveDeps(pool, { agentId, athleteId, business: cand.brand_name, source: 'nightly' }));
           if (_fin && _fin.credits) {
             const _was = _paidSpent;
             _paidSpent += (Number(_fin.credits.search) || 0) + 0.5 * (Number(_fin.credits.verify) || 0);
-            if (_was < ATHLETE_PAID_CAP && _paidSpent >= ATHLETE_PAID_CAP) say(`${athleteName}: ${Math.round(_paidSpent)} paid lookups spent this run; from here only contacts already known are used`);
+            if (_was < (ctx.paidCap || ATHLETE_PAID_CAP) && _paidSpent >= (ctx.paidCap || ATHLETE_PAID_CAP)) say(`${athleteName}: ${Math.round(_paidSpent)} paid lookups spent this run; from here only contacts already known are used`);
           }
           _sw.lap('emailFinder');
         } catch (e) {

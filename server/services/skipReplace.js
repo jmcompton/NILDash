@@ -53,7 +53,7 @@ async function runNow(pool, agentId, athleteId, deps = {}) {
   if (_running.has(key)) { _again.add(key); return { skipped: 'already running' }; }
   _running.add(key); _counts.set(ck, n + 1);
   try {
-    const fill = deps.fill || defaultFill;
+    const fill = deps.fill || ((p, a, b) => defaultFill(p, a, b, { paidCap: deps.paidCap }));
     const r = await fill(pool, agentId, athleteId);
     console.log(`[skip-replace] athlete=${key}: ${r && r.filled != null ? r.filled : 0} placed after a skip${r && r.reason ? ' (' + r.reason + ')' : ''}`);
     return { ran: true, filled: (r && r.filled) || 0 };
@@ -64,7 +64,7 @@ async function runNow(pool, agentId, athleteId, deps = {}) {
 }
 
 // The same fill the admin button and the night run, for one athlete.
-async function defaultFill(pool, agentId, athleteId) {
+async function defaultFill(pool, agentId, athleteId, opts = {}) {
   const job = require('../jobs/outreachQueue');
   const OQ = require('./outreachQueue');
   const qRow = (await job.loadAthletesForQueue(pool, agentId, athleteId))[0];
@@ -78,10 +78,11 @@ async function defaultFill(pool, agentId, athleteId) {
     athleteRow: qRow.data || null, signature: require('./signature').signatureOf(qRow),
     budget: OQ.newBudget(job.CAP_USD), region: lc.region || job.regionForAthlete(qRow), regionFault: lc.fault || null,
     athleteProfile: lc.profile || undefined,
+    paidCap: opts.paidCap || undefined,
     onProgress: (m) => console.log('[skip-replace] ' + m),
   });
 }
 
 function _reset() { for (const t of _timers.values()) clearTimeout(t); _timers.clear(); _running.clear(); _again.clear(); _counts.clear(); }
 
-module.exports = { schedule, runNow, ON, DELAY_MS, MAX_PER_DAY, _reset };
+module.exports = { schedule, runNow, defaultFill, ON, DELAY_MS, MAX_PER_DAY, _reset };
