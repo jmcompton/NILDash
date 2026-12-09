@@ -16,7 +16,11 @@
   var qs = new URLSearchParams(window.location.search);
   var jwt = qs.get('jwt') || (function () { try { return localStorage.getItem('athlete_token'); } catch (e) { return null; } })();
   var carry = qs.get('new') === '1' || qs.get('welcome') === '1' ? '&welcome=1' : '';
-  window.location.replace(jwt ? '/?jwt=' + encodeURIComponent(jwt) + carry : '/athlete-login.html');
+  // Dec 9 2026: through /client, which shows an agent's client their client
+  // view and sends an athlete with no agent on to the full app. The token goes
+  // into storage here so it is never left sitting in the address bar.
+  if (jwt) { try { localStorage.setItem('athlete_token', jwt); } catch (e) {} }
+  window.location.replace(jwt ? '/client' + (carry ? '?welcome=1' : '') : '/athlete-login.html');
 })();
 </script>
 <link rel="icon" type="image/png" href="/images/nildash-icon-120x120.png">

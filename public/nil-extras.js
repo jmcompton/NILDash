@@ -172,8 +172,10 @@ async function loadAthletePortals() {
   for (var i = 0; i < athletes.length; i++) {
     var a = athletes[i];
     var initials = (a.name||"?").split(" ").map(function(n){return n[0];}).join("").substring(0,2).toUpperCase();
-    var visControls = ["rate","deals","contracts","brands","compliance"].map(function(key){
-      var labelMap = {rate:"NIL rate estimate",deals:"Deal values",contracts:"Contracts",brands:"Brand opportunities",compliance:"Compliance status"};
+    // What the athlete's page shows (server/services/clientView). Contracts and
+    // compliance are not on it, so they are not offered as switches.
+    var visControls = ["deals","rate","brands"].map(function(key){
+      var labelMap = {deals:"Their deals",rate:"Deal dollar amounts",brands:"Names of businesses you contacted"};
       return "<div style='display:flex;justify-content:space-between;align-items:center;padding:7px 10px;background:var(--surface2);border-radius:6px'>" +
         "<span style='font-size:12px;color:var(--text)'>" + labelMap[key] + "</span>" +
         "<input type='checkbox' id='vis-" + a.id + "-" + key + "' onchange='updatePortalVisibility(" + JSON.stringify(a.id) + ")' style='width:16px;height:16px;accent-color:var(--accent);cursor:pointer'>" +
@@ -256,7 +258,7 @@ async function loadPortalStatus(athleteId) {
 
     // Visibility checkboxes from legacy invite
     if (legacy.visibility) {
-      ["rate","deals","contracts","brands","compliance"].forEach(function(key){
+      ["rate","deals","brands"].forEach(function(key){
         var el = document.getElementById("vis-" + athleteId + "-" + key);
         if (el) el.checked = legacy.visibility[key] || false;
       });
@@ -282,7 +284,13 @@ async function loadPortalStatus(athleteId) {
         "</div>" +
         "<button onclick='regenerateInviteLink(" + JSON.stringify(athleteId) + ")' style='width:100%;padding:7px;background:transparent;border:1px solid var(--border);border-radius:6px;color:var(--muted);font-size:11px;cursor:pointer'>🔄 Regenerate Link</button>";
     } else {
-      invSection.innerHTML = "<button onclick='sendAthleteInvite(" + JSON.stringify(athleteId) + ")' style='width:100%;padding:9px;background:var(--accent);border:none;border-radius:6px;color:#000;font-size:12px;font-weight:700;cursor:pointer'>Get invite link</button>";
+      // The athlete's email, when the agent has one, offers a second button that
+      // sends it. "Get invite link" never emails anyone (Dec 9 2026).
+      var _ath = (typeof athletes !== "undefined" && athletes || []).find(function (x) { return String(x.id) === String(athleteId); }) || {};
+      var _em = _ath.email && String(_ath.email).indexOf("@") > 0 ? String(_ath.email) : "";
+      invSection.innerHTML = "<div style='font-size:12px;color:var(--muted);margin-bottom:8px;line-height:1.5'>Your athlete gets their own page: what you are doing for them, their deals, deliverables and media kit. They never see your roster, pitches or billing.</div>"
+        + "<button onclick='sendAthleteInvite(" + JSON.stringify(athleteId) + ")' style='width:100%;padding:9px;background:var(--accent);border:none;border-radius:6px;color:#000;font-size:12px;font-weight:700;cursor:pointer'>Get an invite link to send yourself</button>"
+        + (_em ? "<button onclick='if(confirm(\"Email the invite to " + _em.replace(/[\"'<>]/g, "") + " now?\"))sendAthleteInvite(" + JSON.stringify(athleteId) + ",true)' style='width:100%;margin-top:8px;padding:9px;background:transparent;border:1px solid var(--border);border-radius:6px;color:var(--text);font-size:12px;font-weight:600;cursor:pointer'>Email the invite to " + _em.replace(/[<>&]/g, "") + "</button>" : "");
     }
   } catch(e) { console.error("Portal status error:", e); }
 }
@@ -315,12 +323,12 @@ function switchPortalTab(athleteId, tab) {
 }
 
 // Generate new invite token (new system)
-async function sendAthleteInvite(athleteId) {
+async function sendAthleteInvite(athleteId, send) {
   var API_BASE = window.API_BASE || "";
   try {
     var r = await fetch(API_BASE + "/api/agents/athletes/" + athleteId + "/invite-token", {
       method: "POST", headers: {"Content-Type":"application/json"},
-      body: JSON.stringify({})
+      body: JSON.stringify({ send: send === true })
     }).then(function(r){return r.json();});
     if (r.ok) {
       showToast(r.emailed

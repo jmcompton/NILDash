@@ -6369,6 +6369,17 @@ function isAthleteMode() { return NIL_ACTOR.role === 'athlete'; }
 // answer with the very credential under question -- which is how the old escape
 // hatch ended up confirming athlete mode using the token that caused it.
 async function resolveActor() {
+  await _resolveActor();
+  // An athlete an agent invited has the client view, not this app (Dec 9 2026,
+  // server/pages/client.html). Only an athlete with no agent stays here.
+  if (!isAthleteMode()) return;
+  try {
+    var raw0 = (typeof window !== 'undefined' && window.__nilRawFetch) || fetch;
+    var r0 = await raw0(API_BASE + '/api/athlete/me', { headers: { Authorization: 'Bearer ' + NIL_ACTOR.token } });
+    if (r0 && r0.ok) { var me0 = await r0.json(); if (me0 && me0.agent_id) { location.replace('/client'); await new Promise(function () {}); } }
+  } catch (e) { /* stays in the app */ }
+}
+async function _resolveActor() {
   if (!isAthleteMode()) return;         // an agent pays nothing for this
   if (NIL_ACTOR.tokenFromUrl) return;   // an explicit sign-in is not stale
   var raw = (typeof window !== 'undefined' && window.__nilRawFetch) || fetch;

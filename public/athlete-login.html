@@ -45,6 +45,21 @@ body{font-family:Inter,sans-serif;min-height:100vh;display:flex;background:#0f11
 .spinner{width:18px;height:18px;border:2px solid rgba(255,255,255,0.3);border-top-color:#fff;border-radius:50%;animation:spin 0.7s linear infinite;display:inline-block;vertical-align:middle;margin-right:8px}
 @keyframes spin{to{transform:rotate(360deg)}}
 @media(max-width:768px){.left{display:none}.right{padding:24px 20px;background:#fff}body{background:#fff}}
+
+/* Dec 9 2026: the app's own look (the logo's "NIL" is white and vanished on white). */
+body,.right,body .right{background:#0A0A0B!important}
+.left{background:linear-gradient(160deg,#14170c 0%,#0f120a 60%,#0A0A0B 100%)!important}
+.form-title{color:#F4F4F2!important}.form-sub{color:#A1A1A6!important}
+.field label{color:#D6D6D2!important}
+.field input{background:#111113!important;border-color:#2A2A2F!important;color:#F4F4F2!important}
+.field input:focus{border-color:#C8F135!important;box-shadow:0 0 0 3px rgba(200,241,53,.12)!important}
+.submit-btn{background:#C8F135!important;color:#0A0A08!important}.submit-btn:hover{background:#d4f75a!important}
+.forgot a,.right a{color:#C8F135!important}
+.divider,.divider::before,.divider::after{color:#6E6E75!important;border-color:#232327!important;background-color:#232327}
+.divider{background:none!important}
+.info-box{background:#111113!important;border-color:#232327!important;color:#A1A1A6!important}.info-box *{color:inherit}
+.info-box strong,.info-box b{color:#D6D6D2!important}
+.form-error{background:rgba(248,113,113,.08)!important;border-color:rgba(248,113,113,.35)!important;color:#fca5a5!important}
 </style>
 </head>
 <body>
@@ -108,7 +123,7 @@ if (existing) {
   try {
     var payload = JSON.parse(atob(existing.split('.')[1]));
     if (payload.exp && payload.exp * 1000 > Date.now()) {
-      window.location.href = '/athlete-dashboard.html';
+      window.location.href = '/client';
     }
   } catch(e) { localStorage.removeItem('athlete_token'); }
 }
@@ -151,7 +166,7 @@ async function signIn() {
     }
     localStorage.setItem('athlete_token', data.token);
     localStorage.setItem('athlete_user', JSON.stringify(data.athlete));
-    window.location.href = '/athlete-dashboard.html';
+    window.location.href = '/client';
   } catch(e) {
     errEl.textContent = 'Network error. Please try again.';
     errEl.style.display = 'block';

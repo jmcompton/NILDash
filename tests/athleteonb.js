@@ -175,7 +175,7 @@ async function main() {
     .replace(/\/\/[^\n]*/g, '');
   ok('  and does not send its own date', !/reachAsOf|reachSource/.test(reachFn), reachFn.slice(0, 200));
   ok('activation goes into the steps, not to an empty dashboard',
-    /obStart\(\);/.test(PAGE) && PAGE.indexOf('obStart();') < PAGE.indexOf('athlete-dashboard.html'), null);
+    /obStart\(\);/.test(PAGE) && PAGE.indexOf('obStart();') < PAGE.indexOf("location.href = '/client'"), null);
   ok('  the styling uses the page\'s own classes', /class="ob-inp"/.test(PAGE) && /\.ob-inp\{/.test(PAGE));
 
   await clean();

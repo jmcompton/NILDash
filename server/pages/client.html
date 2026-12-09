@@ -1,0 +1,135 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex">
+<title>Your NIL Page</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Inter+Tight:wght@600;700&display=swap" rel="stylesheet">
+<style>
+  :root{--bg:#0A0A0B;--surface:#111113;--surface2:#17171A;--border:#232327;--text:#F4F4F2;--muted:#A1A1A6;--faint:#6E6E75;--lime:#C8F135;--brand:#C8F135}
+  *{box-sizing:border-box}
+  html,body{margin:0;background:var(--bg);color:var(--text);font-family:'Inter',system-ui,-apple-system,sans-serif;-webkit-font-smoothing:antialiased}
+  .bar{height:4px;background:var(--brand)}
+  .wrap{max-width:640px;margin:0 auto;padding:18px 16px 48px}
+  header{display:flex;align-items:center;gap:12px;padding:6px 0 18px}
+  .logo{width:44px;height:44px;border-radius:12px;background:#fff;display:flex;align-items:center;justify-content:center;overflow:hidden;flex:0 0 44px}
+  .logo img{max-width:100%;max-height:100%;object-fit:contain}
+  .logo.txt{background:var(--surface2);border:1px solid var(--border);color:var(--text);font-weight:700;font-size:15px}
+  .agency{font-weight:700;font-size:16px;line-height:1.2}
+  .agent{font-size:13px;color:var(--muted)}
+  .out{margin-left:auto;background:none;border:1px solid var(--border);color:var(--muted);border-radius:10px;padding:8px 12px;font:500 13px Inter,sans-serif;cursor:pointer}
+  h1{font-family:'Inter Tight','Inter',sans-serif;font-size:28px;line-height:1.15;letter-spacing:-.02em;margin:6px 0 6px}
+  .lede{color:var(--muted);font-size:15px;line-height:1.5;margin:0 0 18px}
+  .stats{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+  .stat{background:var(--surface);border:1px solid var(--border);border-radius:14px;padding:14px}
+  .stat .n{font-family:'Inter Tight','Inter',sans-serif;font-size:28px;font-weight:700;letter-spacing:-.02em;line-height:1.1}
+  .stat .l{font-size:13px;color:var(--muted);margin-top:4px;line-height:1.35}
+  .note{font-size:13px;color:var(--faint);margin:10px 2px 0}
+  section{margin-top:26px}
+  h2{font-size:13px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);margin:0 0 10px}
+  .list{background:var(--surface);border:1px solid var(--border);border-radius:14px;overflow:hidden}
+  .row{display:flex;align-items:center;gap:10px;padding:13px 14px;border-top:1px solid #1D1D21}
+  .row:first-child{border-top:0}
+  .row .main{min-width:0;flex:1}
+  .row .t{font-weight:600;font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .row .s{font-size:13px;color:var(--muted);margin-top:2px}
+  .pill{flex:0 0 auto;font-size:12px;font-weight:600;padding:4px 9px;border-radius:999px;border:1px solid var(--border);color:var(--muted)}
+  .pill.go{color:var(--lime);border-color:rgba(200,241,53,.35)}
+  .empty{padding:16px 14px;color:var(--muted);font-size:14px;line-height:1.5}
+  .btn{display:block;width:100%;text-align:center;text-decoration:none;background:var(--lime);color:#0A0A08;font-weight:700;font-size:15px;border-radius:12px;padding:14px;border:0}
+  .btn.ghost{background:var(--surface);color:var(--text);border:1px solid var(--border);margin-top:10px}
+  .foot{margin-top:34px;text-align:center;font-size:12px;color:var(--faint)}
+  .load{padding:60px 0;text-align:center;color:var(--muted)}
+  .err{background:var(--surface);border:1px solid var(--border);border-radius:14px;padding:18px;color:var(--muted);line-height:1.5}
+</style>
+</head>
+<body>
+<div class="bar" id="bar"></div>
+<div class="wrap" id="app"><div class="load">Loading your page…</div></div>
+<script>
+(function () {
+  // The athlete's token: from the sign-in that sent them here (?jwt=, moved to
+  // storage and out of the address bar at once) or from storage.
+  var qs = new URLSearchParams(location.search);
+  var fromUrl = qs.get('jwt');
+  if (fromUrl) { try { localStorage.setItem('athlete_token', fromUrl); } catch (e) {} history.replaceState(null, '', '/client'); }
+  var tok = fromUrl || (function () { try { return localStorage.getItem('athlete_token'); } catch (e) { return null; } })();
+  if (!tok) { location.replace('/athlete-login.html'); return; }
+
+  var app = document.getElementById('app');
+  function esc(s) { return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); }
+  function day(v) { if (!v) return ''; var d = new Date(v); return isNaN(d) ? '' : d.toLocaleDateString([], { month: 'short', day: 'numeric' }); }
+  function money(n) { return n ? '$' + Number(n).toLocaleString() : ''; }
+  function initials(n) { return String(n || '?').split(/\s+/).map(function (w) { return w.charAt(0); }).join('').slice(0, 2).toUpperCase(); }
+  function signOut() { try { localStorage.removeItem('athlete_token'); } catch (e) {} location.replace('/athlete-login.html'); }
+
+  fetch('/api/athlete/client-view', { headers: { Authorization: 'Bearer ' + tok } }).then(function (r) {
+    if (r.status === 401 || r.status === 403) { signOut(); return null; }
+    return r.json().then(function (d) { if (!r.ok) throw new Error(d.error || 'Could not load your page.'); return d; });
+  }).then(function (d) {
+    if (!d) return;
+    // An athlete who signed up on their own, with no agent, has the full athlete app.
+    if (!d.managed) { location.replace('/?jwt=' + encodeURIComponent(tok)); return; }
+    render(d);
+  }).catch(function (e) {
+    app.innerHTML = '<div class="err">' + esc(e.message || 'Could not load your page.') + '<br><br><button class="out" onclick="location.reload()">Try again</button></div>';
+  });
+
+  function render(d) {
+    var ag = d.agency || {}, a = d.athlete || {}, w = d.work || {}, v = d.visibility || {};
+    if (ag.accent && /^#[0-9a-f]{6}$/i.test(ag.accent)) document.getElementById('bar').style.background = ag.accent;
+    var agencyName = ag.name || ag.agentName || 'Your agent';
+    document.title = (a.first ? a.first + ' | ' : '') + agencyName;
+    var h = '';
+    h += '<header>' + (ag.logo ? '<div class="logo"><img src="' + esc(ag.logo) + '" alt=""></div>' : '<div class="logo txt">' + esc(initials(agencyName)) + '</div>')
+      + '<div><div class="agency">' + esc(agencyName) + '</div>' + (ag.agentName && ag.agentName !== agencyName ? '<div class="agent">Your agent: ' + esc(ag.agentName) + '</div>' : '') + '</div>'
+      + '<button class="out" id="signout" type="button">Sign out</button></header>';
+    h += '<h1>Hi ' + esc(a.first || 'there') + '</h1>';
+    h += '<p class="lede">' + esc([a.position, a.sport, a.school].filter(Boolean).join(' · ')) + '</p>';
+
+    // What the agent is doing for them.
+    h += '<div class="stats">'
+      + '<div class="stat"><div class="n">' + (w.month || 0) + '</div><div class="l">Businesses contacted for you this month</div></div>'
+      + '<div class="stat"><div class="n">' + (w.replies || 0) + '</div><div class="l">Replies from businesses</div></div>'
+      + '<div class="stat"><div class="n">' + (w.interested || 0) + '</div><div class="l">Interested in working with you</div></div>'
+      + (w.openDeals != null ? '<div class="stat"><div class="n">' + w.openDeals + '</div><div class="l">Deals in progress</div></div>'
+         : '<div class="stat"><div class="n">' + (w.total || 0) + '</div><div class="l">Businesses contacted in total</div></div>')
+      + '</div>';
+    h += '<p class="note">' + (w.lastAt ? 'Last outreach on your behalf: ' + esc(day(w.lastAt)) + '.' : esc(agencyName) + ' is lining up businesses for you. Outreach shows here as it goes out.') + '</p>';
+
+    if (d.businesses && d.businesses.length) {
+      h += '<section><h2>Businesses contacted</h2><div class="list">' + d.businesses.map(function (b) {
+        return '<div class="row"><div class="main"><div class="t">' + esc(b.name) + '</div><div class="s">' + esc(day(b.at)) + '</div></div><span class="pill' + (b.status !== 'Contacted' ? ' go' : '') + '">' + esc(b.status) + '</span></div>';
+      }).join('') + '</div></section>';
+    }
+
+    if (d.deals) {
+      h += '<section><h2>Your deals</h2><div class="list">' + (d.deals.length ? d.deals.map(function (x) {
+        return '<div class="row"><div class="main"><div class="t">' + esc(x.brand) + '</div><div class="s">' + esc([x.stage, v.rate !== false ? money(x.value) : ''].filter(Boolean).join(' · ')) + '</div></div><span class="pill' + (x.open ? '' : ' go') + '">' + esc(x.open ? 'In progress' : 'Signed') + '</span></div>';
+      }).join('') : '<div class="empty">No deals yet. When a business says yes, it shows up here.</div>') + '</div></section>';
+    }
+
+    h += '<section><h2>What you owe brands</h2><div class="list">' + (d.deliverables && d.deliverables.length ? d.deliverables.map(function (x) {
+      return '<div class="row"><div class="main"><div class="t">' + esc(x.what || 'Deliverable') + '</div><div class="s">' + esc(x.brand || '') + '</div></div>' + (x.due ? '<span class="pill">Due ' + esc(day(x.due)) + '</span>' : '') + '</div>';
+    }).join('') : '<div class="empty">Nothing due right now.</div>') + '</div></section>';
+
+    h += '<section><h2>Your media kit</h2>' + (d.mediaKitUrl
+      ? '<a class="btn" href="' + esc(d.mediaKitUrl) + '" target="_blank" rel="noopener">View your media kit</a>'
+      : '<div class="list"><div class="empty">' + esc(agencyName) + ' is building your media kit. It shows here when it is ready.</div></div>') + '</section>';
+
+    if (ag.email || ag.phone) {
+      h += '<section><h2>Questions?</h2>'
+        + (ag.email ? '<a class="btn ghost" href="mailto:' + esc(ag.email) + '">Email ' + esc(ag.agentName || agencyName) + '</a>' : '')
+        + (ag.phone ? '<a class="btn ghost" href="tel:' + esc(String(ag.phone).replace(/[^\d+]/g, '')) + '">Call ' + esc(ag.phone) + '</a>' : '')
+        + '</section>';
+    }
+    h += '<div class="foot">Powered by NILDash</div>';
+    app.innerHTML = h;
+    document.getElementById('signout').onclick = signOut;
+  }
+})();
+</script>
+</body>
+</html>

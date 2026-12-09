@@ -95,6 +95,25 @@ body{font-family:Inter,sans-serif;min-height:100vh;display:flex;background:#0f11
   .right{padding:24px 20px;background:#fff}
   body{background:#fff}
 }
+
+/* Dec 9 2026: the app's own look. The logo is white "NIL" on transparent, so on
+   the old white panel it read "N DASH". Dark panel, lime button, like the app. */
+body,.right,body .right{background:#0A0A0B!important}
+.left{background:linear-gradient(160deg,#14170c 0%,#0f120a 60%,#0A0A0B 100%)!important}
+.form-title{color:#F4F4F2!important}.form-sub,.section-label,.field label .opt{color:#A1A1A6!important}
+.field label,.ob-lbl{color:#D6D6D2!important}
+.field input,.ob-inp{background:#111113!important;border-color:#2A2A2F!important;color:#F4F4F2!important}
+.field input:focus,.ob-inp:focus{border-color:#C8F135!important;box-shadow:0 0 0 3px rgba(200,241,53,.12)!important}
+.info-card{background:#111113!important;border-color:#232327!important}.info-card *{color:#D6D6D2}
+.info-pill{background:#17171A!important;border-color:#2A2A2F!important;color:#F4F4F2!important}
+.submit-btn{background:#C8F135!important;color:#0A0A08!important}.submit-btn:hover{background:#d4f75a!important}
+.strength-bar{background:#232327!important}
+.ob-skip{color:#8B8B92!important}
+.right a{color:#C8F135!important}
+input[type=file]{color:#A1A1A6}
+#ob-1 div[style*='fff8e6'],div[style*='#fff8e6']{background:#17171A!important;border-color:#2A2A2F!important;color:#D6D6D2!important}
+.right p,.right div{border-color:#232327}
+.form-error{background:rgba(248,113,113,.08)!important;border-color:rgba(248,113,113,.35)!important;color:#fca5a5!important}
 </style>
 </head>
 <body>
@@ -155,7 +174,7 @@ body{font-family:Inter,sans-serif;min-height:100vh;display:flex;background:#0f11
         <div class="form-title" id="ob-title">Three quick things</div>
         <div class="form-sub" id="ob-sub">This is what a business sees when your agent pitches you.</div>
       </div>
-      <div style="height:4px;background:#eef1f6;border-radius:3px;margin:14px 0 20px">
+      <div style="height:4px;background:#232327;border-radius:3px;margin:14px 0 20px">
         <div id="ob-bar" style="height:4px;width:0%;background:#84CC16;border-radius:3px;transition:width .3s"></div>
       </div>
 
@@ -611,7 +630,7 @@ function obFinish() {
   if (bar) bar.style.width = '100%';
   document.getElementById('ob-wrap').style.display = 'none';
   document.getElementById('success-state').style.display = 'block';
-  setTimeout(function () { window.location.href = '/athlete-dashboard.html'; }, 1200);
+  setTimeout(function () { window.location.href = '/client'; }, 1200);
 }
 
 </script>

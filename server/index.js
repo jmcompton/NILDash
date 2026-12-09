@@ -7254,19 +7254,31 @@ app.post('/api/athlete-portal/invite', requireAuth, async (req, res) => {
 // Get invite status for an athlete
 app.get('/api/athlete-portal/invite/:athleteId', requireAuth, async (req, res) => {
   try {
+    // Only the athlete's own agent (Dec 9 2026: this returned the signup link,
+    // token and all, for any athlete id to any signed-in account).
+    const ath = (await store.pool.query('SELECT agent_id, data FROM athletes WHERE id=$1', [req.params.athleteId])).rows[0];
+    if (!ath || ath.agent_id !== req.session.userId) return res.status(404).json({ invited: false });
+    const CV = require('./services/clientView');
     const r = await store.pool.query('SELECT * FROM athlete_invites WHERE athlete_id=$1', [req.params.athleteId]);
-    if (!r.rows.length) return res.json({ invited: false });
+    const vis = CV.visOf((ath.data && ath.data.portalVisibility) || (r.rows[0] && r.rows[0].visibility));
+    if (!r.rows.length) return res.json({ invited: false, visibility: vis });
     const invite = r.rows[0];
     const hasAccount = await store.pool.query('SELECT id FROM users WHERE athlete_id=$1', [req.params.athleteId]).catch(() => ({ rows: [] }));
-    res.json({ invited: true, status: invite.status, visibility: invite.visibility, hasAccount: hasAccount.rows.length > 0, inviteUrl: (process.env.APP_URL || 'https://mynildash.com') + '/athlete-signup?token=' + invite.token });
+    res.json({ invited: true, status: invite.status, visibility: vis, hasAccount: hasAccount.rows.length > 0, inviteUrl: (process.env.APP_URL || 'https://mynildash.com') + '/athlete-signup?token=' + invite.token });
   } catch(e) { res.json({ invited: false }); }
 });
 
-// Update visibility settings
+// Update visibility settings. Kept on the athlete too, so a switch set before
+// the invite exists is not lost (services/clientView reads it first).
 app.patch('/api/athlete-portal/visibility/:athleteId', requireAuth, async (req, res) => {
-  const { visibility } = req.body;
-  await store.pool.query('UPDATE athlete_invites SET visibility=$1 WHERE athlete_id=$2 AND agent_id=$3', [JSON.stringify(visibility), req.params.athleteId, req.session.userId]);
-  res.json({ ok: true });
+  try {
+    const ath = (await store.pool.query('SELECT agent_id FROM athletes WHERE id=$1', [req.params.athleteId])).rows[0];
+    if (!ath || ath.agent_id !== req.session.userId) return res.status(404).json({ error: 'Not found' });
+    const vis = require('./services/clientView').visOf((req.body || {}).visibility);
+    await store.pool.query(`UPDATE athletes SET data = data || jsonb_build_object('portalVisibility', $2::jsonb) WHERE id = $1`, [req.params.athleteId, JSON.stringify(vis)]);
+    await store.pool.query('UPDATE athlete_invites SET visibility=$1 WHERE athlete_id=$2 AND agent_id=$3', [JSON.stringify(vis), req.params.athleteId, req.session.userId]);
+    res.json({ ok: true, visibility: vis });
+  } catch (e) { res.status(500).json({ error: 'Could not save that.' }); }
 });
 
 // Accept invite and create athlete account
@@ -7524,6 +7536,19 @@ app.post('/api/athlete/login', authLimiter, async (req, res) => {
 });
 
 // GET /api/athlete/me — requires verifyAthleteToken
+// ── THE CLIENT VIEW (services/clientView) ────────────────────────────────────
+// The page an agent's invited athlete sees, and its one read.
+app.get('/client', (req, res) => {
+  res.set('Cache-Control', 'no-store');
+  res.sendFile(require('path').join(__dirname, 'pages', 'client.html'));
+});
+app.get('/api/athlete/client-view', verifyAthleteToken, async (req, res) => {
+  try {
+    const out = await require('./services/clientView').forAthlete(store.pool, req.athlete.id);
+    if (!out) return res.status(404).json({ error: 'Athlete not found' });
+    res.set('Cache-Control', 'no-store').json(out);
+  } catch (e) { console.error('[client-view]', e.message); res.status(500).json({ error: 'Could not load your page. Try again.' }); }
+});
 app.get('/api/athlete/me', verifyAthleteToken, async (req, res) => {
   try {
     const r = await store.pool.query(
@@ -8422,7 +8447,10 @@ app.post('/api/agents/athletes/:id/invite-token', requireAuth, async (req, res) 
     // as the fallback when there is no email or the send fails.
     const athleteEmail = (athlete.email && String(athlete.email).includes('@')) ? String(athlete.email).trim() : null;
     let emailed = false;
-    if (athleteEmail) {
+    // Dec 9 2026: only when the agent asks for the email (send: true). "Get
+    // invite link" used to email the athlete too, without the agent knowing.
+    const wantsEmail = !!(req.body && (req.body.send === true || req.body.send === 'true'));
+    if (athleteEmail && wantsEmail) {
       try {
         const agentRow = await store.getUser(req.session.userId);
         // No stand-in names: the line is written around whichever name is missing.

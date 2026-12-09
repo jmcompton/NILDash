@@ -224,6 +224,10 @@ async function main() {
       await page.route('**/*', (r) => (new URL(r.request().url()).host !== `127.0.0.1:${port}` ? r.fulfill({ status: 204, body: '' }) : r.continue()));
       // The athlete's builder is the main app in athlete mode (athlete-dashboard.html
       // redirects there), where the agent route is rewritten to the athlete one.
+      // Since Dec 9 2026 an athlete WITH an agent has the client view (/client)
+      // instead, so the builder is exercised as an athlete on their own.
+      await P.query(`UPDATE athletes SET agent_id = NULL WHERE id = 'kp-full'`);
+      const pubSelf = await open('kp-full');   // the public kit for an athlete with no agency
       await page.goto(`${base}/?jwt=${encodeURIComponent(tok('kp-full'))}`);
       await page.waitForTimeout(3000);
       await page.evaluate(() => { if (typeof showView === 'function') showView('marketing'); });
@@ -233,7 +237,7 @@ async function main() {
       const frameText = async () => { const f = page.frames().find((fr) => /\/media-kit\/_preview/.test(fr.url())); return f ? f.evaluate(() => document.getElementById('mk-content').innerText) : null; };
       const t1 = await frameText();
       const states = await page.evaluate(() => ['instagram', 'tiktok', 'twitter'].map((k) => (document.getElementById('kb-state-' + k) || {}).innerText || ''));
-      ok('the athlete builder frames /media-kit/_preview and it shows the saved kit as a brand sees it', t1 && norm(t1) === norm(pubFull.text), { url: page.url(), active: await page.evaluate(() => (document.querySelector('.view.active') || {}).id), t1: t1 && norm(t1).slice(0, 200), errs });
+      ok('the athlete builder frames /media-kit/_preview and it shows the saved kit as a brand sees it', t1 && norm(t1) === norm(pubSelf.text), { url: page.url(), active: await page.evaluate(() => (document.querySelector('.view.active') || {}).id), t1: t1 && norm(t1).slice(0, 200), errs });
       ok('  each number\'s state, next to it: Instagram verified (typed number not used), TikTok and X self-reported',
         /^Verified/.test(states[0]) && /not used/.test(states[0]) && /^Self-reported/.test(states[1]) && /can't be connected yet/.test(states[1]) && /^Self-reported/.test(states[2]), states);
       await page.fill('#mk-tw-followers', '');
