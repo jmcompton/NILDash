@@ -97,7 +97,7 @@ function verdictOf(v) {
 // `validOnly`: a brand's partnerships or marketing contact (MARKET_MIX_ON,
 // services/dealMix). Only a mailbox the verifier calls valid is used: a
 // catch-all accepts any guess, so on a brand's domain it proves nothing.
-function passes({ verdict, built, patternConfirmed, realName, stated, strictDomain, validOnly }) {
+function passes({ verdict, built, patternConfirmed, realName, stated, strictDomain, validOnly, detail }) {
   if (verdict === 'valid') return { ok: true };
   if (validOnly && verdict === 'catch-all') return { ok: false, why: 'catch-all, and a brand contact\'s address must verify as valid' };
   if (verdict === 'catch-all') {
@@ -107,7 +107,7 @@ function passes({ verdict, built, patternConfirmed, realName, stated, strictDoma
     return { ok: false, why: built ? 'catch-all, and the format was a guess rather than a confirmed pattern' : 'catch-all, and not built from a confirmed pattern', heldStated: !!(stated && realName) };
   }
   if (verdict === 'invalid') return { ok: false, why: 'the verifier says the mailbox does not exist' };
-  if (verdict === 'not-run') return { ok: false, why: 'could not be verified (the check did not run)' };
+  if (verdict === 'not-run') return { ok: false, why: 'could not be verified (the check did not run' + (detail ? ': ' + String(detail).slice(0, 120) : '') + ')' };
   return { ok: false, why: 'the verifier could not confirm the mailbox' };
 }
 
@@ -192,7 +192,7 @@ async function find(ctx, deps) {
     if (v && !v.cached && !v.notRun) credits.verify++;
     const verdict = verdictOf(v);
     const p = passes({ verdict, built: !!meta.built, patternConfirmed: !!meta.confirmed, realName: true,
-      stated: !!meta.stated, strictDomain: !!ctx.strictDomain, validOnly: !!ctx.validOnly });
+      stated: !!meta.stated, strictDomain: !!ctx.strictDomain, validOnly: !!ctx.validOnly, detail: v && v.detail });
     steps.push({ how, email: e, verdict, ok: p.ok, why: p.why || null, cached: !!(v && v.cached), heldStated: !!p.heldStated });
     if (verdict === 'catch-all') catchAll = true;
     if (verdict === 'not-run') notRun = true;

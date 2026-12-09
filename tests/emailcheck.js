@@ -1,4 +1,6 @@
 'use strict';
+// The stubbed resolver below stands for DNS; the real backup resolvers are not asked here.
+process.env.MX_BACKUP = 'off';
 // Runs from a checkout on any machine against the local test Postgres. DNS is
 // a stub: four domains with four answers, no network.
 //
@@ -98,6 +100,11 @@ async function main() {
   ok('  a domain that does not exist (NXDOMAIN) is undeliverable', m.get('hi@gone.example.com').deliverable === false && /does not exist/.test(m.get('hi@gone.example.com').reason));
   ok('  a resolver timeout is unverified, not a no', m.get('x@slow.example.com').deliverable === null && /did not complete/.test(m.get('x@slow.example.com').reason) && !m.get('x@slow.example.com').note, m.get('x@slow.example.com'));
   ok('  bad syntax never reaches the resolver', m.get('not an address').deliverable === false && m.get('not an address').source === 'syntax');
+  // Our lookup failing is not a verdict: with a verifier, the verifier is asked (Dec 9 2026).
+  const EVF = require('../server/services/emailVerify');
+  let asked = 0;
+  const vm = await EVF.verifyMany(P(), ['y@slow.example.com'], { verifier: async () => { asked++; return { ok: true, status: 'valid', result: 'deliverable' }; } });
+  ok('  when the MX lookup cannot complete, the verifier is still asked and its answer counts', asked === 1 && vm.get('y@slow.example.com').result === 'valid', vm.get('y@slow.example.com'));
   const cachedRows = (await P().query(`SELECT email, result FROM email_verification WHERE email IN ('info@nomx.example.com','hi@gone.example.com','x@slow.example.com')`)).rows;
   ok('the two failures are cached as invalid; the timeout is not cached', cachedRows.length === 2 && cachedRows.every((r) => r.result === 'invalid'), cachedRows);
 

@@ -649,6 +649,26 @@ async function matchFor(pool, agentId, athleteId, brandName) {
 // lose it on the other. Returns true only when a row was actually written; the
 // partial unique index on (athlete_id, slot) WHERE state='queued' is what makes
 // a double-fill a no-op rather than a duplicate.
+const CONTACT_REST_DAYS = parseInt(process.env.CONTACT_REST_DAYS, 10) || 30;
+// -> a plain reason when this address had, or is waiting on, another pitch; else null.
+async function contactTaken(pool, { email, athleteId, brandName }) {
+  const addr = String(email || '').trim().toLowerCase();
+  if (!addr) return null;
+  const r = (await pool.query(
+    `SELECT l.brand_name, l.sent_at, l.created_at, a.data->>'name' AS athlete
+       FROM outreach_logs l LEFT JOIN athletes a ON a.id = l.athlete_id
+      WHERE LOWER(BTRIM(l.sent_to_email)) = $1
+        AND NOT (l.athlete_id = $2 AND LOWER(COALESCE(l.brand_name, '')) = LOWER($3))
+        AND ( l.sent_at > NOW() - ($4 || ' days')::interval
+              OR (l.sent_at IS NULL AND l.status IN ('draft', 'approved', 'founder_review') AND l.cadence_stopped_at IS NULL
+                  AND l.created_at > NOW() - ($4 || ' days')::interval) )
+      ORDER BY COALESCE(l.sent_at, l.created_at) DESC LIMIT 1`, [addr, String(athleteId || ''), String(brandName || ''), String(CONTACT_REST_DAYS)])).rows[0];
+  if (!r) return null;
+  const when = String((r.sent_at || r.created_at || '')).slice(0, 10);
+  return r.sent_at ? `this person already got a pitch${r.athlete ? ' for ' + r.athlete : ''} on ${new Date(r.sent_at).toISOString().slice(0, 10)}`
+    : `this person already has a pitch waiting${r.athlete ? ' for ' + r.athlete : ''} (written ${when})`;
+}
+
 async function insertCard(pool, { agentId, athleteId, slot, card, marketKey }) {
   // ── A MISSING VALUE DROPS THE LINE (services/placeholders) ────────────────
   // Every path that saves a card comes through here, so this is the backstop
@@ -667,6 +687,21 @@ async function insertCard(pool, { agentId, athleteId, slot, card, marketKey }) {
     }
     if (typeof card.subject === 'string' && PH.has(card.subject)) {
       console.log(`[queue] athlete=${athleteId} "${card.brandName}": subject held a placeholder; not written`);
+      return false;
+    }
+  }
+  // ── ONE PERSON, ONE PITCH A MONTH (Dec 9 2026) ────────────────────────────
+  // Raycon's buyer got a pitch for Montorie on Dec 5 and a card for Cameron
+  // was written to the same person; Therabody's contact had Jamond's pitch
+  // for Brandon and got a card for Cooper. The send gate held all of them at
+  // approve time and Zane saw "did not send". The person a card writes to
+  // must not have had, or be waiting on, another NILDash pitch in the last
+  // 30 days, from any agent, for any athlete.
+  if (card && card.channel === 'email' && card.email) {
+    const taken = await contactTaken(pool, { email: card.email, athleteId, brandName: card.brandName }).catch(() => null);
+    if (taken) {
+      card._contactTaken = taken;
+      console.log(`[queue] athlete=${athleteId} "${card.brandName}": not written, ${taken}`);
       return false;
     }
   }
@@ -3339,6 +3374,11 @@ async function _fillAthlete(pool, ctx, nightFaults) {
         if (_te && _te.brand === cand.brand_name) { _te.result = 'rejected'; _te.reason = 'compliance: ' + card._complianceRejected; }
         else tried.push({ brand: cand.brand_name, result: 'rejected', reason: 'compliance: ' + card._complianceRejected, lane: cand.lane || null, places: facts, risk: 'normal' });
         say(`${cand.brand_name}: not a card, compliance: ${card._complianceRejected}`);
+      } else if (card._contactTaken) {
+        const _te = tried[tried.length - 1];
+        if (_te && _te.brand === cand.brand_name) { _te.result = 'rejected'; _te.reason = card._contactTaken; }
+        else tried.push({ brand: cand.brand_name, result: 'rejected', reason: card._contactTaken, lane: cand.lane || null, places: facts, risk: 'normal' });
+        say(`${cand.brand_name}: not a card, ${card._contactTaken}`);
       } else if (card._insertFault) {
         // Written and then lost to our database: not a business that failed.
         const _te = tried[tried.length - 1];
@@ -4230,7 +4270,7 @@ async function status(pool) {
   return r.rows;
 }
 
-module.exports = {
+module.exports = { contactTaken,
   run, fillAgent, fillAthlete, fillOnDemand, regionForAthlete, claimNight, candidatesFor, applyFaultRule,
   athleteState, recordAttempt, releasePause, expireStaleCards,
   insertCard, slotStillOpen, SLOT_TAKEN_REASON, NAME_REQUIRED, textToParagraphs, inactiveSkip, INACTIVE_AFTER_DAYS, unworkedSkip, UNWORKED_DAYS,

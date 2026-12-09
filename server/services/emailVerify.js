@@ -112,6 +112,11 @@ const withTimeout = (p) => Promise.race([
   p, new Promise((_, rej) => setTimeout(() => rej(new Error('mx-timeout')), MX_TIMEOUT_MS)),
 ]);
 
+let _bk = null;
+function _backup() {
+  if (!_bk) { _bk = new (require('dns').promises.Resolver)({ timeout: Math.min(MX_TIMEOUT_MS, 3000), tries: 2 }); _bk.setServers(['1.1.1.1', '8.8.8.8']); }
+  return _bk;
+}
 function isNullMx(recs) {
   const real = recs.filter((r) => r && String(r.exchange || '').trim() !== '' && String(r.exchange).trim() !== '.');
   return recs.length > 0 && real.length === 0;
@@ -152,7 +157,19 @@ async function hasMx(domain, memo) {
     } else {
       out = await implicitMx(domain);
     }
-  } catch (e) {
+  } catch (e0) {
+    // A SECOND RESOLVER BEFORE GIVING UP (Dec 9 2026). On Dec 8 night the
+    // MX lookup failed to complete for hundreds of addresses at once, and
+    // every one was dropped: Azel, Greydon, Cameron and Cayden got nothing.
+    // A timeout or resolver error is asked again of public resolvers.
+    let e = e0;
+    if (process.env.MX_BACKUP !== 'off' && !NOT_THERE.has(codeOf(e0)) && !NO_DATA.has(codeOf(e0))) {
+      try {
+        const recs = await withTimeout(_backup().resolveMx(domain));
+        if (recs && recs.length) { out = isNullMx(recs) ? { ok: false, why: 'the domain declines all mail (null MX record)' } : { ok: true }; if (memo) memo.set(domain, out); return out; }
+        out = await implicitMx(domain); if (memo) memo.set(domain, out); return out;
+      } catch (e1) { e = e1; }
+    }
     const code = codeOf(e);
     if (NOT_THERE.has(code)) {
       out = { ok: false, why: 'the domain does not exist' };
@@ -227,15 +244,16 @@ async function verifyMany(pool, emails, opts = {}) {
       out.set(email, { result: 'invalid', detail: mx.why, source: 'mx', status: 'no-mx' });
       return;
     }
-    if (mx.ok === null) {
-      // Could not check, or implicit MX (no MX record, but the domain resolves).
-      // Neither is cached: a resolver blip must not mark an address for ninety
-      // days, and an implicit-MX domain may publish an MX record next week.
-      // The verifier is not asked either way: with no MX there is no mailbox
-      // to verify against, and the card says unverified in plain words.
+    if (mx.ok === null && typeof opts.verifier !== 'function') {
+      // Could not check, or implicit MX, and no verifier to ask: unknown, not cached.
       out.set(email, { result: 'unknown', detail: mx.why, source: 'mx', implicit: mx.implicit === true });
       return;
     }
+    // OUR LOOKUP FAILING IS NOT A VERDICT ON THE ADDRESS (Dec 9 2026). The MX
+    // check is only a free filter in front of the verifier. When it could not
+    // complete (even on the backup resolvers), or the domain has no MX record
+    // but resolves, the verifier is asked: it checks the mail server itself,
+    // and its answer is the one that counts.
 
     if (typeof opts.verifier !== 'function') {
       // MX passed and there is no verifier configured. That is genuinely all we

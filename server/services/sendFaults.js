@@ -55,6 +55,14 @@ function explain(row) {
   if (any(/compliance/i)) return { kind: 'compliance', why: `Held by the compliance check: ${(hold || err).replace(/^compliance:\s*/i, '')}.`, fix: /age|dob|birth|18/i.test(hold + err) ? 'Add the athlete\'s date of birth, or tick "18 or over" on their profile.' : 'Open the Compliance page to see the hold and what clears it.' };
   if (any(/not due|follow-up/i)) return { kind: 'waiting', why: `Waiting: ${hold || err}.`, fix: 'Nothing to do: it sends when it is due.' };
   if (any(/mailing address|can-spam|BUSINESS_MAILING_ADDRESS/i)) return { kind: 'ours', ours: true, why: 'Our footer settings were missing, so nothing could be sent. That was our fault.', fix: 'Nothing for you to do: we have been alerted and it will send once fixed.' };
+  // THE SAME PERSON WAS JUST PITCHED (sendRules window), held by NILDash, not
+  // refused by the agent's email. Dec 9 2026: this read "your email provider
+  // refused it ... reconnect your mailbox", which was wrong on both counts.
+  if (any(/already got ".*" from the .* on \d{4}-\d{2}-\d{2}/i)) {
+    const m = (hold || err).match(/already got "([^"]*)" from the .* on (\d{4}-\d{2}-\d{2})/i);
+    return { kind: 'same-person', why: `Held by NILDash, not by your email: this person already got another pitch${m ? ' ("' + m[1] + '") on ' + m[2] : ''}, so this one was not sent on top of it.`,
+      fix: 'Skip it. Cards like this are no longer written: one person gets one pitch a month.' };
+  }
   if (err || hold) return { kind: 'failing', why: `Your email provider refused it: ${(err || hold).replace(/^the send failed and will be retried:\s*/i, '')}.`, fix: 'We keep retrying. If it is still here tomorrow, reconnect your mailbox in Settings.' };
   return { kind: 'ours', ours: true, why: 'It was approved but our send queue never picked it up. That was our fault.', fix: 'Nothing for you to do: we have been alerted and are sending it.' };
 }
