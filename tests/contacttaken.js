@@ -26,6 +26,10 @@ const ok = (n, c, g) => { N++; if (c) console.log('  PASS  ' + n); else { F++; c
   ok('the card\'s own draft (same athlete, same brand) does not block it', (await t('kb@raycon.test', 'mont', 'Raycon')) === null);
   ok('a pitch more than a month ago does not block', (await t('pat@oldco.test', 'cam', 'Old Co')) === null);
   ok('a new person is free', (await t('new@x.test', 'cam', 'New')) === null);
+  ok('cannabis and vape brands are never pitched, by name or by what they sell', J.NEVER_BRANDS.test('MFUSED') && J.NEVER_PITCH.test('premium cannabis vapes') && J.NEVER_PITCH.test('a CBD gummy brand'));
+  ok('  and ordinary brands are not caught', !J.NEVER_PITCH.test('Vans skate shoes') && !J.NEVER_PITCH.test('Hempel paints') && !J.NEVER_BRANDS.test('Cookies by Mary'));
+  const BC = require(REPO + 'server/services/brandContact');
+  ok('the company named in a contact\'s title is looked up too', JSON.stringify(BC.companiesInTitle("Senior Brand Manager - Rockin' Protein, Shamrock Foods Company", "Rockin' Protein")) === '["Shamrock Foods Company"]');
   const SF = require(REPO + 'server/services/sendFaults');
   const fn = SF.explain || SF.why || SF.classify;
   if (typeof fn === 'function') {

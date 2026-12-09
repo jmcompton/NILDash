@@ -68,6 +68,20 @@ async function verifiedAddress(args) {
   return { ...first, why: first.why + (triedNames.length ? `; ${triedNames.length} other ${triedNames.length === 1 ? 'person' : 'people'} at the brand tried (${triedNames.join(', ')}), none verified` : '; no other named marketing or partnerships contact on record there') };
 }
 
+// THE COMPANY IN THE CONTACT'S OWN TITLE (Dec 9 2026). "Senior Brand Manager
+// - Rockin' Protein, Shamrock Foods Company": his mailbox is at the company
+// that makes the brand, and the lookup asked the brand's domain and a guessed
+// parent (Shamrock Farms) instead. The companies a title names, other than
+// the brand itself, are looked up and their domains tried too.
+function companiesInTitle(title, brand) {
+  const t = String(title || '');
+  const b = String(brand || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+  const parts = t.split(/\s+[-|@]\s+|,\s*|\s+at\s+/i).map((x) => x.trim()).filter(Boolean).slice(1);
+  return parts.filter((x) => /[A-Z]/.test(x) && x.length >= 3 && !/^(inc|llc|ltd|co)\.?$/i.test(x)
+    && !require('./dealMix').contactTitleOk(x).ok
+    && x.toLowerCase().replace(/[^a-z0-9]/g, '') !== b).slice(0, 2);
+}
+
 async function _oneAddress({ pool, person, cand, agentId, athleteId, more, noAlt }) {
   const DM = require('./dealMix');
   const EF = require('./emailFinder');
@@ -80,6 +94,11 @@ async function _oneAddress({ pool, person, cand, agentId, athleteId, more, noAlt
   let fin = null;
   try {
     const deps = { ...EF.liveDeps(pool, { agentId, athleteId, business: cand.brand_name, source: 'nightly' }), corporate: null };
+    const _alt = [...((cand && cand.altDomains) || [])];
+    for (const co of companiesInTitle(person && person.title, cand && cand.brand_name)) {
+      try { const r = await deps.resolveDomain(co, {}); const w = r && r.website; if (w) _alt.push(String(w).replace(/^https?:\/\//, '').replace(/^www\./, '').replace(/\/.*$/, '')); } catch (_) { /* the brand's own domain is still tried */ }
+    }
+    cand = { ...cand, altDomains: _alt.length ? [...new Set(_alt)] : undefined };
     fin = await EF.finishLadder({ ladder, out: { website: cand.website || null }, ig: null, brand: cand.brand_name, region: '', place: null,
       more: !!more, smart: false, allowGeneral: false, validOnly: true, altDomains: (cand && cand.altDomains) || undefined, acceptFound: !!(cand && cand.requested) }, deps);
   } catch (e) {
@@ -106,4 +125,4 @@ async function _oneAddress({ pool, person, cand, agentId, athleteId, more, noAlt
   return { ok: true, ladder, fin, why: null };
 }
 
-module.exports = { verifiedAddress, otherPeople, MAX_ALTS };
+module.exports = { verifiedAddress, otherPeople, companiesInTitle, MAX_ALTS };
