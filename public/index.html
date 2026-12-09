@@ -6723,7 +6723,7 @@ async function bootApp() {
   document.getElementById('authScreen').classList.add('hidden');
   document.getElementById('appScreen').classList.add('visible');
   document.body.classList.add('app-active'); // shows the mobile topbar (gated in CSS)
-  document.getElementById('userName').textContent = currentUser.displayName || currentUser.name || (currentUser.email || '').split('@')[0] || 'Agent';
+  document.getElementById('userName').textContent = (currentUser.member && currentUser.member.name) || currentUser.displayName || currentUser.name || (currentUser.email || '').split('@')[0] || 'Agent';
   // THE FIRST SESSION (public/agent-setup.js, services/agentSetup;
   // AGENT_SETUP_ON). Asked before anything else is decided: when the switch is
   // on it replaces the old wizard and the assistant's takeover of Home, and an
@@ -6762,7 +6762,11 @@ async function bootApp() {
   try { if (window.nilAssistant) window.nilAssistant.init({ autoOpen: currentUser.assistantAutoOpen,
     onboarding: currentUser.role === 'agent' && currentUser.athleteCount === 0 && !(_setup && _setup.on) }); }
   catch (e) { console.warn('[assistant]', e.message); }
-  document.getElementById('userRole').textContent = currentUser.role;
+  // A team login says whose account it is working, so a staff member is never
+  // left wondering why they see the owner's roster (services/teamSeats).
+  document.getElementById('userRole').textContent = currentUser.member
+    ? 'On ' + String(currentUser.name || currentUser.displayName || 'the owner').split(/\s+/)[0] + '’s team'
+    : currentUser.role;
   (function(){
     var _nm = (currentUser.name || '').trim();
     var _initials = _nm

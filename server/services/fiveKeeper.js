@@ -60,7 +60,9 @@ async function shortList(pool) {
                AND ((q.channel = 'email' AND q.email_verified) OR q.channel = 'program')) AS ready,
             EXISTS (SELECT 1 FROM email_accounts e WHERE e.user_id = a.agent_id AND COALESCE(e.status, 'active') = 'active') AS mailbox
        FROM athletes a JOIN users u ON u.id = a.agent_id
-      WHERE COALESCE(a.data->>'name', '') !~* '\\mtest\\M'`)).rows;
+      WHERE COALESCE(a.data->>'name', '') !~* '\\mtest\\M'
+        -- A team login has no roster of its own (services/teamSeats).
+        AND u.role IN ('agent','admin') AND u.archived IS NOT TRUE`)).rows;
   return rows
     .filter((r) => String(r.hold) !== 'true' && r.mailbox && Number(r.ready) < FIVE)
     .map((r) => ({ agentId: r.agent_id, athleteId: r.athlete_id, name: r.name, ready: Number(r.ready),

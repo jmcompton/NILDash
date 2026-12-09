@@ -571,6 +571,18 @@ function requireAuth(req, res, next) {
 // (session.userId = owner, session.memberId = them). Billing, the team itself
 // and the account's mailbox connection stay with the owner.
 app.use(async (req, res, next) => {
+  // A session signed in as the team member's own row (opened before they
+  // joined the team, Dec 9 2026: James Bondi saw an empty account of his own
+  // with a stray athlete) becomes a team session on the owner's account.
+  if (req.session && req.session.userId && !req.session.memberId && !req.session.adminId) {
+    const v = await require('./services/teamSeats').ownerForSessionUser(store.pool, req.session.userId);
+    if (v.member) {
+      if (!v.ownerId) return req.session.destroy(() => res.status(401).json({ error: v.error || 'Sign in again.' }));
+      req.session.memberId = req.session.userId;
+      req.session.userId = v.ownerId;
+      req.session.role = v.role;
+    }
+  }
   if (!req.session || !req.session.memberId) return next();
   const TS = require('./services/teamSeats');
   // Removed from the team: the session ends here, wherever it is stored.

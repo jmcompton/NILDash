@@ -136,12 +136,37 @@ async function remove(pool, ownerId, memberId) {
   return { ok: true };
 }
 async function endSessions(pool, memberId) {
-  try { return (await pool.query(`DELETE FROM session WHERE sess->>'memberId' = $1`, [String(memberId)])).rowCount || 0; }
+  // Both kinds: a team session (memberId) and one the person opened as
+  // themselves before joining the team (userId), which would otherwise keep
+  // working an empty account of their own.
+  try { return (await pool.query(`DELETE FROM session WHERE sess->>'memberId' = $1 OR sess->>'userId' = $1`, [String(memberId)])).rowCount || 0; }
   catch (e) { if (!/relation "session" does not exist/.test(e.message)) console.warn('[team] could not end sessions:', e.message); return 0; }
 }
 
 // Checked on each request from a member's session. Fails open on a database
 // error only for the check itself (the session still needs the owner's id).
+// A session whose user is a team member but which is not a team session (it
+// was opened before they joined, or by a path that signs in the user row
+// directly): the owner's account, or null when it should end.
+const _memberCache = new Map();
+async function ownerForSessionUser(pool, userId) {
+  const k = String(userId || '');
+  if (!k) return { member: false };
+  const hit = _memberCache.get(k);
+  if (hit && Date.now() - hit.at < 60000) return hit.v;
+  let v = { member: false };
+  try {
+    const u = (await pool.query(`SELECT id, role, team_owner_id, team_removed_at FROM users WHERE id = $1`, [k])).rows[0];
+    if (u && u.role === 'team_member') {
+      const r = await resolve(pool, u);
+      v = r.ok ? { member: true, ownerId: r.account.id, role: r.account.role } : { member: true, ownerId: null, error: r.error };
+    }
+  } catch (e) { console.warn('[team] session check failed:', e.message); }
+  _memberCache.set(k, { at: Date.now(), v });
+  if (_memberCache.size > 5000) _memberCache.clear();
+  return v;
+}
+
 async function stillActive(pool, memberId) {
   try {
     const r = (await pool.query(`SELECT team_removed_at FROM users WHERE id = $1 AND role = 'team_member'`, [String(memberId)])).rows[0];
@@ -176,4 +201,4 @@ function inviteEmailHtml({ name, ownerName, url, ttlWords }) {
     + '</div>';
 }
 
-module.exports = { ensureColumns, resolve, list, invite, attach, remove, endSessions, stillActive, ownerOnly, inviteEmailHtml, MAX_MEMBERS, OWNER_ROLES };
+module.exports = { ownerForSessionUser, ensureColumns, resolve, list, invite, attach, remove, endSessions, stillActive, ownerOnly, inviteEmailHtml, MAX_MEMBERS, OWNER_ROLES };
