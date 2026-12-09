@@ -14738,7 +14738,14 @@ app.post('/api/admin/athletes/:id/hold', async (req, res) => {
       `UPDATE athletes SET data = (data - 'outreachHold' - 'outreachHoldReason') || $2::jsonb WHERE id = $1 RETURNING id, data->>'name' AS name`,
       [String(req.params.id), JSON.stringify(hold ? { outreachHold: true, outreachHoldReason: String(b.reason || '').slice(0, 200) } : {})]);
     if (!r.rowCount) return res.status(404).json({ error: 'No such athlete' });
-    res.json({ ok: true, athlete: r.rows[0].name, hold });
+    // A held athlete's waiting pitches leave the queue, so nobody approves a
+    // card that cannot send. New ones are written once the hold comes off.
+    let cleared = 0;
+    if (hold) {
+      const c = await store.pool.query(`UPDATE outreach_queue SET state = 'skipped', updated_at = NOW() WHERE athlete_id = $1 AND state = 'queued'`, [String(req.params.id)]);
+      cleared = c.rowCount || 0;
+    }
+    res.json({ ok: true, athlete: r.rows[0].name, hold, cleared });
   } catch (e) { res.status(500).json({ error: e.message }); }
 });
 // One agent's approvals that did not send, as the agent sees them.
