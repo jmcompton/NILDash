@@ -223,14 +223,24 @@ async function work(pool, agentId, id, pre, deps) {
   const fill = deps.fill || defaultFill;
   const r = await fill(pool, agentId, lead, { ...cand, requested: true, altDomains: ident.parentWebsite ? [ident.parentWebsite] : undefined }, brand);
   if (r && Number(r.filled) > 0) {
+    // ONE EMAIL, EVERY ATHLETE NAMED (Dec 9 2026). Zane: two athletes, one
+    // brand, "it should be one email with both of their names". The pitch
+    // written for the first athlete gains one paragraph per other athlete,
+    // built only from what is on their record, and the subject names them all.
+    let included = [];
+    if (waiting.length) {
+      included = await combine(pool, agentId, lead, waiting, brand).catch((e) => { console.error('[brand-request] combine: ' + e.message); return []; });
+    }
+    const left = waiting.filter((w) => !included.some((x) => x.id === w.id));
     const card = (await pool.query(
       `SELECT contact_name, contact_title, channel, email_label FROM outreach_queue WHERE athlete_id = $1 AND state = 'queued' AND LOWER(brand_name) = LOWER($2) ORDER BY created_at DESC LIMIT 1`, [String(lead.id), cand.brand_name])
       .catch(() => ({ rows: [] }))).rows[0] || {};
     const who = card.contact_name ? `${card.contact_name}${card.contact_title ? ', ' + card.contact_title : ''}` : null;
-    const more = waiting.length ? ` ${waiting.map((w) => first(w.name)).join(' and ')} ${waiting.length === 1 ? 'is' : 'are'} next in line for ${brand}: one brand gets one email at a time, so they are offered once this one is answered or runs its course.` : '';
+    const both = included.length ? ` One email names ${[lead, ...included].map((x) => first(x.name)).join(' and ')}.` : '';
+    const more = left.length ? ` ${left.map((w) => first(w.name)).join(' and ')} ${left.length === 1 ? 'is' : 'are'} next in line for ${brand}: one brand gets one email at a time, so they are offered once this one is answered or runs its course.` : '';
     const unsure = /not confirmed/i.test(String(card.email_label || '')) ? ` Their email was found but ${brand}'s mail server will not confirm any address, so the card is marked "Found, not confirmed".` : '';
-    return finish(pool, id, 'ready', `A pitch to ${brand} for ${lead.name}${who ? ', written to ' + who : ''}, is waiting for your approval.${lead._chosenWhy ? ' Chosen because: ' + lead._chosenWhy : ''}${unsure}${more}`,
-      { athleteId: lead.id, athleteName: lead.name, contact: who, waiting, detail: { channel: card.channel || null } });
+    return finish(pool, id, 'ready', `A pitch to ${brand} for ${[lead, ...included].map((x) => x.name).join(' and ')}${who ? ', written to ' + who : ''}, is waiting for your approval.${both}${lead._chosenWhy ? ' Chosen because: ' + lead._chosenWhy : ''}${unsure}${more}`,
+      { athleteId: lead.id, athleteName: lead.name, contact: who, waiting: left, detail: { channel: card.channel || null, included: included.map((x) => x.name) } });
   }
   // NEVER EMPTY-HANDED. No email NILDash will stand behind is not the end:
   // the person it found is named, so the agent can reach them directly.
@@ -240,6 +250,50 @@ async function work(pool, agentId, id, pre, deps) {
   return finish(pool, id, 'not_possible', reasonFor(brand, r) + reach, { athleteId: lead.id, athleteName: lead.name, waiting,
     contact: who ? `${who.name}${who.title ? ', ' + tidy(who.title, 90) : ''}` : null,
     detail: { ident, person: who, note: r && r.note, tried: ((r && r.tried) || []).slice(-3) } });
+}
+
+// The other athletes, added to the first one's pitch. -> [{ id, name }] added.
+function lineFor(a, brand) {
+  const d = a.data || {};
+  const name = String(d.name || a.name || '').trim();
+  if (!name) return null;
+  const pos = String(d.position || '').trim();
+  const where = String(d.team || d.school || '').trim();
+  const desc = [pos || (d.sport ? String(d.sport).toLowerCase() : ''), where ? (d.team ? 'for the ' + where : 'at ' + where) : ''].filter(Boolean).join(' ');
+  const known = String(d.knownFor || d.stats || '').split(/(?<=[.!])\s+/)[0].replace(/\.$/, '').trim();
+  const lines = [`We also work with ${name}${desc ? ', ' + desc : ''}.`];
+  if (known && known.length <= 160 && !/\$\s?\d/.test(known)) lines.push(`${known}.`);
+  lines.push(`We think ${first(name)} would be a great fit for ${brand} as well.`);
+  return lines.join(' ');
+}
+async function combine(pool, agentId, lead, others, brand) {
+  const draft = (await pool.query(
+    `SELECT l.id, l.subject, l.body_html FROM outreach_queue q JOIN outreach_logs l ON l.id = q.outreach_log_id
+      WHERE q.athlete_id = $1 AND q.state = 'queued' AND LOWER(q.brand_name) = LOWER($2) AND l.status = 'draft' AND l.sent_at IS NULL
+      ORDER BY q.created_at DESC LIMIT 1`, [String(lead.id), brand])).rows[0];
+  if (!draft) return [];
+  const rows = (await pool.query(`SELECT id, data FROM athletes WHERE id = ANY($1::text[]) AND agent_id = $2`, [others.map((o) => String(o.id)), String(agentId)])).rows;
+  const added = [];
+  const paras = String(draft.body_html || '').split(/(?=<p>)/);
+  const leadFirst = first(lead.name).toLowerCase();
+  let at = -1;
+  paras.forEach((p, i) => { if (p.toLowerCase().includes(leadFirst)) at = i; });
+  if (at < 0) at = Math.max(0, paras.length - 3);
+  const esc = (x) => String(x).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  const extra = [];
+  for (const o of others) {
+    const row = rows.find((r) => r.id === String(o.id));
+    const line = row && lineFor({ name: o.name, data: row.data || {} }, brand);
+    if (!line) continue;
+    extra.push('<p>' + esc(line) + '</p>');
+    added.push({ id: o.id, name: o.name });
+  }
+  if (!added.length) return [];
+  paras.splice(at + 1, 0, ...extra);
+  const names = [lead, ...added].map((x) => x.name);
+  const subject = names.length === 2 ? `${names[0]}, ${names[1]} and ${brand}` : `${names.slice(0, -1).join(', ')}, ${names[names.length - 1]} and ${brand}`;
+  await pool.query(`UPDATE outreach_logs SET body_html = $2, subject = $3, updated_at = NOW() WHERE id = $1 AND status = 'draft' AND sent_at IS NULL`, [draft.id, paras.join(''), subject]);
+  return added;
 }
 
 // The night's own fill, for one athlete, with the request as the whole slate.
@@ -262,4 +316,4 @@ async function defaultFill(pool, agentId, athlete, cand, brand) {
   });
 }
 
-module.exports = { detail, ensureTable, precheck, identify, tidyName, choose, start, get, list, reasonFor, CONTACTED_DAYS, MAX_ATHLETES, MAX_PER_DAY };
+module.exports = { lineFor, combine, detail, ensureTable, precheck, identify, tidyName, choose, start, get, list, reasonFor, CONTACTED_DAYS, MAX_ATHLETES, MAX_PER_DAY };

@@ -60,6 +60,22 @@ const ok = (n, c, g) => { N++; if (c) console.log('  PASS  ' + n); else { F++; c
   ok('the second athlete is next in line, not emailed the same day', r1.waiting.length === 1 && r1.waiting[0].name === 'Azel Banag' && /Azel is next in line/.test(r1.message) && /one email at a time/.test(r1.message), r1);
   ok('another account cannot read it', (await BR.get(P, 'ag2', s1.id)) === null);
 
+  console.log('-- two athletes, one brand: one email names both (Dec 9 2026) --');
+  {
+    await P.query(`UPDATE athletes SET data = data || '{"position":"cornerback","knownFor":"Started 12 games as a true freshman. Loves the outdoors."}'::jsonb WHERE id = 'azel'`);
+    const s9 = await BR.start(P, 'ag', { brand: 'Both Brand', athleteIds: ['coop', 'azel'] }, deps({ identify: async () => '{"name":"Both Brand","website":"bothbrand.com","sure":true}',
+      fill: async (pool, agentId, athlete, cand) => {
+        await pool.query(`INSERT INTO outreach_logs (id,agent_id,athlete_id,brand_name,subject,body_html,status) VALUES ('both-log',$1,$2,'Both Brand','Cooper McDonald and Both Brand','<p>Hi Dana,</p><p>I am the Head of Marketing at KMM Sports.</p><p>Cooper McDonald plays for the Chiefs. We think Cooper would be a great fit.</p><p>Would you be open to a call?</p><p>Zane</p>','draft')`, [agentId, athlete.id]);
+        await pool.query(`INSERT INTO outreach_queue (agent_id, athlete_id, slot, brand_key, brand_name, state, channel, contact_name, contact_title, outreach_log_id) VALUES ($1,$2,8,'both brand','Both Brand','queued','email','Dana Reyes','Director of Partnerships','both-log')`, [agentId, athlete.id]);
+        return { filled: 1, tried: [] }; } }));
+    const r9 = await BR.get(P, 'ag', s9.id);
+    const lg = (await P.query(`SELECT subject, body_html FROM outreach_logs WHERE id = 'both-log'`)).rows[0];
+    ok('one pitch, both athletes named in it, nobody left waiting', r9.status === 'ready' && r9.waiting.length === 0 && /One email names Cooper and Azel/.test(r9.message), r9);
+    ok('  the subject names both', lg.subject === 'Cooper McDonald, Azel Banag and Both Brand', lg.subject);
+    ok('  the second athlete\'s paragraph sits after the first athlete\'s, before the close, from the record only',
+      /Cooper would be a great fit\.<\/p><p>We also work with Azel Banag, cornerback at Texas Tech\. Started 12 games as a true freshman\. We think Azel would be a great fit for Both Brand as well\.<\/p><p>Would you be open/.test(lg.body_html), lg.body_html);
+  }
+
   console.log('-- nobody named: the best fit is chosen, or the agent is asked --');
   fills.length = 0;
   const s2 = await BR.start(P, 'ag', { brand: 'Liquid Death' }, deps({ oneShot: async (p) => { return '{"n": 2, "why": "college football audience fits"}'; }, identify: async () => '{"name":"Liquid Death","website":"liquiddeath.com","sure":true}' }));
