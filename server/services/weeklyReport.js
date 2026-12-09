@@ -26,10 +26,17 @@ async function gather(pool, agentId, { days = DAYS } = {}) {
   const sent = (await pool.query(
     `SELECT l.id, l.athlete_id, l.brand_name, l.contact_name, COALESCE(l.touch_no, 1) AS touch, l.sent_at
        FROM outreach_logs l WHERE l.agent_id = $1 AND l.sent_at > NOW() - ($2 || ' days')::interval ORDER BY l.sent_at DESC`, [String(agentId), win])).rows;
+  await require('./replyAutopilot').ensureColumns(pool).catch(() => {});   // reply_intent
+  // ONE REPLY PER CONVERSATION, AND WHAT IT SAID (Dec 9 2026). A reply was
+  // stamped on the first email and on its follow-up, so one reply counted
+  // twice (Jabree Belcher's two showed as four), and a "no thanks" read as
+  // "wrote back" like a yes.
   const replies = (await pool.query(
-    `SELECT l.athlete_id, l.brand_name, l.contact_name, l.replied_at
+    `SELECT DISTINCT ON (COALESCE(l.parent_id, l.id)) l.athlete_id, l.brand_name, l.contact_name, l.replied_at, l.reply_intent
        FROM outreach_logs l WHERE l.agent_id = $1 AND l.replied_at > NOW() - ($2 || ' days')::interval
-        AND COALESCE(l.last_inbound_kind, '') <> 'bounce' ORDER BY l.replied_at DESC`, [String(agentId), win])
+        AND COALESCE(l.last_inbound_kind, '') <> 'bounce'
+      ORDER BY COALESCE(l.parent_id, l.id), l.replied_at ASC`, [String(agentId), win])
+    .then((r) => ({ rows: r.rows.sort((x, y) => new Date(y.replied_at) - new Date(x.replied_at)) }))
     .catch(() => pool.query(`SELECT athlete_id, brand_name, contact_name, replied_at FROM outreach_logs WHERE agent_id = $1 AND replied_at > NOW() - ($2 || ' days')::interval ORDER BY replied_at DESC`, [String(agentId), win]))).rows;
   const waiting = (await pool.query(
     `SELECT athlete_id, COUNT(*)::int AS n FROM outreach_queue WHERE agent_id = $1 AND state = 'queued' AND sent_at IS NULL GROUP BY athlete_id`, [String(agentId)])
@@ -50,7 +57,7 @@ async function gather(pool, agentId, { days = DAYS } = {}) {
   const totals = { pitched: athletes.reduce((s, a) => s + a.pitched, 0), followUps: athletes.reduce((s, a) => s + a.followUps, 0),
     replies: replies.length, waiting: athletes.reduce((s, a) => s + a.waiting, 0), emails: sent.length };
   return { agent: { id: agent.id, name: agent.name, agency: agent.agency_name || null }, days: Number(win), athletes, totals,
-    replies: replies.map((p) => ({ athlete: name(p.athlete_id), brand: p.brand_name, contact: p.contact_name || null, at: p.replied_at })),
+    replies: replies.map((p) => ({ athlete: name(p.athlete_id), brand: p.brand_name, contact: p.contact_name || null, at: p.replied_at, intent: p.reply_intent || null })),
     check: { fromLogs: sent.length, fromSendRecords: ledger, agree: ledger == null ? null : ledger === sent.length } };
 }
 
@@ -67,7 +74,7 @@ function html(r, { admin = false } = {}) {
   const first = String(r.agent.name || '').split(/\s+/)[0] || 'there';
   const rows = r.athletes.map((a) => `<tr><td>${esc(a.name)}</td><td class="n">${a.pitched}</td><td class="n">${a.followUps}</td><td class="n">${a.replies}</td><td class="n">${a.waiting}</td></tr>`).join('');
   const reps = r.replies.length
-    ? r.replies.map((p) => `<div class="rep"><b>${esc(p.brand)}</b> wrote back about ${esc(p.athlete)}${p.contact ? ' (' + esc(p.contact) + ')' : ''} <span class="m">${day(p.at)}</span></div>`).join('')
+    ? r.replies.map((p) => `<div class="rep"><b>${esc(p.brand)}</b> ${p.intent === 'not_interested' ? 'said no thanks about' : p.intent === 'interested' ? 'is interested in' : p.intent === 'question' ? 'asked a question about' : 'wrote back about'} ${esc(p.athlete)}${p.contact ? ' (' + esc(p.contact) + ')' : ''} <span class="m">${day(p.at)}</span></div>`).join('')
     : '<div class="m">No replies yet this week.</div>';
   const who = r.athletes.filter((a) => a.businesses.length).map((a) => `<div class="who"><b>${esc(a.name)}</b><div class="m">${a.businesses.map(esc).join(', ')}</div></div>`).join('');
   const check = !admin ? '' : `<div class="chk ${r.check.agree === false ? 'bad' : ''}">Count check: ${r.check.fromLogs} emails in the outreach log, ${r.check.fromSendRecords == null ? 'send records unavailable' : r.check.fromSendRecords + ' in the send records'}${r.check.agree === false ? '. THESE DO NOT MATCH.' : (r.check.agree ? '. They match.' : '.')}</div>`;
