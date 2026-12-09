@@ -933,7 +933,9 @@ async function sendViaEmailService(req, emailAccountId, toEmail, log) {
   const sa = await canSpam.senderAddress(pool, log.agent_id);
   if (!sa.ok) { const e = new Error(sa.why); e.status = 400; e.code = sa.code; throw e; }
   // No figure leaves in a pitch, whatever the stored body says (services/priceOut).
-  const bodyHtml = canSpam.appendHtml(require('../services/priceOut').forSend(log.body_html), toEmail, { senderName, address: sa.address });
+  // The agent's logo signature, when they set one (services/signatureLogo).
+  const branded = await require('../services/signatureLogo').brandForSend(pool, log.agent_id, require('../services/priceOut').forSend(log.body_html));
+  const bodyHtml = canSpam.appendHtml(branded, toEmail, { senderName, address: sa.address });
 
   let result;
   const fake = require('../services/providers/fakeSend');

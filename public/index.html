@@ -4802,6 +4802,21 @@ tbody td{padding:11px 14px;vertical-align:middle}
         <input id="sig-url" class="input-sm" placeholder="https://calendly.com/yourname" style="width:100%">
         <div style="font-size:10px;color:var(--muted);margin-top:2px">Becomes a clickable link, not a pasted address. Leave blank if you do not use one.</div>
       </div>
+      <div style="margin-bottom:12px">
+        <label class="form-label-sm">Logo (optional)</label>
+        <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">
+          <img id="sig-logo-img" alt="" style="display:none;width:56px;height:auto;border-radius:6px;background:#fff;padding:4px">
+          <label class="run-btn" style="padding:7px 14px;cursor:pointer;background:var(--surface2);color:var(--text);border:1px solid var(--border)">
+            <span id="sig-logo-pick">Add a logo</span>
+            <input id="sig-logo-file" type="file" accept="image/png,image/jpeg,image/webp" style="display:none" onchange="sigLogoPicked(this)">
+          </label>
+          <label style="display:flex;gap:6px;align-items:center;font-size:12px;color:var(--muted)">Accent
+            <input id="sig-logo-accent" type="color" value="#1E3A8A" onchange="sigLogoAccent(this.value)" style="width:34px;height:28px;border:0;background:none;padding:0">
+          </label>
+          <button id="sig-logo-remove" type="button" class="run-btn" style="display:none;padding:7px 12px;background:none;color:var(--muted);border:1px solid var(--border)" onclick="sigLogoRemove()">Remove logo</button>
+        </div>
+        <div style="font-size:10px;color:var(--muted);margin-top:2px">With a logo, your signature goes out as a small branded block: logo, a colored line, then your lines. Line 1 is your name, line 2 your title, line 3 your company.</div>
+      </div>
       <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">
         <button class="run-btn" style="padding:8px 18px" onclick="saveSignature()">Save signature</button>
         <span id="sig-status" style="font-size:11px;color:var(--muted)"></span>
@@ -19965,9 +19980,64 @@ async function saveSignFirstName() {
   }
 }
 
+function renderSigLogo(d) {
+  var img = document.getElementById('sig-logo-img'), rm = document.getElementById('sig-logo-remove');
+  var pick = document.getElementById('sig-logo-pick'), acc = document.getElementById('sig-logo-accent');
+  if (!img) return;
+  var logo = d && d.logo;
+  if (logo && logo.url) { img.src = logo.url; img.style.display = ''; if (rm) rm.style.display = ''; if (pick) pick.textContent = 'Change logo'; if (acc && logo.accent) acc.value = logo.accent; }
+  else if (d && 'logo' in d) { img.removeAttribute('src'); img.style.display = 'none'; if (rm) rm.style.display = 'none'; if (pick) pick.textContent = 'Add a logo'; }
+}
+// Downscaled in the browser to 240px wide, white behind it, saved as PNG.
+function sigLogoPicked(input) {
+  var f = input.files && input.files[0]; input.value = '';
+  var st = document.getElementById('sig-status');
+  if (!f) return;
+  var reader = new FileReader();
+  reader.onload = function () {
+    var im = new Image();
+    im.onload = async function () {
+      var w = Math.min(240, im.naturalWidth || 240), h = Math.round((im.naturalHeight || w) * w / (im.naturalWidth || w));
+      var c = document.createElement('canvas'); c.width = w; c.height = h;
+      var x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, w, h); x.drawImage(im, 0, 0, w, h);
+      var acc = document.getElementById('sig-logo-accent');
+      if (st) { st.style.color = 'var(--muted)'; st.textContent = 'Saving logo...'; }
+      try {
+        var r = await fetch(API_BASE + '/api/agent/signature/logo', { method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ image: c.toDataURL('image/png'), accent: acc ? acc.value : '' }) });
+        var d = await r.json();
+        if (!r.ok || d.error) throw new Error(d.error || 'Could not save the logo');
+        renderSigLogo(d); if (d.previewHtml) renderSignaturePreview(d);
+        if (st) { st.style.color = 'var(--accent)'; st.textContent = 'Logo saved. New emails use it.'; }
+      } catch (e) { if (st) { st.style.color = '#f87171'; st.textContent = e.message; } }
+    };
+    im.onerror = function () { if (st) { st.style.color = '#f87171'; st.textContent = 'That image could not be read.'; } };
+    im.src = reader.result;
+  };
+  reader.readAsDataURL(f);
+}
+async function sigLogoAccent(v) {
+  var img = document.getElementById('sig-logo-img');
+  if (!img || img.style.display === 'none') return;
+  try {
+    var r = await fetch(API_BASE + '/api/agent/signature/logo', { method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ accent: v }) });
+    var d = await r.json(); if (r.ok && !d.error) { renderSigLogo(d); if (d.previewHtml) renderSignaturePreview(d); }
+  } catch (e) {}
+}
+async function sigLogoRemove() {
+  try {
+    var r = await fetch(API_BASE + '/api/agent/signature/logo', { method: 'DELETE', credentials: 'include' });
+    var d = await r.json(); renderSigLogo(d); renderSignaturePreview(d);
+  } catch (e) {}
+}
+
 function renderSignaturePreview(d) {
+  renderSigLogo(d);
   var el = document.getElementById('sig-preview');
   if (!el) return;
+  // A logo signature is shown as a business will see it: on white.
+  var rich = !!(d && d.logo && d.logo.url);
+  el.style.background = rich ? '#fff' : ''; el.style.padding = rich ? '12px' : ''; el.style.borderRadius = rich ? '8px' : '';
   if (!d || !(d.previewHtml || d.previewText)) {
     el.innerHTML = '<span style="color:var(--muted)">Nothing set yet, so pitches end at your first name.</span>';
     return;

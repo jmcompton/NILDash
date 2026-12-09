@@ -337,6 +337,9 @@ const mkImageJson = express.json({ limit: '12mb' });
 app.use('/api/agent/athlete-media-kit', mkImageJson);
 // The agency logo is a downscaled data URL (services/agencyBrand caps it at 400 KB).
 app.use('/api/agent/brand', express.json({ limit: '600kb' }));
+// The signature logo (services/signatureLogo caps it at 300 KB), agent and admin.
+app.use('/api/agent/signature/logo', express.json({ limit: '600kb' }));
+app.use(/^\/api\/admin\/users\/[^/]+\/signature$/, express.json({ limit: '600kb' }));
 app.use('/api/athlete/media-kit/save', mkImageJson);
 app.use('/api/athlete/media-kit/preview', mkImageJson);
 
@@ -3018,6 +3021,7 @@ app.get('/api/agent/signature', requireAuth, async (req, res) => {
       // What it will actually look like on a pitch, so Settings can show it
       // rather than describe it.
       previewText: SIG.renderText(sig), previewHtml: SIG.renderHtml(sig),
+      ...(await _sigLogoPreview(req.session.userId, sig)),
       agentName: u.name || null,
       signFirstName: u.sign_first_name || '',
     });
@@ -3044,11 +3048,74 @@ app.post('/api/agent/signature', requireAuth, async (req, res) => {
       [req.session.userId, text || null, url || null]);
     const sig = SIG.signatureOf({ signature_text: text, scheduling_url: url });
     res.json({ ok: true, signatureText: sig.text, schedulingUrl: sig.url,
-      previewText: SIG.renderText(sig), previewHtml: SIG.renderHtml(sig) });
+      previewText: SIG.renderText(sig), previewHtml: SIG.renderHtml(sig),
+      ...(await _sigLogoPreview(req.session.userId, sig)) });
   } catch (e) {
     console.error('[agent/signature]', e.message);
     res.status(500).json({ error: e.message });
   }
+});
+
+// ── THE SIGNATURE LOGO (services/signatureLogo, Dec 9 2026) ───────────────
+// Optional. With a logo, the signature goes out as a small branded block
+// (logo, an accent rule, the lines); without one it stays plain text.
+async function _sigLogoPreview(userId, sig) {
+  const SL = require('./services/signatureLogo');
+  const logo = await SL.get(store.pool, userId);
+  if (!logo) return { logo: null };
+  const src = SL.logoUrl(userId, logo, '');
+  return { logo: { url: src, accent: logo.accent || SL.DEFAULT_ACCENT, width: logo.width, height: logo.height },
+    previewHtml: SL.richHtml(sig, logo, src) || undefined };
+}
+// The image itself: public, so a business's mail client can load it.
+app.get('/sig/:userId/:file', async (req, res) => {
+  try {
+    const v = String(req.params.file || '').replace(/\.png$/i, '');
+    const img = await require('./services/signatureLogo').image(store.pool, req.params.userId, v);
+    if (!img) return res.status(404).end();
+    res.set('Cache-Control', img.current ? 'public, max-age=31536000, immutable' : 'public, max-age=300');
+    res.type(img.mime).send(img.buf);
+  } catch (e) { res.status(404).end(); }
+});
+app.post('/api/agent/signature/logo', requireAuth, async (req, res) => {
+  try {
+    const SL = require('./services/signatureLogo');
+    const b = req.body || {};
+    const out = b.image ? await SL.save(store.pool, req.session.userId, b.image, b.accent)
+      : (b.accent ? await SL.setAccent(store.pool, req.session.userId, b.accent) : { ok: false, why: 'Nothing to save.' });
+    if (!out.ok) return res.status(400).json({ error: out.why });
+    const u = (await store.pool.query('SELECT signature_text, scheduling_url FROM users WHERE id = $1', [req.session.userId])).rows[0] || {};
+    const sig = require('./services/signature').signatureOf(u);
+    res.json({ ok: true, ...(await _sigLogoPreview(req.session.userId, sig)) });
+  } catch (e) { console.error('[signature/logo]', e.message); res.status(500).json({ error: 'Could not save the logo.' }); }
+});
+app.delete('/api/agent/signature/logo', requireAuth, async (req, res) => {
+  try {
+    await require('./services/signatureLogo').remove(store.pool, req.session.userId);
+    const u = (await store.pool.query('SELECT signature_text, scheduling_url FROM users WHERE id = $1', [req.session.userId])).rows[0] || {};
+    const SIG = require('./services/signature'); const sig = SIG.signatureOf(u);
+    res.json({ ok: true, logo: null, previewHtml: SIG.renderHtml(sig) });
+  } catch (e) { res.status(500).json({ error: 'Could not remove the logo.' }); }
+});
+// The founder sets an agent's signature for them (done-for-you accounts),
+// without switching into the account. Any of: signatureText, image, accent.
+app.post('/api/admin/users/:id/signature', async (req, res) => {
+  if (!(await _statusAdminOk(req))) return res.status(403).json({ error: 'Forbidden' });
+  try {
+    const SIG = require('./services/signature'); const SL = require('./services/signatureLogo');
+    const id = String(req.params.id); const b = req.body || {};
+    const u0 = (await store.pool.query('SELECT id, signature_text, scheduling_url FROM users WHERE id = $1', [id])).rows[0];
+    if (!u0) return res.status(404).json({ error: 'No such user' });
+    if (typeof b.signatureText === 'string') {
+      const text = SIG.cleanSignatureText(b.signatureText);
+      await store.pool.query('UPDATE users SET signature_text = $2, updated_at = NOW() WHERE id = $1', [id, text || null]);
+    }
+    if (b.image) { const r = await SL.save(store.pool, id, b.image, b.accent); if (!r.ok) return res.status(400).json({ error: r.why }); }
+    else if (b.accent) { const r = await SL.setAccent(store.pool, id, b.accent); if (!r.ok) return res.status(400).json({ error: r.why }); }
+    const u = (await store.pool.query('SELECT signature_text, scheduling_url FROM users WHERE id = $1', [id])).rows[0];
+    const sig = SIG.signatureOf(u);
+    res.json({ ok: true, signatureText: sig.text, ...(await _sigLogoPreview(id, sig)) });
+  } catch (e) { res.status(500).json({ error: e.message }); }
 });
 
 // ── THE FIRST SESSION (services/agentSetup, AGENT_SETUP_ON) ─────────────
