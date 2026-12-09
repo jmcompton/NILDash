@@ -583,6 +583,19 @@ const run = (ladder, d, extra) => EF.finishLadder({ ladder, out: (extra && extra
     ok(!r3.finder.parent, '  with no parent named, nothing extra is tried');
   }
 
+  console.log('\nNO PAYING FOR DEAD ENDS (Dec 9 2026)');
+  {
+    const L = ladderOf([{ name: 'Tom Smith', title: 'Owner', source: 'site', sources: ['site'], affiliationScope: 'this-location', email: null }], 'joespizza.com');
+    const d = deps({});
+    d.knownCatchAll = async () => true;
+    const r = await EF.finishLadder({ ladder: L, out: { website: 'https://joespizza.com' }, ig: null, brand: "Joe's", region: '', place: null, Q }, d);
+    ok(!r.finder.email && d.calls.emailFinder.length === 0 && /catch-all domain \(known\)/.test(r.finder.stop || ''), 'a domain known to accept every address: the paid finder is not called', r.finder);
+    const L2 = ladderOf([{ name: 'Tom Smith', title: 'Owner', source: 'site', sources: ['site'], affiliationScope: 'this-location', email: null }], 'joespizza.com');
+    const d2 = deps({});
+    const fo = EF.freeOnly(d2, { query: async () => ({ rows: [] }) });
+    ok(fo.emailFinder === null && fo.domainSearch === null && typeof fo.verify === 'function', '  free only: no finder, no domain search, verdicts on file only');
+  }
+
   console.log('\nFOUND, NOT CONFIRMED: only for a brand the agent asked for (Dec 8 2026)');
   {
     const person = () => ({ name: 'Dan Kubik', title: 'Senior Brand Manager', source: 'site', sources: ['site'], affiliationScope: 'this-location', email: null });

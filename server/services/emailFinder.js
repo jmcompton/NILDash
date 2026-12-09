@@ -265,6 +265,17 @@ async function find(ctx, deps) {
   if (catchAll) return res({ stop: 'catch-all domain, and no confirmed pattern built a passing address', catchAll });
   if (notRun) return res({ stop: 'verification could not run', notRun });
 
+  // ── A DOMAIN KNOWN TO ACCEPT EVERY ADDRESS (Dec 9 2026) ───────────────
+  // A catch-all domain confirms nobody, and the Email Finder bills a credit
+  // for an address it then cannot confirm. Once any address there has come
+  // back accept-all, a finder call is only paid for when the agent asked for
+  // this brand by name (where a found address may be used, marked as such).
+  if (!ctx.acceptFound && typeof deps.knownCatchAll === 'function') {
+    let known = false;
+    try { known = await deps.knownCatchAll(domain); } catch (_) { known = false; }
+    if (known) { steps.push({ how: 'known catch-all domain', ok: false, why: 'no address there can be confirmed; nothing paid for' }); return res({ stop: 'catch-all domain (known): no address there can be confirmed', catchAll: true }); }
+  }
+
   // ── 2. HUNTER EMAIL FINDER, THEN THE COMMON FORMATS ────────────────────
   if (n.last && typeof deps.emailFinder === 'function') {
     const f = await deps.emailFinder(n.first, n.last, domain);
@@ -763,6 +774,21 @@ function rowWith(ladder, email) {
 // the agent, the athlete, the business and `source` ('nightly', 'finder-dryrun'),
 // and checked against the month's verification pool -- never against the
 // per-athlete daily budget, which is Home's.
+// FREE ONLY (Dec 9 2026): what an athlete gets once their run has spent its
+// share of paid lookups. Only answers already known are read: verdicts on
+// file, the finder's earlier answers. Nothing new is paid for.
+function freeOnly(deps, pool) {
+  const EV = require('./emailVerify');
+  return { ...deps,
+    emailFinder: null, domainSearch: null,
+    verify: async (email) => {
+      const m = await EV.cached(pool, [email]).catch(() => new Map());
+      const hit = m.get(EV.norm(email));
+      if (hit) return { result: hit.result, detail: hit.detail, source: hit.source, status: EV.statusOf(hit), cached: true };
+      return { result: 'unknown', detail: "this athlete's paid lookups for the run are used up", source: 'cap' };
+    } };
+}
+
 function liveDeps(pool, { agentId = null, athleteId = null, business = null, source = 'nightly', day = null, fetchImpl = null } = {}) {
   const EV = require('./emailVerify');
   const H = require('./hunterLookup');
@@ -803,6 +829,12 @@ function liveDeps(pool, { agentId = null, athleteId = null, business = null, sou
       return m.get(EV.norm(email)) || null;
     },
     peek: (emails) => EV.cached(pool, emails),
+    knownCatchAll: async (domain) => {
+      const d = String(domain || '').toLowerCase();
+      if (!d) return false;
+      const r = await pool.query(`SELECT 1 FROM email_verification WHERE email LIKE $1 AND LOWER(COALESCE(status, '')) = 'accept_all' AND checked_at > NOW() - INTERVAL '90 days' LIMIT 1`, ['%@' + d]);
+      return r.rowCount > 0;
+    },
     seedVerdict: async (email, hunterStatus) => {
       const m = EV.mapHunter(hunterStatus);
       await EV.record(pool, email, m.result, 'checked by the Hunter Email Finder: ' + String(hunterStatus).toLowerCase(), 'hunter', String(hunterStatus).toLowerCase());
@@ -847,7 +879,7 @@ function corporateDomain(domain, brand, out) {
   return null;
 }
 
-module.exports = {
+module.exports = { freeOnly,
   find, finishLadder, findWebsite, liveDeps, passes, verdictOf, examplesOf, shapeOf, isNever, isDesk,
   alternatesFor, attachTo, carriesName, ALT_MAX_PEOPLE, ALT_MAX_VERIFIES, smartPeople, generalInbox, GENERAL_LOCALS,
   corporateDomain, placeIsThisBusiness, sameNameLoose, COMMON_FORMATS, MAX_VERIFIES, NEVER_LOCAL,

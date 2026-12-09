@@ -53,6 +53,11 @@ const AR = require('../services/athleteRecord');
 const Scout = require('../services/scout');
 const Deepen = require('../services/marketDeepen');
 const Claims = require('../services/nightlyClaims');
+// ONE ATHLETE CANNOT SPEND THE NIGHT (Dec 9 2026). Elijah Thomas's run tried
+// 550 businesses. A placed card takes a few paid lookups; past this many in
+// one run, the athlete is finished from contacts already known, and the rest
+// of the night's credits go to the rest of the roster.
+const ATHLETE_PAID_CAP = parseFloat(process.env.ATHLETE_PAID_CAP) || 40;
 const { resolveSchool } = require('../services/schoolResolver');
 // The last door for a contact name (see the local write site).
 const ONS = require('../services/ownerNameSearch');
@@ -1189,6 +1194,7 @@ async function _fillAthlete(pool, ctx, nightFaults) {
   // when the five are full, and a paused market does not block a brand the
   // agent named himself.
   const _request = !!ctx.requestBrand;
+  let _paidSpent = 0;   // paid Hunter lookups this run (ATHLETE_PAID_CAP)
   const state = await athleteState(pool, athleteId);
   if (state && state.paused_at && !_request) {
     // ── A PAUSE IS A "NOT NOW", NEVER A VERDICT ────────────────────────────
@@ -3048,7 +3054,13 @@ async function _fillAthlete(pool, ctx, nightFaults) {
             // inbox, and a catch-all never passes (the gate would block both).
             smart: FINDER.smart(), allowGeneral: !SG.ON() && generalPlaced < 1, validOnly: SG.ON() || undefined,
             type: _placeType || cand.businessCategory || null },
-            EF.liveDeps(pool, { agentId, athleteId, business: cand.brand_name, source: 'nightly' }));
+            (_paidSpent >= ATHLETE_PAID_CAP && !_request) ? EF.freeOnly(EF.liveDeps(pool, { agentId, athleteId, business: cand.brand_name, source: 'nightly' }), pool)
+              : EF.liveDeps(pool, { agentId, athleteId, business: cand.brand_name, source: 'nightly' }));
+          if (_fin && _fin.credits) {
+            const _was = _paidSpent;
+            _paidSpent += (Number(_fin.credits.search) || 0) + 0.5 * (Number(_fin.credits.verify) || 0);
+            if (_was < ATHLETE_PAID_CAP && _paidSpent >= ATHLETE_PAID_CAP) say(`${athleteName}: ${Math.round(_paidSpent)} paid lookups spent this run; from here only contacts already known are used`);
+          }
           _sw.lap('emailFinder');
         } catch (e) {
           say(`${cand.brand_name}: the email finder failed on our side (${e.message})`);
