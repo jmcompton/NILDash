@@ -44,6 +44,15 @@ const ok = (n, c, g) => { N++; if (c) console.log('  PASS  ' + n); else { F++; c
   ok('the page names who wrote back and shows no count check to the agent', /Cheba Hut<\/b> wrote back about Elijah Thomas/.test(h) && !/Count check/.test(h) && /Zane, here is your week/.test(h));
   ok('one line for the subject', WR.headline(r) === '3 businesses pitched, 1 follow-up, 1 reply', WR.headline(r));
   ok('the admin can open it', /app\.get\('\/admin\/weekly\/:agentId'/.test(require('fs').readFileSync(REPO + 'server/index.js', 'utf8')));
+  // One reply per conversation, and a no is said as a no (Dec 9 2026).
+  {
+    const root = (await P.query(`SELECT id, athlete_id FROM outreach_logs WHERE agent_id = 'ag' AND replied_at IS NOT NULL AND COALESCE(touch_no,1) = 1 AND COALESCE(last_inbound_kind,'') <> 'bounce' LIMIT 1`)).rows[0];
+    await P.query(`INSERT INTO outreach_logs (id,agent_id,athlete_id,brand_name,brand_key,subject,body_html,status,sent_to_email,touch_no,sent_at,replied_at,parent_id) SELECT 'wr-fu', agent_id, athlete_id, brand_name, brand_key, 'Re: '||subject, body_html, 'replied', sent_to_email, 2, NOW(), NOW(), id FROM outreach_logs WHERE id = $1`, [root.id]);
+    await P.query(`UPDATE outreach_logs SET reply_intent = 'not_interested' WHERE id = $1`, [root.id]);
+    const r2 = await WR.gather(P, 'ag');
+    ok('a reply stamped on the first email and its follow-up counts once', r2.totals.replies === r.totals.replies, [r.totals.replies, r2.totals.replies]);
+    ok('  and a no is shown as a no', /said no thanks about/.test(WR.html(r2, {})), r2.replies);
+  }
   console.log(`\n${N - F} of ${N} passed`);
   await P.end().catch(() => {}); process.exit(F ? 1 : 0);
 })();
