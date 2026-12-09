@@ -101,6 +101,10 @@ const mont = { name: 'Montorie Foster Jr.', athleteType: 'pro', sport: 'Football
     ok('  the whole tried list is shown to it, not the first 80', /Brand199/.test(p2));
     let c3 = 0; await PB.targetsFor({ name: 'C' }, { oneShot: async () => { c3++; return '[]'; } });
     ok('  an empty answer is not asked for again and again', c3 === 1, c3); }
+  { const got = await PB.targetsFor({ name: 'C' }, { oneShot: async () => '[]', reachable: ['Reach Co', 'Held Co'], skip: ['Held Co'] });
+    ok('when the picker names nothing new, the open seats go to brands we can already reach (Dec 9 2026)', got.length === 1 && got[0].brand_name === 'Reach Co' && got[0].targetSource === 'reachable', got);
+    const none = await PB.targetsFor({ name: 'C' }, { oneShot: null, reachable: ['Reach Co'] });
+    ok('  never for an athlete who gets only the brands the agent named', none.length === 0, none); }
   console.log(`probrands: ${n} passed`);
   process.exit(0);
 })().catch((e) => { console.error('FAIL', e); process.exit(1); });

@@ -138,7 +138,7 @@ function notABrand(name) {
   if (/^(multiple|various|several|many|other|misc)\b|^(a|an|the)\s+(local|small|regional)\b|^local\s/i.test(n)) return 'a description, not one business';
   if ((n.match(/,/g) || []).length >= 2 || /:\s*\S+,/.test(n)) return 'a list of brands, not one business';
   if (/^[a-z][a-z\s]+$/.test(n) && n.split(/\s+/).length >= 2) return 'a description, not one business';
-  if (/\b(university|college|high school|academy)\b/i.test(n) || /^(LSU|USC|UCLA|TCU|SMU|BYU|UCF|UNLV|UTEP|FIU|FAU|OSU|MSU|ASU)$/.test(n)) return 'a school, not a sponsor';
+  if (/^(university|college) of\b|\b(university|high school)$|\bstate (university|college)$|^[A-Z][\w.&' -]* (college|academy)$/i.test(n) && !/\b(hunks|hauling|junk|bar|grill|pizza|store|shop|cafe|coffee|gym|fitness)\b/i.test(n) || /^(LSU|USC|UCLA|TCU|SMU|BYU|UCF|UNLV|UTEP|FIU|FAU|OSU|MSU|ASU)$/.test(n)) return 'a school, not a sponsor';
   return null;
 }
 

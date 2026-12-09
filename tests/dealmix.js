@@ -64,6 +64,7 @@ async function main() {
     && DM.sizeOf(soc({ dealCount: 25 })).size === 'national' && DM.sizeOf(soc({ dealCount: 5 })).size === 'mid' && DM.sizeOf(soc({ dealCount: 2 })).size === null);
   ok('a Creator\'s national seat takes a brand with no recorded size (every size is welcome)', DM.seatOk('creator', nat({ brand_name: 'Savage x Fenty' })).ok);
   ok('  but not a list, a description or a school', !DM.seatOk('creator', nat({ brand_name: 'Multiple: Puma, JBL, Amazon' })).ok && !DM.seatOk('creator', nat({ brand_name: 'local gym franchise' })).ok && !DM.seatOk('creator', nat({ brand_name: 'LSU' })).ok);
+  ok('  a business with College in its name is still a business', DM.seatOk('creator', nat({ brand_name: 'College Hunks Hauling Junk' })).ok && !DM.seatOk('creator', nat({ brand_name: 'University of Iowa' })).ok);
   ok('  a Local Star still needs a size on a social seat', !DM.seatOk('local_star', soc({ dealCount: 2 })).ok);
   ok('a household incumbent is never sized as anything but incumbent', DM.sizeOf(nat({ brand_name: 'Nike' })).size === 'incumbent');
   ok('Local Star: a small social brand takes the seat', DM.seatOk('local_star', soc({ brandSize: 'small' })).ok);

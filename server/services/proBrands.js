@@ -182,6 +182,16 @@ async function targetsFor(a, { oneShot, skip = [], tried = [], small = false, re
       take(got);
       for (const g of got) avoid.push(g.brand);
     }
+    // BRANDS WE CAN ALREADY REACH (Dec 9 2026). After weeks of nights the
+    // "already tried" list shut the picker out (Cameron Schmidt and Cayden
+    // Kubler: "no national brand named or chosen", two nights running). The
+    // open seats are offered the brands where a partnerships or marketing
+    // contact is already confirmed: the cheapest pitches there are. The fit
+    // judge still decides whether each one suits this athlete.
+    if (out.length < WANT && typeof oneShot === 'function') {
+      take((reachable || []).map((b) => ({ brand: String(b || '').trim(), website: null, category: null,
+        why: 'a partnerships or marketing contact is already confirmed at this brand', source: 'reachable' })).filter((x) => x.brand));
+    }
   }
   return out;
 }
