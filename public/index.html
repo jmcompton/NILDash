@@ -20344,7 +20344,7 @@ async function promptBusinessAddress() {
     bar.id = 'bizAddressBanner';
     bar.setAttribute('role', 'alert');
     bar.style.cssText = 'margin:12px 16px 0;padding:12px 14px;border:1px solid #f59e0b;border-radius:10px;background:rgba(245,158,11,0.08);color:var(--text);font-size:13px;line-height:1.5;display:flex;gap:12px;align-items:center;flex-wrap:wrap';
-    bar.innerHTML = '<div style="flex:1;min-width:220px"><b>Add your business address.</b> The law (CAN-SPAM) requires a mailing address at the bottom of every outreach email, and it should be yours. Until it is set, your first email cannot go out.</div>'
+    bar.innerHTML = '<div style="flex:1;min-width:220px"><b>Add your business address.</b> <span class="bab-long">The law (CAN-SPAM) requires a mailing address at the bottom of every outreach email, and it should be yours. Until it is set, your first email cannot go out.</span><span class="bab-short">Your first email cannot go out until it is set.</span></div>'
       + '<button class="run-btn" style="padding:7px 14px">Add it in Settings</button>';
     bar.querySelector('button').onclick = function () { try { showView('settings', null); } catch (e) {} setTimeout(function () { var c = document.getElementById('biz-address-card'); if (c) c.scrollIntoView({ behavior: 'smooth', block: 'start' }); }, 150); };
     var host = document.querySelector('#appScreen .main') || document.getElementById('appScreen');
@@ -24079,6 +24079,20 @@ async function hqApprove() {
 document.addEventListener("DOMContentLoaded", function () {
   if (document.getElementById("home-tabs")) { try { hqLoad(undefined, { firstPaint: true }); } catch (e) {} }
 });
+</script>
+<script>
+(function () {
+  // On a phone the pitches come first; Pitch a brand sits under them.
+  function place() {
+    var card = document.getElementById('br-card'), home = document.getElementById('view-home'), panel = document.getElementById('home-panel');
+    if (!card || !home || !panel) return;
+    var phone = window.matchMedia && window.matchMedia('(max-width:640px)').matches;
+    if (phone && card.previousElementSibling !== panel) panel.parentNode.insertBefore(card, panel.nextSibling);
+    if (!phone && card.nextElementSibling && card.nextElementSibling.id !== 'home-news') { var news = document.getElementById('home-news'); if (news) news.parentNode.insertBefore(card, news); }
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', place); else place();
+  try { window.matchMedia('(max-width:640px)').addEventListener('change', place); } catch (e) {}
+})();
 </script>
 </body>
 </html>

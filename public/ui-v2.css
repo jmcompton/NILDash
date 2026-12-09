@@ -302,3 +302,26 @@ html[data-ui="v2"] .v2-set-body > div{max-width:760px!important;border-radius:14
    sidebar still appears after 3 s. */
 html[data-ui="v2"]:not([data-v2nav]) .sidebar-nav{visibility:hidden;animation:v2NavShow 0s 3s forwards}
 @keyframes v2NavShow{to{visibility:visible}}
+
+/* ── phones: Today, banner and roster fit a narrow screen ── */
+#bizAddressBanner .bab-short{display:none}
+@media (max-width:640px){
+  #bizAddressBanner{margin:10px 12px 0!important;padding:10px 12px!important;font-size:13px!important;gap:8px!important}
+  #bizAddressBanner .bab-long{display:none}
+  #bizAddressBanner .bab-short{display:inline}
+  #bizAddressBanner > div{min-width:0!important}
+  #bizAddressBanner .run-btn{width:100%;padding:8px 12px!important}
+  html[data-ui="v2"] .v2-today-h h1{font-size:24px}
+  html[data-ui="v2"] .v2-today-h p{font-size:14px}
+  html[data-ui="v2"] .v2-stats{grid-template-columns:1fr 1fr;gap:8px;margin-top:14px}
+  html[data-ui="v2"] .v2-stat{padding:12px 14px;border-radius:12px}
+  html[data-ui="v2"] .v2-stat .l{font-size:12px}
+  html[data-ui="v2"] .v2-stat .n{font-size:22px;margin-top:4px}
+  html[data-ui="v2"] .v2-stat .s{font-size:12px}
+  .hq-chan.email{display:none}
+  html[data-ui="v2"] .v2-rt-in{min-width:0}
+  html[data-ui="v2"] .v2-rr{grid-template-columns:1fr auto;gap:8px;padding:12px 14px}
+  html[data-ui="v2"] .v2-rr.head{display:none}
+  html[data-ui="v2"] .v2-rr > :nth-child(2),html[data-ui="v2"] .v2-rr > :nth-child(3),html[data-ui="v2"] .v2-rr > :nth-child(4){display:none}
+  html[data-ui="v2"] .v2-acts .v2-b:nth-of-type(2){display:none}
+}
