@@ -14924,7 +14924,9 @@ app.post('/api/admin/release-not-run', async (req, res) => {
       const list = Array.isArray(d) ? d.map((x) => [x.athleteId || x.athlete_id, x]) : Object.entries(d);
       for (const [aid, det] of list) {
         for (const t of ((det && det.tried) || [])) {
-          if (!t || !t.brand || !/could not run/i.test(String(t.reason || ''))) continue;
+          // Our own failures only: a check that could not run, or our writer
+          // returning nothing. Never a verdict on the business.
+          if (!t || !t.brand || !(/could not run/i.test(String(t.reason || '')) || /^writer:/.test(String(t.reason || '')))) continue;
           await Claims.releaseResearch(store.pool, aid, t.brand, date); n++;
           byAthlete[(det && det.athleteName) || aid] = (byAthlete[(det && det.athleteName) || aid] || 0) + 1;
         }

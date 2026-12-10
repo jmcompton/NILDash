@@ -2587,6 +2587,9 @@ async function _fillAthlete(pool, ctx, nightFaults) {
           say(`${cand.brand_name}: the writer failed on our side (${ppitch.reason})`);
           tried.push({ brand: cand.brand_name, result: 'error', reason: 'writer: ' + ppitch.reason, fault: true,
             lane: cand.lane, places: { found: false }, risk: 'normal' });
+          // Our writer failing is not a verdict on the business (Dec 10 2026:
+          // 19 writer failures held their claims and blocked the next day's refill).
+          try { await Claims.releaseResearch(pool, athleteId, cand.brand_name, ctx.runDate || today()); } catch (_) {}
           OF.record('anthropic', 'writer returned nothing usable', cand.brand_name);
           continue;
         }
@@ -3286,6 +3289,7 @@ async function _fillAthlete(pool, ctx, nightFaults) {
         if (_te && _te.brand === cand.brand_name && _te.result === 'queued') {
           _te.result = 'error'; _te.reason = 'writer: ' + pitch.reason; _te.fault = true;
         } else tried.push({ brand: cand.brand_name, result: 'error', reason: 'writer: ' + pitch.reason, fault: true, places: facts, risk: pre.risk });
+        try { await Claims.releaseResearch(pool, athleteId, cand.brand_name, ctx.runDate || today()); } catch (_) {}
         OF.record('anthropic', 'writer returned nothing usable', cand.brand_name);
         continue;
       }
