@@ -15033,6 +15033,23 @@ app.get('/admin/status', async (req, res) => {
     res.status(500).type('text').send('status page failed: ' + e.message);
   }
 });
+// The AI and search providers, checked NOW rather than at last night's
+// preflight: is DeepSeek answering and what is its balance, and does the web
+// search provider still have credits. (Dec 9 2026: both had run dry, and every
+// failed call fell back to Anthropic at thirty times the price.)
+app.get('/api/admin/providers-now', async (req, res) => {
+  if (!(await _statusAdminOk(req))) return res.status(403).json({ error: 'Forbidden' });
+  const PF = require('./services/preflight');
+  const C = PF.checks({ pool: store.pool });
+  const out = {};
+  for (const k of ['deepseek', 'web-search']) {
+    const t0 = Date.now();
+    try { out[k] = { ok: true, note: await C[k](), ms: Date.now() - t0 }; }
+    catch (e) { out[k] = { ok: false, error: String(e.message || e).slice(0, 400), ms: Date.now() - t0 }; }
+  }
+  out.anthropic = { off: !require('./services/anthropicOff').anthropicOn() };
+  res.set('Cache-Control', 'no-store').json(out);
+});
 app.get('/api/admin/status', async (req, res) => {
   if (!(await _statusAdminOk(req))) return res.status(403).json({ error: 'Forbidden' });
   try { res.set('Cache-Control', 'no-store').json(await require('./services/statusPage').collect(store.pool)); }

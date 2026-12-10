@@ -209,6 +209,11 @@ function recordUsage(info) {
 // { site, agentId, athleteId, brand }.
 function record(msg, info) {
   try {
+    // An answer from services/anthropicOff (DeepSeek standing in for the
+    // Anthropic client) was already ledgered by DeepSeek itself. Recording it
+    // again here, under the Anthropic model the caller asked for, made the cost
+    // report show Anthropic spend that never happened (Dec 9 2026).
+    if (msg && msg.model === 'deepseek' && /^ds_/.test(String(msg.id || ''))) return null;
     return recordUsage({
       provider: (info && info.provider) || 'anthropic',
       model: (info && info.model) || (msg && msg.model) || 'unknown',
