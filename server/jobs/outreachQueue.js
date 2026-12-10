@@ -658,22 +658,29 @@ const NEVER_PITCH = /\b(cannabis|marijuana|thc|cbd|hemp|delta[- ]?[89]|kratom|di
 const NEVER_BRANDS = /^(mfused|stiiizy|raw garden|wyld|kiva confections|plus products|cbdmd|charlotte's web|juul|zyn|puff bar|elf bar)$/i;
 const CONTACT_REST_DAYS = parseInt(process.env.CONTACT_REST_DAYS, 10) || 30;
 // -> a plain reason when this address had, or is waiting on, another pitch; else null.
-async function contactTaken(pool, { email, athleteId, brandName }) {
+// ── ONE AGENT, ONE BRAND, ONE ATHLETE AT A TIME (Dec 10 2026) ───────────────
+// The founder's rule: two agents may pitch the same brand (Zane and Autumn are
+// different agencies, from their own mailboxes). One agent may not pitch the
+// same brand, or the same person, for two different athletes inside 30 days,
+// unless the agent asked for it (Pitch a brand, which can name both athletes
+// in one email). Before this, the check was any agent at all.
+async function contactTaken(pool, { email, athleteId, brandName, agentId }) {
   const addr = String(email || '').trim().toLowerCase();
-  if (!addr) return null;
+  if (!addr || !agentId) return null;
   const r = (await pool.query(
     `SELECT l.brand_name, l.sent_at, l.created_at, a.data->>'name' AS athlete
        FROM outreach_logs l LEFT JOIN athletes a ON a.id = l.athlete_id
-      WHERE LOWER(BTRIM(l.sent_to_email)) = $1
-        AND NOT (l.athlete_id = $2 AND LOWER(COALESCE(l.brand_name, '')) = LOWER($3))
+      WHERE l.agent_id = $5
+        AND (LOWER(BTRIM(l.sent_to_email)) = $1 OR (COALESCE($3, '') <> '' AND LOWER(BTRIM(COALESCE(l.brand_name, ''))) = LOWER(BTRIM($3))))
+        AND COALESCE(l.athlete_id, '') <> $2
         AND ( l.sent_at > NOW() - ($4 || ' days')::interval
               OR (l.sent_at IS NULL AND l.status IN ('draft', 'approved', 'founder_review') AND l.cadence_stopped_at IS NULL
                   AND l.created_at > NOW() - ($4 || ' days')::interval) )
-      ORDER BY COALESCE(l.sent_at, l.created_at) DESC LIMIT 1`, [addr, String(athleteId || ''), String(brandName || ''), String(CONTACT_REST_DAYS)])).rows[0];
+      ORDER BY COALESCE(l.sent_at, l.created_at) DESC LIMIT 1`, [addr, String(athleteId || ''), String(brandName || ''), String(CONTACT_REST_DAYS), String(agentId)])).rows[0];
   if (!r) return null;
   const when = String((r.sent_at || r.created_at || '')).slice(0, 10);
-  return r.sent_at ? `this person already got a pitch${r.athlete ? ' for ' + r.athlete : ''} on ${new Date(r.sent_at).toISOString().slice(0, 10)}`
-    : `this person already has a pitch waiting${r.athlete ? ' for ' + r.athlete : ''} (written ${when})`;
+  return r.sent_at ? `you already pitched ${r.brand_name || 'this brand'}${r.athlete ? ' for ' + r.athlete : ''} on ${new Date(r.sent_at).toISOString().slice(0, 10)}`
+    : `you already have a pitch to ${r.brand_name || 'this brand'} waiting${r.athlete ? ' for ' + r.athlete : ''} (written ${when})`;
 }
 
 async function insertCard(pool, { agentId, athleteId, slot, card, marketKey }) {
@@ -725,8 +732,8 @@ async function insertCard(pool, { agentId, athleteId, slot, card, marketKey }) {
   // approve time and Zane saw "did not send". The person a card writes to
   // must not have had, or be waiting on, another NILDash pitch in the last
   // 30 days, from any agent, for any athlete.
-  if (card && card.channel === 'email' && card.email) {
-    const taken = await contactTaken(pool, { email: card.email, athleteId, brandName: card.brandName }).catch(() => null);
+  if (card && card.channel === 'email' && card.email && !card._requested) {
+    const taken = await contactTaken(pool, { email: card.email, athleteId, brandName: card.brandName, agentId }).catch(() => null);
     if (taken) {
       card._contactTaken = taken;
       console.log(`[queue] athlete=${athleteId} "${card.brandName}": not written, ${taken}`);
@@ -3403,6 +3410,7 @@ async function _fillAthlete(pool, ctx, nightFaults) {
         loseSlot(cand.brand_name, slot, card.lane, pitch);
         slotLost = true; break;
       }
+      if (_request && card) card._requested = true;   // the agent asked for this brand by name
       if (await insertCard(pool, { agentId, athleteId, slot, card, marketKey: cand.hometown ? null : (profile && profile.marketKey) })) {
         placed = true; filled++; channels.push(card.channel);
         if (_mix) mixPlacedLocal(card, slot);

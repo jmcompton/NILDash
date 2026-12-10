@@ -567,7 +567,7 @@ async function approveBatch(pool, agentId, opts = {}) {
       }
     } catch (e) { verdict = { ok: false, retry: true, why: 'the address check failed on our side: ' + e.message }; }
     if (verdict && !verdict.ok && !verdict.retry) { gateRefused.push({ r, email, who, verdict }); continue; }
-    const rule = await sendRules.check(pool, { email, subject: r.subject,
+    const rule = await sendRules.check(pool, { email, subject: r.subject, agentId: r.agent_id,
       system: Number(r.touch_no || 1) > 1 ? 'follow-up' : 'closer', now: opts.now ? new Date(opts.now) : new Date(), refId: r.id })
       .catch(() => ({ ok: true }));
     if (!rule.ok && rule.kind !== 'window') gateRefused.push({ r, email, who, rule: true, verdict: { ok: false, code: rule.kind, why: rule.reason } });
@@ -1145,7 +1145,7 @@ async function releaseDue(pool, opts = {}) {
     // say: compliance is a fact about the message, this is only about timing
     // and repetition.
     const rule = await sendRules.check(pool, {
-      email: log.sent_to_email || log.to_email, subject: log.subject,
+      email: log.sent_to_email || log.to_email, subject: log.subject, agentId: log.agent_id,
       system: Number(log.touch_no || 1) > 1 ? 'follow-up' : 'closer', now, refId: log.id,
     });
     if (!rule.ok) {

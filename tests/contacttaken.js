@@ -20,9 +20,11 @@ const ok = (n, c, g) => { N++; if (c) console.log('  PASS  ' + n); else { F++; c
     ('r1','ag','mont','Raycon','Montorie Foster Jr. and Raycon','<p>x</p>','sent','kb@raycon.test',1,NOW() - INTERVAL '4 days',NOW() - INTERVAL '4 days'),
     ('t1','ag2','bran','Therabody','Brandon and Therabody','<p>x</p>','draft','js@therabody.test',1,NULL,NOW() - INTERVAL '1 day'),
     ('o1','ag','mont','Old Co','Old','<p>x</p>','sent','pat@oldco.test',1,NOW() - INTERVAL '45 days',NOW() - INTERVAL '45 days')`);
-  const t = (email, ath, brand) => J.contactTaken(P, { email, athleteId: ath, brandName: brand });
-  ok('the same person pitched for another athlete this month is taken', /already got a pitch for Montorie Foster Jr\. on/.test(await t('KB@raycon.test', 'cam', 'Raycon') || ''));
-  ok('a pitch waiting for another agent\'s athlete counts too', /has a pitch waiting for Brandon Codrington/.test(await t('js@therabody.test', 'cam', 'Therabody') || ''));
+  const t = (email, ath, brand, agentId = 'ag') => J.contactTaken(P, { email, athleteId: ath, brandName: brand, agentId });
+  ok('the same agent pitching the same person for another athlete this month is taken', /already pitched Raycon for Montorie Foster Jr\. on/.test(await t('KB@raycon.test', 'cam', 'Raycon') || ''));
+  ok('the same agent, same brand, a different person at it: taken too', /already pitched Raycon/.test(await t('someone.else@raycon.test', 'cam', 'Raycon') || ''));
+  ok('ANOTHER agent\'s pitch to that person does not block (Dec 10 2026)', (await t('js@therabody.test', 'cam', 'Therabody')) === null);
+  ok('  and another agent may pitch a brand this agent pitched', (await t('kb@raycon.test', 'bran', 'Raycon', 'ag2')) === null);
   ok('the card\'s own draft (same athlete, same brand) does not block it', (await t('kb@raycon.test', 'mont', 'Raycon')) === null);
   ok('a pitch more than a month ago does not block', (await t('pat@oldco.test', 'cam', 'Old Co')) === null);
   ok('a new person is free', (await t('new@x.test', 'cam', 'New')) === null);
