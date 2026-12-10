@@ -102,7 +102,12 @@ async function create(params, where) {
     else if (p.tool_choice.type === 'any') toolChoice = 'required';
   }
   const r = await DS.chat({
-    system, messages: toOpenAI(p.messages), maxTokens: Math.min(p.max_tokens || 2000, 8000),
+    system, messages: toOpenAI(p.messages),
+    // DeepSeek V4 Flash thinks before it answers, and the thinking counts
+    // against max_tokens. The pitch writer asks for 700: all of it went on
+    // thinking and the answer came back empty ("the writer returned nothing
+    // usable"). Only tokens used are billed, so a floor costs nothing extra.
+    maxTokens: Math.min(Math.max(p.max_tokens || 2000, 4000), 8000),
     temperature: typeof p.temperature === 'number' ? p.temperature : undefined,
     tools: fnTools.length ? fnTools : undefined, toolChoice,
     ledger: { ctx, site: (ctx && ctx.site) || where || 'anthropic-off' },
