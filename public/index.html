@@ -4647,6 +4647,10 @@ tbody td{padding:11px 14px;vertical-align:middle}
     <div class="page-title">Settings</div>
     <div class="page-sub">Manage integrations, connected accounts, and preferences</div>
 
+    <!-- ══ YOUR PLAN (services/pricing). Tiered subscribers only: the plan,
+         what the roster costs past its count, and the done-for-you add-on. ══ -->
+    <div id="plan-card" style="display:none;background:var(--surface);border:1px solid var(--border);border-radius:var(--r);padding:20px;margin-bottom:20px;max-width:700px"></div>
+
     <!-- ══ YOUR TEAM (services/teamSeats). Staff logins on this account, priced
          by athletes not people. GET /api/team, POST /api/team/invite|remove. ══ -->
     <div id="team-card" style="display:none;background:var(--surface);border:1px solid var(--border);border-radius:var(--r);padding:20px;margin-bottom:20px;max-width:700px">
@@ -6041,8 +6045,10 @@ async function doSignup() {
         // From a free sample on /pitches (?try=<token>): that athlete joins the roster.
         tryToken: (function () { try { return new URLSearchParams(window.location.search).get('try') || undefined; } catch (e) { return undefined; } })(),
         // The plan picked on the homepage plan cards (tiered pricing on only).
-        tier: window.__mktPlan ? window.__mktPlan.tier : undefined,
-        period: window.__mktPlan ? window.__mktPlan.period : undefined,
+        tier: window.__mktPlan ? window.__mktPlan.tier : (function () { try { return new URLSearchParams(window.location.search).get('plan') || undefined; } catch (e) { return undefined; } })(),
+        period: window.__mktPlan ? window.__mktPlan.period : (function () { try { return new URLSearchParams(window.location.search).get('period') || undefined; } catch (e) { return undefined; } })(),
+        // Done-for-you picked on the homepage (?dfy=1).
+        dfy: (function () { try { return new URLSearchParams(window.location.search).get('dfy') === '1'; } catch (e) { return false; } })(),
         agreed: !!(_agree && _agree.checked),
       }),
     });
@@ -6095,7 +6101,7 @@ function _planPrice(t, period) {
 }
 function _planCount(t, period) {
   if (!t.extra) return 'Up to ' + t.athletes + ' athletes';
-  return '50+ athletes: covers up to ' + t.athletes + ', then ' + (period === 'yearly' ? _planMoney(t.extra.yearly) + ' a year' : _planMoney(t.extra.monthly) + ' a month') + ' for each one after';
+  return 'Up to ' + t.athletes + ' athletes, then ' + (period === 'yearly' ? _planMoney(t.extra.yearly) + ' a year' : _planMoney(t.extra.monthly) + ' a month') + ' for each one after';
 }
 
 // The homepage plan cards, with the monthly or yearly toggle.
@@ -6144,7 +6150,7 @@ function applyPricingCopy() {
       + '<div class="price">From ' + from + '<span>/month</span></div>'
       + '<div class="mono" style="color:var(--accent);font-size:13px;margin-top:8px">Four plans by roster size. 14 days free, no card. Cancel anytime.</div>'
       + '<ul>'
-      + tiers.map((t) => '<li><span class="ck">&#10003;</span> ' + _planEsc(t.name) + ': ' + (t.extra ? '50+ athletes' : 'up to ' + t.athletes + ' athletes') + ', ' + _planMoney(t.monthly) + '/month' + (t.popular ? ' (most popular)' : '') + '</li>').join('')
+      + tiers.map((t) => '<li><span class="ck">&#10003;</span> ' + _planEsc(t.name) + ': ' + ('up to ' + t.athletes + ' athletes') + ', ' + _planMoney(t.monthly) + '/month' + (t.popular ? ' (most popular)' : '') + '</li>').join('')
       + '<li><span class="ck">&#10003;</span> Every plan includes every feature</li>'
       + '</ul>'
       + '<a class="btn primary" href="#agent-plans" style="width:100%;justify-content:center">See the plans &#8594;</a>';
@@ -6164,7 +6170,7 @@ function applyPricingCopy() {
 
 // tier / period: what the plan picker chose (pricing on). With pricing on and
 // nothing chosen yet, the picker opens instead of checkout.
-async function startAgentSubscribe(tier, period) {
+async function startAgentSubscribe(tier, period, dfy) {
   await loadPricing();
   if (pricingOn() && !tier) { showSubscribeModal({ force: true }); return; }
   const btn = document.getElementById('agentSubscribeBtn');
@@ -6172,7 +6178,7 @@ async function startAgentSubscribe(tier, period) {
   if (btn) { btn.disabled = true; btn.textContent = 'Opening checkout...'; }
   try {
     const r = await fetch(`${API_BASE}/api/agent/create-checkout`, { method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(pricingOn() ? { tier: tier, period: period || 'monthly' } : {}) });
+      body: JSON.stringify(pricingOn() ? { tier: tier, period: period || 'monthly', dfy: !!dfy } : {}) });
     const data = await r.json();
     if (data.url) { window.location.href = data.url; return; }
     alert(data.error || 'Could not start checkout. Please try again.');
@@ -6185,7 +6191,7 @@ async function startAgentSubscribe(tier, period) {
 // The plan picker (pricing on): four plans, monthly or yearly, preselected to
 // the smallest one that holds the agent's roster. A plan too small for the
 // roster cannot be picked.
-let __pickTier = null, __pickPeriod = 'monthly', __pickCount = 0;
+let __pickTier = null, __pickPeriod = 'monthly', __pickCount = 0, __pickDfy = false;
 function _renderPlanPicker() {
   const box = document.getElementById('planPickList');
   if (!box) return;
@@ -6197,12 +6203,67 @@ function _renderPlanPicker() {
       + '<div style="font-size:12px;color:rgba(255,255,255,0.55);margin-top:2px">' + _planEsc(_planCount(t, __pickPeriod)) + '</div></div>'
       + '<div style="font-weight:800;font-size:16px">' + (__pickPeriod === 'yearly' ? _planMoney(t.yearly) + '<span style="font-size:12px;font-weight:500;color:rgba(255,255,255,0.5)">/year</span>' : _planMoney(t.monthly) + '<span style="font-size:12px;font-weight:500;color:rgba(255,255,255,0.5)">/month</span>') + '</div>'
       + '</button>';
-  }).join('');
+  }).join('') + _dfyPickRow();
   document.querySelectorAll('#subUnlockOverlay [data-period]').forEach((b) => {
     const on = b.getAttribute('data-period') === __pickPeriod;
     b.style.background = on ? '#84cc16' : 'transparent';
     b.style.color = on ? '#0a0a0a' : 'rgba(255,255,255,0.6)';
   });
+}
+// Settings, "Your plan" (tiered subscribers only).
+async function loadPlanCard() {
+  const box = document.getElementById('plan-card');
+  if (!box || typeof currentUser === 'undefined' || !currentUser || !currentUser.planPeriod) return;
+  await loadPricing();
+  const t = pricingTier(currentUser.planTier);
+  if (!t) return;
+  let count = 0;
+  try { const st = await fetch(`${API_BASE}/api/agent/seat-status`, { credentials: 'include' }).then((r) => (r.ok ? r.json() : null)); if (st && typeof st.currentCount === 'number') count = st.currentCount; } catch (e) {}
+  const yr = currentUser.planPeriod === 'yearly';
+  const over = Math.max(0, count - t.athletes);
+  const d = __pricing.doneForYou;
+  const base = yr ? t.yearly : t.monthly;
+  const extraEach = t.extra ? (yr ? t.extra.yearly : t.extra.monthly) : 0;
+  const total = base + over * extraEach + (currentUser.planDfy && d ? (yr ? d.yearly : d.monthly) : 0);
+  const per = yr ? '/year' : '/month';
+  box.style.display = '';
+  box.innerHTML = '<div style="display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;align-items:flex-start">'
+    + '<div><div style="font-size:13px;font-weight:700;color:var(--text);margin-bottom:4px">Your plan</div>'
+    + '<div style="font-size:20px;font-weight:800;color:var(--text)">' + _planEsc(t.name) + (currentUser.planDfy ? ' <span style="font-size:12px;font-weight:700;color:#84cc16">+ Done-for-you</span>' : '') + '</div>'
+    + '<div style="font-size:12px;color:var(--muted);margin-top:4px">' + count + ' of ' + t.athletes + ' athletes included' + (over ? ', ' + over + ' extra at ' + _planMoney(extraEach) + ' each' : '') + '</div></div>'
+    + '<div style="text-align:right"><div style="font-size:22px;font-weight:800;color:var(--text)">' + _planMoney(total) + '<span style="font-size:12px;font-weight:500;color:var(--muted)">' + per + '</span></div>'
+    + '<div style="font-size:11px;color:var(--muted)">billed ' + (yr ? 'yearly' : 'monthly') + '</div></div></div>'
+    + (d && d.available ? '<div style="margin-top:16px;padding-top:14px;border-top:1px solid var(--border);display:flex;gap:12px;align-items:center;flex-wrap:wrap">'
+      + '<div style="flex:1;min-width:220px;font-size:12px;color:var(--muted)"><b style="color:var(--text)">Done-for-you</b>, ' + (yr ? '+' + _planMoney(d.yearly) + '/year' : '+' + _planMoney(d.monthly) + '/month') + '. Our team reviews and sends every pitch, runs follow-ups and sorts replies.</div>'
+      + '<button class="run-btn" id="dfyBtn" style="padding:8px 18px" onclick="toggleDoneForYou(' + (currentUser.planDfy ? 'false' : 'true') + ')">' + (currentUser.planDfy ? 'Turn off' : 'Add done-for-you') + '</button></div>'
+      + '<div id="dfyStatus" style="font-size:11px;color:var(--muted);margin-top:8px"></div>' : '');
+}
+async function toggleDoneForYou(on) {
+  const btn = document.getElementById('dfyBtn'), st = document.getElementById('dfyStatus');
+  if (on === false && !window.confirm('Turn off done-for-you? Your plan stays as it is.')) return;
+  if (btn) { btn.disabled = true; btn.textContent = 'Saving...'; }
+  try {
+    const r = await fetch(`${API_BASE}/api/agent/done-for-you`, { method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ on: !!on }) });
+    const dd = await r.json();
+    if (!r.ok) { if (st) st.textContent = dd.error || 'Could not change it. Try again.'; if (btn) { btn.disabled = false; btn.textContent = on ? 'Add done-for-you' : 'Turn off'; } return; }
+    currentUser.planDfy = !!on;
+    loadPlanCard();
+    if (typeof showToast === 'function') showToast(on ? 'Done-for-you is on. We will reach out today to get you set up.' : 'Done-for-you is off.');
+  } catch (e) {
+    if (st) st.textContent = 'Could not change it. Try again.';
+    if (btn) { btn.disabled = false; btn.textContent = on ? 'Add done-for-you' : 'Turn off'; }
+  }
+}
+
+// The done-for-you add-on under the plans, when its price exists.
+function _dfyPickRow() {
+  const d = __pricing && __pricing.doneForYou;
+  if (!d || !d.available) return '';
+  const price = __pickPeriod === 'yearly' ? '+' + _planMoney(d.yearly) + '/year' : '+' + _planMoney(d.monthly) + '/month';
+  return '<label style="display:flex;gap:10px;align-items:flex-start;padding:12px 14px;margin-top:4px;border-radius:10px;border:1px dashed ' + (__pickDfy ? '#84cc16' : 'rgba(255,255,255,0.18)') + ';cursor:pointer;color:#fff">'
+    + '<input type="checkbox" ' + (__pickDfy ? 'checked ' : '') + 'onchange="__pickDfy=this.checked;_renderPlanPicker()" style="margin-top:3px;accent-color:#84cc16">'
+    + '<div style="flex:1"><div style="font-weight:700;font-size:14px">Add done-for-you <span style="font-weight:600;color:#84cc16">' + price + '</span></div>'
+    + '<div style="font-size:12px;color:rgba(255,255,255,0.55);margin-top:2px">Our team reviews and sends every pitch, runs follow-ups and sorts replies. You take the calls.</div></div></label>';
 }
 function _pickPeriod(p) { __pickPeriod = p === 'yearly' ? 'yearly' : 'monthly'; _renderPlanPicker(); }
 
@@ -6248,7 +6309,7 @@ async function _showPlanPicker() {
     + '<button type="button" data-period="yearly" onclick="_pickPeriod(\'yearly\')" style="padding:7px 14px;border:1px solid rgba(255,255,255,0.15);border-radius:999px;font-size:12px;cursor:pointer">Yearly, 2 months free</button>'
     + '</div>'
     + '<div id="planPickList"></div>'
-    + '<button onclick="startAgentSubscribe(__pickTier, __pickPeriod)" style="width:100%;padding:13px;background:#84cc16;border:none;border-radius:10px;color:#0a0a0a;font-weight:700;font-size:15px;cursor:pointer;margin:8px 0 10px">Subscribe now</button>'
+    + '<button onclick="startAgentSubscribe(__pickTier, __pickPeriod, __pickDfy)" style="width:100%;padding:13px;background:#84cc16;border:none;border-radius:10px;color:#0a0a0a;font-weight:700;font-size:15px;cursor:pointer;margin:8px 0 10px">Subscribe now</button>'
     + '<button onclick="window.__subSnoozeUntil = Date.now() + 60000; document.getElementById(\'subUnlockOverlay\').remove()" style="width:100%;padding:11px;background:transparent;border:1px solid rgba(255,255,255,0.15);border-radius:10px;color:rgba(255,255,255,0.6);font-size:13px;cursor:pointer">Maybe later</button>'
     + '</div>';
   document.body.appendChild(ov);
@@ -8918,7 +8979,7 @@ async function showView(id, btn) {
   }
   if(window.innerWidth<=768){var _sb=document.querySelector('.sidebar');if(_sb){_sb.classList.remove('open');_sb.style.removeProperty('display');}var o=document.getElementById('sidebarOverlay');if(o){o.classList.remove('open');o.style.pointerEvents='none';}document.body.style.overflow='';}
   if (id === 'marketing') { setTimeout(populatePitchClientDropdown, 80); }
-  if (id === 'settings') { setTimeout(loadReportSettings, 60); setTimeout(loadSignature, 60); setTimeout(loadAgencyBrand, 60); setTimeout(loadBusinessAddress, 60); setTimeout(loadTeam, 60); setTimeout(loadAutoSend, 60); setTimeout(loadScript, 60); setTimeout(loadFacts, 60); setTimeout(loadCardPrefs, 60); }
+  if (id === 'settings') { setTimeout(loadPlanCard, 60); setTimeout(loadReportSettings, 60); setTimeout(loadSignature, 60); setTimeout(loadAgencyBrand, 60); setTimeout(loadBusinessAddress, 60); setTimeout(loadTeam, 60); setTimeout(loadAutoSend, 60); setTimeout(loadScript, 60); setTimeout(loadFacts, 60); setTimeout(loadCardPrefs, 60); }
   // The Outreach tab no longer renders the queue; loadUnifiedOutreach and
   // loadAiOutreachLogs are its own tracking reads, wired to their own buttons.
   if (id === 'outreach') { setTimeout(loadUnifiedOutreach, 60); setTimeout(loadAiOutreachLogs, 80); }
@@ -22800,6 +22861,28 @@ async function hqFixAthlete(id) {
   else showView('roster', document.querySelectorAll('.nav-item')[5]);
 }
 
+// THE ACCOUNT CHANGED UNDER AN OPEN TAB (Dec 10). Working as another agent
+// from the admin page, or signing in as someone else in another tab, swaps the
+// session for every tab. A tab still open on the old account then showed one
+// account's name over another account's athletes. On return to the tab, and
+// every two minutes, the session is checked; a different account reloads it.
+(function () {
+  if (window.__acctWatch) return; window.__acctWatch = true;
+  var busy = false;
+  async function check() {
+    if (busy || typeof currentUser === 'undefined' || !currentUser || !currentUser.id) return;
+    busy = true;
+    try {
+      var r = await fetch(API_BASE + '/api/auth/me', { credentials: 'include' });
+      if (r.status === 401) { location.reload(); return; }
+      if (r.ok) { var me = await r.json(); var u = me.user || me; if (u && u.id && u.id !== currentUser.id) location.reload(); }
+    } catch (e) {} finally { busy = false; }
+  }
+  document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'visible') check(); });
+  window.addEventListener('focus', check);
+  setInterval(check, 120000);
+})();
+
 async function hqLoad(athleteId) {
   if (!window._brLoaded) { window._brLoaded = true; try { brLoad(); } catch (e) {} }
   var opts = arguments[1];   // { firstPaint: true } from the first-paint load below
@@ -22812,6 +22895,10 @@ async function hqLoad(athleteId) {
     if (r.status === 401 && opts && opts.firstPaint) return;
     var d = await r.json();
     if (!r.ok) throw new Error(d.error || 'could not load');
+    // An athlete id this account does not have (a tab opened in another
+    // account, or a removed athlete): open the account's own first athlete
+    // rather than "No athletes yet" over a row of athlete tabs.
+    if (athleteId && !d.athlete && (d.athletes || []).length && !(opts && opts.fallback)) { return hqLoad(null, { fallback: true }); }
     HQ.data = d; HQ.selected = d.selected;
     hqRender();
     loadHomeResults();

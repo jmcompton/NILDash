@@ -382,7 +382,7 @@ async function main() {
   ok('the approved lines', H.includes('Every plan includes every feature: daily pitches for every athlete, automatic sending, your own pitch script, the CRM and media kits.')
     && H.includes('Less than one local deal a month.') && H.includes('Most popular'));
   ok('the page reads /api/pricing, and the subscribe button sends tier and period', /\/api\/pricing/.test(H)
-    && /body: JSON\.stringify\(pricingOn\(\) \? \{ tier: tier, period: period \|\| 'monthly' \} : \{\}\)/.test(H));
+    && /body: JSON\.stringify\(pricingOn\(\) \? \{ tier: tier, period: period \|\| 'monthly', dfy: !!dfy \} : \{\}\)/.test(H));
   ok('the picker preselects the smallest plan that fits', /__pickTier = pricingTierFor\(count\)/.test(H));
   ok('a 402 PLAN_LIMIT opens the move-up prompt', /data\.code === 'PLAN_LIMIT'\) showPlanLimitModal\(data\)/.test(H));
   const blk = H.slice(H.indexOf('// ── TIERED AGENT PRICING'), H.indexOf('(function () {\n  if (window.__nilSubGuard) return;'));

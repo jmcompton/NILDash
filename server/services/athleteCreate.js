@@ -370,12 +370,12 @@ async function createAthlete(user, body, opts) {
     createdAt: new Date().toISOString(),
   });
   store.markChecklistItem(user.id, 'add_athlete').catch(() => {}); // Getting Started checklist
-  // Agency past 50: the extra-athlete quantity on the subscription follows the
+  // Past the plan's count (any plan): the extra-athlete quantity follows the
   // roster. Best effort and in the background; it never fails the add.
-  if (Pricing.ON() && Pricing.isV2(user) && user.plan_tier === 'agency' && user.stripe_subscription_id) {
+  if (Pricing.ON() && Pricing.isV2(user) && user.stripe_subscription_id) {
     setImmediate(() => {
       Pricing.athleteCount(store.pool, user.id)
-        .then((n) => (n > Pricing.AGENCY_INCLUDED ? Pricing.syncAgencyExtra(store.pool, user) : null))
+        .then((n) => (n > (Pricing.tier(user.plan_tier) || {}).athletes ? Pricing.syncExtra(store.pool, user) : null))
         .catch((e) => console.error('[pricing] agency extra sync for ' + user.id + ': ' + e.message));
     });
   }

@@ -261,6 +261,10 @@ app.post('/api/athlete/stripe-webhook', express.raw({ type: 'application/json' }
       try {
         await store.pool.query(`UPDATE users SET plan_tier = $1, plan_period = $2 WHERE stripe_customer_id = $3`,
           [_md.tier, _md.period, sub.customer]);
+        // Done-for-you rides in the same metadata ('1' on, '0' off).
+        if (_md.dfy === '1' || _md.dfy === '0') {
+          await store.pool.query(`UPDATE users SET plan_dfy = $1 WHERE stripe_customer_id = $2`, [_md.dfy === '1', sub.customer]);
+        }
       } catch (e) {
         console.error('[stripe-webhook] plan tier sync failed:', e.message);
       }
@@ -1167,10 +1171,11 @@ async function agentCheckoutPlan(user, asked = {}) {
   if (!tier) return { error: 'Pick Starter, Growth, Pro or Agency.' };
   if (!period) return { error: 'Pick monthly or yearly.' };
   const t = Pricing.tier(tier);
-  if (tier !== 'agency' && count > t.athletes) {
+  if (count > t.athletes && !Pricing.canGoOver(tier, period)) {
     return { error: `You have ${count} athletes and ${t.name} covers ${t.athletes}. Pick ${Pricing.tier(Pricing.tierFor(count)).name} or larger.` };
   }
-  return { tier, period, count };
+  const dfy = asked.dfy === true || asked.dfy === '1' || asked.dfy === 1;
+  return { tier, period, count, dfy };
 }
 // Create (or reuse) the agent's Stripe customer and open a trial subscription
 // Checkout session. Card is collected up front even though the trial is free, so
@@ -1234,15 +1239,20 @@ async function createAgentCheckoutSession(user, opts = {}) {
 
   if (Pricing.ON()) {
     const sp = user.signupPlan || {};
-    let plan = await agentCheckoutPlan(user, { tier: opts.tier !== undefined ? opts.tier : sp.tier, period: opts.period !== undefined ? opts.period : sp.period });
-    if (plan.error) plan = await agentCheckoutPlan(user, {});
-    const md = { user_id: user.id, tier: plan.tier, period: plan.period };
-    const subMd = { tier: plan.tier, period: plan.period, ...(opts.trialDays > 0 ? { trial_days: String(opts.trialDays) } : {}) };
+    let plan = await agentCheckoutPlan(user, { tier: opts.tier !== undefined ? opts.tier : sp.tier, period: opts.period !== undefined ? opts.period : sp.period,
+      dfy: opts.dfy !== undefined ? opts.dfy : sp.dfy });
+    if (plan.error) plan = await agentCheckoutPlan(user, { dfy: opts.dfy !== undefined ? opts.dfy : sp.dfy });
+    // Done-for-you asked for but its price not made yet: sell the plan alone
+    // rather than fail the checkout, and say so in the log.
+    if (plan.dfy && !Pricing.dfyPriceId(plan.period)) { console.error(`[checkout] ${user.id} asked for done-for-you but its price is not set`); plan.dfy = false; }
+    const dfyMd = plan.dfy ? { dfy: '1' } : {};
+    const md = { user_id: user.id, tier: plan.tier, period: plan.period, ...dfyMd };
+    const subMd = { tier: plan.tier, period: plan.period, ...dfyMd, ...(opts.trialDays > 0 ? { trial_days: String(opts.trialDays) } : {}) };
     const s2 = await stripe.checkout.sessions.create({
       customer: customerId,
       payment_method_types: ['card'],
       mode: 'subscription',
-      line_items: Pricing.lineItems(plan.tier, plan.period, plan.count),
+      line_items: Pricing.lineItems(plan.tier, plan.period, plan.count, { dfy: plan.dfy }),
       payment_method_collection: 'always',
       // The 14-day trial (opts.trialDays) rides along exactly as on the $99 plan.
       subscription_data: { ...(opts.trialDays > 0 ? { trial_period_days: opts.trialDays } : {}), metadata: subMd },
@@ -1280,10 +1290,10 @@ app.post('/api/agent/create-checkout', requireAuth, async (req, res) => {
     // bad pick is a plain 400 rather than a quiet swap to another plan.
     if (Pricing.ON()) {
       const b = req.body || {};
-      const plan = await agentCheckoutPlan(user, { tier: b.tier, period: b.period });
+      const plan = await agentCheckoutPlan(user, { tier: b.tier, period: b.period, dfy: b.dfy });
       if (plan.error) return res.status(400).json({ error: plan.error });
-      const url = await createAgentCheckoutSession(user, { tier: plan.tier, period: plan.period });
-      return res.json({ url, tier: plan.tier, period: plan.period });
+      const url = await createAgentCheckoutSession(user, { tier: plan.tier, period: plan.period, dfy: plan.dfy });
+      return res.json({ url, tier: plan.tier, period: plan.period, dfy: plan.dfy });
     }
     const url = await createAgentCheckoutSession(user);
     res.json({ url });
@@ -1326,8 +1336,14 @@ app.get('/api/agent/stripe-complete', requireAuth, async (req, res) => {
         // does not, and its user keeps no plan_period (grandfathered).
         const t = Pricing.validTier(session.metadata.tier), p = Pricing.validPeriod(session.metadata.period);
         if (t && p) {
-          await store.pool.query(`UPDATE users SET plan_tier = $1, plan_period = $2 WHERE id = $3`,
-            [t, p, session.metadata.user_id]);
+          await store.pool.query(`UPDATE users SET plan_tier = $1, plan_period = $2, plan_dfy = $3 WHERE id = $4`,
+            [t, p, session.metadata.dfy === '1', session.metadata.user_id]);
+        }
+        if (t && p && session.metadata.dfy === '1') {
+          Promise.resolve().then(() => resend.emails.send({ from: 'NILDash <noreply@mynildash.com>', to: ADMIN_EMAIL,
+            subject: 'New done-for-you subscriber',
+            text: `Agent ${session.metadata.user_id} subscribed to ${t} (${p}) with done-for-you. Set up their account.` }))
+            .catch((e) => console.error('[done-for-you] notice failed:', e.message));
         }
       }
     }
@@ -1361,7 +1377,28 @@ app.get('/api/pricing', (req, res) => {
   const on = Pricing.ON();
   // display: the plan table for the homepage, shown even before checkout
   // sells it (Dec 2026: the site shows the new prices while Stripe catches up).
-  res.json({ on, tiers: on ? Pricing.publicTiers() : [], display: Pricing.publicTiers() });
+  res.json({ on, tiers: on ? Pricing.publicTiers() : [], display: Pricing.publicTiers(), doneForYou: Pricing.publicDfy() });
+});
+
+// Done-for-you on or off for a live plan (Settings). Adds or removes the one
+// line on the subscription, prorated, and tells the founder, who sets it up.
+app.post('/api/agent/done-for-you', requireAuth, async (req, res) => {
+  try {
+    const user = await store.getUser(req.session.userId);
+    const on = !!(req.body && (req.body.on === true || req.body.on === '1'));
+    const r = await Pricing.setDoneForYou(store.pool, user, on);
+    if (!r.ok) return res.status(r.status || 400).json({ error: r.error });
+    if (on) {
+      Promise.resolve().then(() => resend.emails.send({ from: 'NILDash <noreply@mynildash.com>', to: ADMIN_EMAIL,
+        subject: `Done-for-you added: ${user.name || user.email}`,
+        text: `${user.name || user.email} (${user.email}) added done-for-you to their plan. Set up their account.` }))
+        .catch((e) => console.error('[done-for-you] notice failed:', e.message));
+    }
+    res.json(r);
+  } catch (e) {
+    console.error('[done-for-you] failed:', e.message);
+    res.status(500).json({ error: 'Could not change done-for-you. Try again.' });
+  }
 });
 
 // ── Health ─────────────────────────────────────────────────────
@@ -1377,7 +1414,7 @@ app.get('/api/health', (req, res) => {
 
 // ── Auth routes ────────────────────────────────────────────────
 app.post('/api/auth/signup', async (req, res) => {
-  const { name, email, password, role, trial, tier, period, tryToken, agreed } = req.body;
+  const { name, email, password, role, trial, tier, period, tryToken, agreed, dfy } = req.body;
   if (!name || !email || !password || !role)
     return res.status(400).json({ error: 'All fields required' });
   if (!['agent', 'university'].includes(role))
@@ -1444,7 +1481,7 @@ app.post('/api/auth/signup', async (req, res) => {
         // The "Start 14-day trial" link (SALES_TRIAL_ON): 0 days otherwise.
         // The plan picked on the homepage cards (tiered pricing on only; the
         // checkout ignores it when off and checks it for the roster when on).
-        user.signupPlan = { tier, period };
+        user.signupPlan = { tier, period, dfy: dfy === true || dfy === '1' };
         const SA = require('./services/salesAutopilot');
         const trialDays = SA.trialDaysFor(trial);
         // THE NO-CARD 14-DAY TRIAL (Dec 2026): "Start 14-day trial" no longer
@@ -1679,6 +1716,7 @@ app.get('/api/auth/me', requireAuth, async (req, res) => {
     plan: user.plan || 'basic', planTier: user.plan_tier || 'basic',
     // Set only on a tiered (v2) plan; null for everyone else, legacy included.
     planPeriod: user.plan_period || null,
+    planDfy: !!user.plan_dfy,
     subscription_status: user.subscription_status || 'inactive',
     agentAccess: agentHasAccess(user),
     isFounder: isFounderEmail(user.email),
@@ -2070,6 +2108,10 @@ app.delete('/api/athletes/:id', requireAuth, async (req, res) => {
     return res.status(403).json({ error: 'Forbidden' });
   }
   await store.deleteAthlete(req.params.id);
+  // An athlete removed past the plan's count takes one extra-athlete charge off.
+  if (Pricing.ON() && Pricing.isV2(user) && user.stripe_subscription_id && athlete.agentId === user.id) {
+    setImmediate(() => Pricing.syncExtra(store.pool, user, { force: true }).catch((e) => console.error('[pricing] extra sync on delete: ' + e.message)));
+  }
   res.json({ ok: true });
 });
 

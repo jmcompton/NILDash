@@ -162,6 +162,21 @@ p{margin:0}
 .tier-price .per-u{color:var(--muted);font-size:15px}
 .tier-sub{margin-top:10px;color:var(--muted);font-size:14.5px;flex:1}
 .tier .btn{margin-top:22px}
+.tier-each{margin-top:8px;font-size:13.5px;color:var(--accent);font-weight:600;font-variant-numeric:tabular-nums}
+.tier-list{list-style:none;margin:16px 0 0;padding:16px 0 0;border-top:1px solid var(--line);display:grid;gap:9px;font-size:14px;color:#d6d6d3;flex:1}
+.tier-list li{display:flex;gap:9px;align-items:baseline}
+.tier-list li::before{content:"\2713";color:var(--accent);font-weight:700;font-size:12px}
+.dfy{margin-top:16px;display:grid;gap:22px;border:1px solid rgba(200,241,53,.45);border-radius:16px;padding:26px 24px;background:radial-gradient(120% 140% at 100% 0%,rgba(200,241,53,.10),rgba(200,241,53,0) 55%),var(--card)}
+.dfy-tag{display:inline-block;font-size:11.5px;font-weight:600;letter-spacing:.04em;text-transform:uppercase;color:var(--accent);border:1px solid rgba(200,241,53,.35);border-radius:999px;padding:4px 10px}
+.dfy h3{margin-top:12px;font-family:var(--head);font-size:24px;letter-spacing:-.02em}
+.dfy p{margin-top:6px;color:var(--muted);font-size:15.5px}
+.dfy-list{list-style:none;margin:16px 0 0;padding:0;display:grid;gap:9px;font-size:14.5px;color:#d6d6d3}
+.dfy-list li{display:flex;gap:10px;align-items:baseline}
+.dfy-list li::before{content:"\2713";color:var(--accent);font-weight:700;font-size:13px}
+.dfy-side{display:flex;flex-direction:column;gap:6px}
+.dfy-side .tier-price{margin-top:0}
+.dfy-note{font-size:13.5px;color:var(--muted)}
+.dfy-side .btn{margin-top:12px}
 .tiers.one{max-width:420px}
 .incl{margin-top:16px;background:var(--card);border:1px solid var(--line);border-radius:16px;padding:22px 24px}
 .incl h3{font-size:15px;letter-spacing:-.005em}
@@ -250,6 +265,8 @@ a:focus-visible,.btn:focus-visible,button:focus-visible,summary:focus-visible{ou
   .checks{grid-template-columns:1fr 1fr;gap:14px}
   .grid6{grid-template-columns:repeat(3,1fr);gap:14px}
   .tiers{grid-template-columns:repeat(4,1fr);gap:14px}
+  .dfy{grid-template-columns:1fr 280px;align-items:center;padding:32px 36px;gap:40px}
+  .dfy-side{border-left:1px solid var(--line);padding-left:36px}
   .incl ul{grid-template-columns:repeat(3,1fr)}
   .orgs{grid-template-columns:1fr auto;padding:28px 32px}
   .aud{grid-template-columns:repeat(3,1fr);gap:18px}
@@ -514,7 +531,11 @@ a:focus-visible,.btn:focus-visible,button:focus-visible,summary:focus-visible{ou
     </details>
     <details>
       <summary>How does pricing work?</summary>
-      <p>Plans are priced by how many athletes you represent. Every plan has every feature, and you can move up a plan or cancel at any time.</p>
+      <p>Plans are priced by how many athletes you represent, and every plan has every feature. Go past your plan's count and each extra athlete is a small monthly charge, so you never hit a wall. Move up a plan or cancel at any time.</p>
+    </details>
+    <details>
+      <summary>What is done-for-you?</summary>
+      <p>An add-on for any plan. Our team reviews and sends every pitch, runs the follow-ups and sorts the replies. You take the calls with the businesses that say yes.</p>
     </details>
     <details>
       <summary>Do you work with athletic departments and collectives?</summary>
@@ -587,6 +608,9 @@ a:focus-visible,.btn:focus-visible,button:focus-visible,summary:focus-visible{ou
     var y = b.getAttribute('data-p') === 'yearly';
     g.querySelectorAll('button').forEach(function (x) { x.setAttribute('aria-pressed', String(x === b)); });
     document.querySelectorAll('#pricing [data-m]').forEach(function (el) { el.textContent = el.getAttribute(y ? 'data-y' : 'data-m'); });
+    document.querySelectorAll('#pricing a[data-plan]').forEach(function (a) {
+      a.href = a.href.replace(/&period=\w+/, '') + (y ? '&period=yearly' : '');
+    });
   });
 })();
 </script>

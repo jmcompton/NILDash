@@ -123,7 +123,7 @@ const CTA_SIGNUP = '/?signin=agent&amp;tab=signup';
 const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const money = (n) => '$' + Number(n).toLocaleString('en-US');
 
-function renderPricing(on, tiers) {
+function renderPricing(on, tiers, dfy) {
   if (!on || !Array.isArray(tiers) || !tiers.length) {
     return '<div class="tiers one"><div class="tier pop" id="agents">'
       + '<div class="tier-name">Founding Agent</div>'
@@ -131,16 +131,37 @@ function renderPricing(on, tiers) {
       + '<p class="tier-sub">Founding rate, locked in for as long as you stay.</p>'
       + `<a class="btn primary" href="${CTA_SIGNUP}">Get started</a></div></div>`;
   }
-  return '<div class="tiers" id="agents">' + tiers.map((t) => {
-    const who = t.extra ? `Up to ${t.athletes} athletes, then <span data-m="${money(t.extra.monthly)}/athlete" data-y="${money(t.extra.yearly)}/athlete a year">${money(t.extra.monthly)}/athlete</span>`
-      : `Up to ${t.athletes} athletes`;
+  // What one athlete costs on each plan, full: the number agencies compare.
+  const each = (t, yearly) => money(Math.round(yearly ? t.yearly / 12 / t.athletes : t.monthly / t.athletes));
+  const cards = '<div class="tiers" id="agents">' + tiers.map((t) => {
+    const extra = t.extra
+      ? `<li><span><span data-m="${money(t.extra.monthly)}/month" data-y="${money(t.extra.yearly)}/year">${money(t.extra.monthly)}/month</span> for each athlete after ${t.athletes}</span></li>` : '';
     return `<div class="tier${t.popular ? ' pop' : ''}" data-tier="${esc(t.key)}">`
       + `<div class="tier-name">${esc(t.name)}${t.popular ? '<span class="tag">Most popular</span>' : ''}</div>`
       + `<div class="tier-price"><span class="amt" data-m="${money(t.monthly)}" data-y="${money(t.yearly)}">${money(t.monthly)}</span>`
       + '<span class="per-u" data-m="/month" data-y="/year">/month</span></div>'
-      + `<p class="tier-sub">${who}</p>`
-      + `<a class="btn ${t.popular ? 'primary' : 'ghost'}" href="${CTA_SIGNUP}">Get started</a></div>`;
+      + `<p class="tier-each"><span data-m="${each(t, false)}" data-y="${each(t, true)}">${each(t, false)}</span> per athlete</p>`
+      + `<ul class="tier-list"><li>Up to ${t.athletes} athletes</li>${extra}</ul>`
+      + `<a class="btn ${t.popular ? 'primary' : 'ghost'}" data-plan="${esc(t.key)}" href="${CTA_SIGNUP}&amp;plan=${esc(t.key)}">Get started</a></div>`;
   }).join('') + '</div>';
+  if (!dfy || !dfy.available) return cards;
+  return cards + '<div class="dfy">'
+    + '<div class="dfy-main">'
+    + '<span class="dfy-tag">Add-on for any plan</span>'
+    + '<h3>Done-for-you</h3>'
+    + '<p>We run your outreach for you. You take the calls.</p>'
+    + '<ul class="dfy-list">'
+    + '<li>We review and send every pitch for you</li>'
+    + '<li>Follow-ups go out on schedule</li>'
+    + '<li>Replies sorted, and the interested ones handed to you</li>'
+    + '<li>One point of contact on our team</li>'
+    + '</ul></div>'
+    + '<div class="dfy-side">'
+    + `<div class="tier-price"><span class="amt" data-m="+${money(dfy.monthly)}" data-y="+${money(dfy.yearly)}">+${money(dfy.monthly)}</span>`
+    + '<span class="per-u" data-m="/month" data-y="/year">/month</span></div>'
+    + '<p class="dfy-note">On top of your plan. Turn it off any time.</p>'
+    + `<a class="btn primary" data-plan="dfy" href="${CTA_SIGNUP}&amp;dfy=1">Get done-for-you</a>`
+    + '</div></div>';
 }
 
 async function render(pool, opts = {}) {
@@ -148,7 +169,7 @@ async function render(pool, opts = {}) {
   const Pricing = require('./pricing');
   const pricingOn = opts.pricingOn != null ? opts.pricingOn : Pricing.ON();
   let html = template().replace('<!--HOME_STATS-->', renderStats(s))
-    .replace('<!--PRICING-->', renderPricing(pricingOn, pricingOn ? Pricing.publicTiers() : []))
+    .replace('<!--PRICING-->', renderPricing(pricingOn, pricingOn ? Pricing.publicTiers() : [], pricingOn ? Pricing.publicDfy() : null))
     .replace('<!--PERIOD_TOGGLE-->', pricingOn
       ? '<div class="per" role="group" aria-label="Billing period"><button type="button" data-p="monthly" aria-pressed="true">Monthly</button><button type="button" data-p="yearly" aria-pressed="false">Yearly <span>2 months off</span></button></div>' : '')
     .replace(/<!--YEAR-->/g, String(new Date().getFullYear()))
