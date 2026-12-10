@@ -203,6 +203,12 @@ body::before{display:none}
   .auth-trust{display:none}
   .auth-right{width:100%;flex:none;min-height:auto;padding:36px 24px}
   .auth-right-inner{max-width:100%}
+  /* Dec 10 2026: on a phone the sign-in form comes FIRST. The big headline
+     filled the whole screen and the form sat below it, so an agent on a phone
+     saw a marketing page and the athlete link, and no way to sign in. */
+  .auth-right{order:1;padding-top:28px}
+  .auth-left{order:2;border-bottom:none;border-top:1px solid #16a34a}
+  .auth-left .auth-headline{font-size:30px}
 }
 
 /*  APP  */
