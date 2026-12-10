@@ -162,6 +162,10 @@ p{margin:0}
 .tier-price .per-u{color:var(--muted);font-size:15px}
 .tier-sub{margin-top:10px;color:var(--muted);font-size:14.5px;flex:1}
 .tier .btn{margin-top:22px}
+.tier-each{margin-top:8px;font-size:13.5px;color:var(--accent);font-weight:600;font-variant-numeric:tabular-nums}
+.tier-list{list-style:none;margin:16px 0 0;padding:16px 0 0;border-top:1px solid var(--line);display:grid;gap:9px;font-size:14px;color:#d6d6d3;flex:1}
+.tier-list li{display:flex;gap:9px;align-items:baseline}
+.tier-list li::before{content:"\2713";color:var(--accent);font-weight:700;font-size:12px}
 .tiers.one{max-width:420px}
 .incl{margin-top:16px;background:var(--card);border:1px solid var(--line);border-radius:16px;padding:22px 24px}
 .incl h3{font-size:15px;letter-spacing:-.005em}
@@ -514,7 +518,11 @@ a:focus-visible,.btn:focus-visible,button:focus-visible,summary:focus-visible{ou
     </details>
     <details>
       <summary>How does pricing work?</summary>
-      <p>Plans are priced by how many athletes you represent. Every plan has every feature, and you can move up a plan or cancel at any time.</p>
+      <p>Plans are priced by how many athletes you represent, and every plan has every feature. When your roster outgrows your plan, you move up in one tap and pay only the difference for the rest of the month. Cancel at any time.</p>
+    </details>
+    <details>
+      <summary>Does done-for-you outreach cost extra?</summary>
+      <p>No. It is every plan. NILDash finds the right person at each business, writes the pitch, sends it from your inbox and runs the follow-ups. You take the calls with the businesses that say yes.</p>
     </details>
     <details>
       <summary>Do you work with athletic departments and collectives?</summary>
@@ -587,6 +595,9 @@ a:focus-visible,.btn:focus-visible,button:focus-visible,summary:focus-visible{ou
     var y = b.getAttribute('data-p') === 'yearly';
     g.querySelectorAll('button').forEach(function (x) { x.setAttribute('aria-pressed', String(x === b)); });
     document.querySelectorAll('#pricing [data-m]').forEach(function (el) { el.textContent = el.getAttribute(y ? 'data-y' : 'data-m'); });
+    document.querySelectorAll('#pricing a[data-plan]').forEach(function (a) {
+      a.href = a.href.replace(/&period=\w+/, '') + (y ? '&period=yearly' : '');
+    });
   });
 })();
 </script>

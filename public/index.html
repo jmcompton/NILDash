@@ -4647,6 +4647,10 @@ tbody td{padding:11px 14px;vertical-align:middle}
     <div class="page-title">Settings</div>
     <div class="page-sub">Manage integrations, connected accounts, and preferences</div>
 
+    <!-- ══ YOUR PLAN (services/pricing). Tiered subscribers only: the plan,
+         what the roster costs past its count, and the done-for-you add-on. ══ -->
+    <div id="plan-card" style="display:none;background:var(--surface);border:1px solid var(--border);border-radius:var(--r);padding:20px;margin-bottom:20px;max-width:700px"></div>
+
     <!-- ══ YOUR TEAM (services/teamSeats). Staff logins on this account, priced
          by athletes not people. GET /api/team, POST /api/team/invite|remove. ══ -->
     <div id="team-card" style="display:none;background:var(--surface);border:1px solid var(--border);border-radius:var(--r);padding:20px;margin-bottom:20px;max-width:700px">
@@ -6041,8 +6045,8 @@ async function doSignup() {
         // From a free sample on /pitches (?try=<token>): that athlete joins the roster.
         tryToken: (function () { try { return new URLSearchParams(window.location.search).get('try') || undefined; } catch (e) { return undefined; } })(),
         // The plan picked on the homepage plan cards (tiered pricing on only).
-        tier: window.__mktPlan ? window.__mktPlan.tier : undefined,
-        period: window.__mktPlan ? window.__mktPlan.period : undefined,
+        tier: window.__mktPlan ? window.__mktPlan.tier : (function () { try { return new URLSearchParams(window.location.search).get('plan') || undefined; } catch (e) { return undefined; } })(),
+        period: window.__mktPlan ? window.__mktPlan.period : (function () { try { return new URLSearchParams(window.location.search).get('period') || undefined; } catch (e) { return undefined; } })(),
         agreed: !!(_agree && _agree.checked),
       }),
     });
@@ -6095,7 +6099,7 @@ function _planPrice(t, period) {
 }
 function _planCount(t, period) {
   if (!t.extra) return 'Up to ' + t.athletes + ' athletes';
-  return '50+ athletes: covers up to ' + t.athletes + ', then ' + (period === 'yearly' ? _planMoney(t.extra.yearly) + ' a year' : _planMoney(t.extra.monthly) + ' a month') + ' for each one after';
+  return 'Up to ' + t.athletes + ' athletes, then ' + (period === 'yearly' ? _planMoney(t.extra.yearly) + ' a year' : _planMoney(t.extra.monthly) + ' a month') + ' for each one after';
 }
 
 // The homepage plan cards, with the monthly or yearly toggle.
@@ -6144,7 +6148,7 @@ function applyPricingCopy() {
       + '<div class="price">From ' + from + '<span>/month</span></div>'
       + '<div class="mono" style="color:var(--accent);font-size:13px;margin-top:8px">Four plans by roster size. 14 days free, no card. Cancel anytime.</div>'
       + '<ul>'
-      + tiers.map((t) => '<li><span class="ck">&#10003;</span> ' + _planEsc(t.name) + ': ' + (t.extra ? '50+ athletes' : 'up to ' + t.athletes + ' athletes') + ', ' + _planMoney(t.monthly) + '/month' + (t.popular ? ' (most popular)' : '') + '</li>').join('')
+      + tiers.map((t) => '<li><span class="ck">&#10003;</span> ' + _planEsc(t.name) + ': ' + ('up to ' + t.athletes + ' athletes') + ', ' + _planMoney(t.monthly) + '/month' + (t.popular ? ' (most popular)' : '') + '</li>').join('')
       + '<li><span class="ck">&#10003;</span> Every plan includes every feature</li>'
       + '</ul>'
       + '<a class="btn primary" href="#agent-plans" style="width:100%;justify-content:center">See the plans &#8594;</a>';
@@ -6204,6 +6208,31 @@ function _renderPlanPicker() {
     b.style.color = on ? '#0a0a0a' : 'rgba(255,255,255,0.6)';
   });
 }
+// Settings, "Your plan" (tiered subscribers only): the plan, the bill, and
+// how full the roster is against the plan's count.
+async function loadPlanCard() {
+  const box = document.getElementById('plan-card');
+  if (!box || typeof currentUser === 'undefined' || !currentUser || !currentUser.planPeriod) return;
+  await loadPricing();
+  const t = pricingTier(currentUser.planTier);
+  if (!t) return;
+  let count = 0;
+  try { const st = await fetch(`${API_BASE}/api/agent/seat-status`, { credentials: 'include' }).then((r) => (r.ok ? r.json() : null)); if (st && typeof st.currentCount === 'number') count = st.currentCount; } catch (e) {}
+  const yr = currentUser.planPeriod === 'yearly';
+  const over = Math.max(0, count - t.athletes);
+  const base = yr ? t.yearly : t.monthly;
+  const extraEach = t.extra ? (yr ? t.extra.yearly : t.extra.monthly) : 0;
+  const total = base + over * extraEach;
+  const per = yr ? '/year' : '/month';
+  box.style.display = '';
+  box.innerHTML = '<div style="display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;align-items:flex-start">'
+    + '<div><div style="font-size:13px;font-weight:700;color:var(--text);margin-bottom:4px">Your plan</div>'
+    + '<div style="font-size:20px;font-weight:800;color:var(--text)">' + _planEsc(t.name) + '</div>'
+    + '<div style="font-size:12px;color:var(--muted);margin-top:4px">' + count + ' of ' + t.athletes + ' athletes included' + (over ? ', ' + over + ' extra at ' + _planMoney(extraEach) + ' each' : '') + '</div></div>'
+    + '<div style="text-align:right"><div style="font-size:22px;font-weight:800;color:var(--text)">' + _planMoney(total) + '<span style="font-size:12px;font-weight:500;color:var(--muted)">' + per + '</span></div>'
+    + '<div style="font-size:11px;color:var(--muted)">billed ' + (yr ? 'yearly' : 'monthly') + '</div></div></div>';
+}
+
 function _pickPeriod(p) { __pickPeriod = p === 'yearly' ? 'yearly' : 'monthly'; _renderPlanPicker(); }
 
 function showSubscribeModal(opts) {
@@ -8918,7 +8947,7 @@ async function showView(id, btn) {
   }
   if(window.innerWidth<=768){var _sb=document.querySelector('.sidebar');if(_sb){_sb.classList.remove('open');_sb.style.removeProperty('display');}var o=document.getElementById('sidebarOverlay');if(o){o.classList.remove('open');o.style.pointerEvents='none';}document.body.style.overflow='';}
   if (id === 'marketing') { setTimeout(populatePitchClientDropdown, 80); }
-  if (id === 'settings') { setTimeout(loadReportSettings, 60); setTimeout(loadSignature, 60); setTimeout(loadAgencyBrand, 60); setTimeout(loadBusinessAddress, 60); setTimeout(loadTeam, 60); setTimeout(loadAutoSend, 60); setTimeout(loadScript, 60); setTimeout(loadFacts, 60); setTimeout(loadCardPrefs, 60); }
+  if (id === 'settings') { setTimeout(loadPlanCard, 60); setTimeout(loadReportSettings, 60); setTimeout(loadSignature, 60); setTimeout(loadAgencyBrand, 60); setTimeout(loadBusinessAddress, 60); setTimeout(loadTeam, 60); setTimeout(loadAutoSend, 60); setTimeout(loadScript, 60); setTimeout(loadFacts, 60); setTimeout(loadCardPrefs, 60); }
   // The Outreach tab no longer renders the queue; loadUnifiedOutreach and
   // loadAiOutreachLogs are its own tracking reads, wired to their own buttons.
   if (id === 'outreach') { setTimeout(loadUnifiedOutreach, 60); setTimeout(loadAiOutreachLogs, 80); }
@@ -22800,6 +22829,28 @@ async function hqFixAthlete(id) {
   else showView('roster', document.querySelectorAll('.nav-item')[5]);
 }
 
+// THE ACCOUNT CHANGED UNDER AN OPEN TAB (Dec 10). Working as another agent
+// from the admin page, or signing in as someone else in another tab, swaps the
+// session for every tab. A tab still open on the old account then showed one
+// account's name over another account's athletes. On return to the tab, and
+// every two minutes, the session is checked; a different account reloads it.
+(function () {
+  if (window.__acctWatch) return; window.__acctWatch = true;
+  var busy = false;
+  async function check() {
+    if (busy || typeof currentUser === 'undefined' || !currentUser || !currentUser.id) return;
+    busy = true;
+    try {
+      var r = await fetch(API_BASE + '/api/auth/me', { credentials: 'include' });
+      if (r.status === 401) { location.reload(); return; }
+      if (r.ok) { var me = await r.json(); var u = me.user || me; if (u && u.id && u.id !== currentUser.id) location.reload(); }
+    } catch (e) {} finally { busy = false; }
+  }
+  document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'visible') check(); });
+  window.addEventListener('focus', check);
+  setInterval(check, 120000);
+})();
+
 async function hqLoad(athleteId) {
   if (!window._brLoaded) { window._brLoaded = true; try { brLoad(); } catch (e) {} }
   var opts = arguments[1];   // { firstPaint: true } from the first-paint load below
@@ -22812,6 +22863,10 @@ async function hqLoad(athleteId) {
     if (r.status === 401 && opts && opts.firstPaint) return;
     var d = await r.json();
     if (!r.ok) throw new Error(d.error || 'could not load');
+    // An athlete id this account does not have (a tab opened in another
+    // account, or a removed athlete): open the account's own first athlete
+    // rather than "No athletes yet" over a row of athlete tabs.
+    if (athleteId && !d.athlete && (d.athletes || []).length && !(opts && opts.fallback)) { return hqLoad(null, { fallback: true }); }
     HQ.data = d; HQ.selected = d.selected;
     hqRender();
     loadHomeResults();

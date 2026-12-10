@@ -131,15 +131,19 @@ function renderPricing(on, tiers) {
       + '<p class="tier-sub">Founding rate, locked in for as long as you stay.</p>'
       + `<a class="btn primary" href="${CTA_SIGNUP}">Get started</a></div></div>`;
   }
+  // What one athlete costs on each plan, full: the number agencies compare.
+  const each = (t, yearly) => money(Math.round(yearly ? t.yearly / 12 / t.athletes : t.monthly / t.athletes));
   return '<div class="tiers" id="agents">' + tiers.map((t) => {
-    const who = t.extra ? `Up to ${t.athletes} athletes, then <span data-m="${money(t.extra.monthly)}/athlete" data-y="${money(t.extra.yearly)}/athlete a year">${money(t.extra.monthly)}/athlete</span>`
-      : `Up to ${t.athletes} athletes`;
+    const count = t.extra
+      ? `<li><span>Up to ${t.athletes} athletes, then <span data-m="${money(t.extra.monthly)}/month" data-y="${money(t.extra.yearly)}/year">${money(t.extra.monthly)}/month</span> each</span></li>`
+      : `<li>Up to ${t.athletes} athletes</li>`;
     return `<div class="tier${t.popular ? ' pop' : ''}" data-tier="${esc(t.key)}">`
       + `<div class="tier-name">${esc(t.name)}${t.popular ? '<span class="tag">Most popular</span>' : ''}</div>`
       + `<div class="tier-price"><span class="amt" data-m="${money(t.monthly)}" data-y="${money(t.yearly)}">${money(t.monthly)}</span>`
       + '<span class="per-u" data-m="/month" data-y="/year">/month</span></div>'
-      + `<p class="tier-sub">${who}</p>`
-      + `<a class="btn ${t.popular ? 'primary' : 'ghost'}" href="${CTA_SIGNUP}">Get started</a></div>`;
+      + `<p class="tier-each"><span data-m="${each(t, false)}" data-y="${each(t, true)}">${each(t, false)}</span> per athlete</p>`
+      + `<ul class="tier-list">${count}<li>Done-for-you outreach</li></ul>`
+      + `<a class="btn ${t.popular ? 'primary' : 'ghost'}" data-plan="${esc(t.key)}" href="${CTA_SIGNUP}&amp;plan=${esc(t.key)}">Get started</a></div>`;
   }).join('') + '</div>';
 }
 

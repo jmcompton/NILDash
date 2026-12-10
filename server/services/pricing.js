@@ -8,9 +8,14 @@
 //   Starter  up to 10 athletes   $299/month   $2,990/year
 //   Growth   up to 25 athletes   $499/month   $4,990/year   (most popular)
 //   Pro      up to 50 athletes   $799/month   $7,990/year
-//   Agency   50+ athletes        $999/month   $9,990/year, covers up to 75,
+//   Agency   up to 75 athletes   $999/month   $9,990/year,
 //            plus $12 per athlete per month over 75 ($120/year on yearly)
-// (Dec 2026: done-for-you pricing, approved by JohnMark. Was 149/249/349/499.)
+//
+// AT THE CAP (Dec 10 2026, JohnMark): Starter, Growth and Pro stop at their
+// count and the agent moves up a plan (one tap, prorated). Only Agency bills
+// past its count, since there is no plan above it. Done-for-you outreach is
+// what every plan is, not an add-on.
+// (Dec 2026: tier prices approved by JohnMark. Was 149/249/349/499.)
 //
 // OFF UNTIL THE FOUNDER TURNS IT ON. ON() needs PRICING_V2_ON truthy AND every
 // tier's monthly and yearly Stripe price id in the env. Until then checkout
@@ -56,11 +61,15 @@ function priceId(tierKey, period) {
   if (!t || !p) return '';
   return String(_stored.prices[`${t}_${p}`] || process.env[`STRIPE_PRICE_${t.toUpperCase()}_${p.toUpperCase()}`] || '').trim();
 }
-function extraPriceId(period) {
-  const p = validPeriod(period);
-  if (!p) return '';
-  return String(_stored.prices[`agency_extra_${p}`] || process.env[`STRIPE_PRICE_AGENCY_EXTRA_${p.toUpperCase()}`] || '').trim();
+// The per-athlete price past a plan's count: Agency only. tierKey defaults to
+// Agency; a plan without an extra price gets ''.
+function extraPriceId(period, tierKey) {
+  const p = validPeriod(period), t = validTier(tierKey || 'agency');
+  if (!p || !t || !tier(t).extra) return '';
+  const env = t === 'agency' ? process.env[`STRIPE_PRICE_AGENCY_EXTRA_${p.toUpperCase()}`] : '';
+  return String(_stored.prices[`${t}_extra_${p}`] || env || '').trim();
 }
+
 
 // PRICING_V2_ON=off in the env always turns it off, whatever is stored.
 function ON() {
@@ -85,22 +94,23 @@ function nextTier(tierKey) {
 // number of athletes over 50; nothing is added when that number is 0. A
 // missing price id throws: a checkout that silently drops the extra charge
 // would undercharge, and one with an empty price would fail at Stripe anyway.
+// A plan with an extra price (Agency): the athletes past its count ride on it.
 function lineItems(tierKey, period, athleteCount) {
   const t = validTier(tierKey), p = validPeriod(period);
   if (!t || !p) throw new Error('Unknown plan: ' + tierKey + ' / ' + period);
   const base = priceId(t, p);
   if (!base) throw new Error(`The ${tier(t).name} ${p} price is not set.`);
   const items = [{ price: base, quantity: 1 }];
-  if (t === 'agency') {
-    const over = Math.max(0, (parseInt(athleteCount, 10) || 0) - AGENCY_INCLUDED);
-    if (over > 0) {
-      const ex = extraPriceId(p);
-      if (!ex) throw new Error(`The Agency extra athlete ${p} price is not set.`);
-      items.push({ price: ex, quantity: over });
-    }
+  const over = Math.max(0, (parseInt(athleteCount, 10) || 0) - tier(t).athletes);
+  if (over > 0 && tier(t).extra) {
+    const ex = extraPriceId(p, t);
+    if (!ex) throw new Error(`The ${tier(t).name} extra athlete ${p} price is not set.`);
+    items.push({ price: ex, quantity: over });
   }
   return items;
 }
+// Whether a plan can bill past its count right now (its extra price exists).
+function canGoOver(tierKey, period) { return !!extraPriceId(period, tierKey); }
 
 // On a v2 plan: plan_period set and plan_tier one of the four keys.
 function isV2(user) {
@@ -121,8 +131,7 @@ function isAdmin(user) {
 function tierLimit(user) {
   if (!isV2(user)) return null;
   const t = tier(user.plan_tier);
-  if (t.key === 'agency') return extraPriceId(user.plan_period) ? null : AGENCY_INCLUDED;
-  return t.athletes;
+  return extraPriceId(user.plan_period, t.key) ? null : t.athletes;
 }
 
 // What the Add Athlete gate enforces: null for legacy subscribers, admins and
@@ -138,7 +147,7 @@ function limitMessage(tierKey) {
   if (!t) return 'You have reached the athlete limit on your plan.';
   const up = nextTier(t.key);
   if (!up) return `Your ${t.name} plan covers ${t.athletes} athletes. Email contact@mynildash.com to add more.`;
-  const upTo = up.key === 'agency' ? `${up.athletes} athletes, plus $${up.extra.monthly} a month for each one after that` : `up to ${up.athletes}`;
+  const upTo = up.extra ? `${up.athletes} athletes, plus $${up.extra.monthly} a month for each one after that` : `up to ${up.athletes}`;
   return `Your ${t.name} plan covers ${t.athletes} athletes. Move to ${up.name} for ${upTo}.`;
 }
 
@@ -146,7 +155,7 @@ function limitMessage(tierKey) {
 function publicTiers() {
   return TIERS.map((t) => ({
     key: t.key, name: t.name, athletes: t.athletes, monthly: t.monthly, yearly: t.yearly,
-    extra: t.extra ? { monthly: t.extra.monthly, yearly: t.extra.yearly, over: AGENCY_INCLUDED } : null,
+    extra: t.extra ? { monthly: t.extra.monthly, yearly: t.extra.yearly, over: t.athletes } : null,
     popular: !!t.popular,
   }));
 }
@@ -190,8 +199,8 @@ function wantedPrices() {
   for (const t of TIERS) {
     for (const p of PERIODS) out.push({ key: `${t.key}_${p}`, tier: t.key, name: `NILDash ${t.name}`, period: p, dollars: t[p],
       blurb: t.key === 'agency' ? `50+ athletes (covers ${AGENCY_INCLUDED})` : `Up to ${t.athletes} athletes` });
-    if (t.extra) for (const p of PERIODS) out.push({ key: `${t.key}_extra_${p}`, tier: `${t.key}_extra`, name: 'NILDash Agency extra athlete', period: p, dollars: t.extra[p],
-      blurb: `Each athlete over ${AGENCY_INCLUDED} on Agency` });
+    if (t.extra) for (const p of PERIODS) out.push({ key: `${t.key}_extra_${p}`, tier: `${t.key}_extra`, name: `NILDash ${t.name} extra athlete`, period: p, dollars: t.extra[p],
+      blurb: `Each athlete over ${t.athletes} on ${t.name}` });
   }
   return out;
 }
@@ -234,10 +243,11 @@ async function checkPrices(deps = {}) {
   const rows = [];
   for (const w of wantedPrices()) {
     const isExtra = /_extra_/.test(w.key);
-    const envName = isExtra ? `STRIPE_PRICE_AGENCY_EXTRA_${w.period.toUpperCase()}` : `STRIPE_PRICE_${w.tier.toUpperCase()}_${w.period.toUpperCase()}`;
-    const envId = String(process.env[envName] || '').trim();
+    const xTier = isExtra ? w.key.split('_extra_')[0] : null;
+    const envName = isExtra ? (xTier === 'agency' ? `STRIPE_PRICE_AGENCY_EXTRA_${w.period.toUpperCase()}` : '') : `STRIPE_PRICE_${w.tier.toUpperCase()}_${w.period.toUpperCase()}`;
+    const envId = envName ? String(process.env[envName] || '').trim() : '';
     const stored = String(_stored.prices[w.key] || '').trim();
-    const used = isExtra ? extraPriceId(w.period) : priceId(w.tier, w.period);
+    const used = isExtra ? extraPriceId(w.period, xTier) : priceId(w.tier, w.period);
     const row = { plan: w.key, expected: w.dollars, source: used ? (used === stored ? 'app' : 'env') : 'none', envSet: !!envId, envDiffers: !!(envId && stored && envId !== stored) };
     const amt = async (id) => { try { const p = await s.prices.retrieve(id); return p && p.unit_amount != null ? p.unit_amount / 100 : null; } catch (e) { return 'error: ' + String(e.message || '').slice(0, 80); } };
     if (used) row.charges = await amt(used);
@@ -257,13 +267,18 @@ async function athleteCount(pool, userId) {
 // After an athlete is added past 50 on Agency, the per-athlete item on the
 // subscription is set to the number over 50 (added when missing). Best effort:
 // the caller never waits on it and a failure is only logged.
-async function syncAgencyExtra(pool, user, deps = {}) {
-  if (!ON() || !isV2(user) || validTier(user.plan_tier) !== 'agency' || !user.stripe_subscription_id) return { skipped: true };
-  const extra = extraPriceId(user.plan_period);
+// Dec 10: every plan, not only Agency. The caller runs it after an add or a
+// remove; it reads Stripe only when the roster is at or past the plan's count,
+// or when it must take an extra line back off.
+async function syncExtra(pool, user, deps = {}) {
+  if (!ON() || !isV2(user) || !user.stripe_subscription_id) return { skipped: true };
+  const t = tier(user.plan_tier);
+  const extra = extraPriceId(user.plan_period, t.key);
   if (!extra) return { skipped: true };
   const s = deps.stripe || stripe();
   const count = await athleteCount(pool, user.id);
-  const want = Math.max(0, count - AGENCY_INCLUDED);
+  const want = Math.max(0, count - t.athletes);
+  if (want === 0 && !deps.force && count < t.athletes - 1) return { skipped: true };
   const sub = await s.subscriptions.retrieve(user.stripe_subscription_id);
   const items = (sub && sub.items && sub.items.data) || [];
   const cur = items.find((i) => i && i.price && i.price.id === extra);
@@ -276,6 +291,7 @@ async function syncAgencyExtra(pool, user, deps = {}) {
   await s.subscriptions.update(user.stripe_subscription_id, { items: [item], proration_behavior: 'create_prorations' });
   return { updated: true, quantity: want };
 }
+const syncAgencyExtra = syncExtra;
 
 // ── CHANGE PLAN ─────────────────────────────────────────────────────────────
 // { ok, status, error } in plain words, or { ok: true, tier, period }.
@@ -294,7 +310,7 @@ async function changePlan(pool, user, body, deps = {}) {
   if (t === user.plan_tier && p === user.plan_period) return { ok: false, status: 400, error: 'You are already on that plan.' };
   const count = await athleteCount(pool, user.id);
   const target = tier(t);
-  if (t !== 'agency' && count > target.athletes) {
+  if (count > target.athletes && !canGoOver(t, p)) {
     const fits = tier(tierFor(count));
     return { ok: false, status: 400,
       error: `You have ${count} athletes and ${target.name} covers ${target.athletes}. Pick ${fits.name} or larger, or remove athletes first.` };
@@ -316,7 +332,7 @@ async function changePlan(pool, user, body, deps = {}) {
 module.exports = {
   checkPrices,
   TIERS, TIER_KEYS, PERIODS, AGENCY_INCLUDED,
-  ON, tier, validTier, validPeriod, priceId, extraPriceId, tierFor, nextTier, lineItems,
+  ON, tier, validTier, validPeriod, priceId, extraPriceId, canGoOver, tierFor, nextTier, lineItems,
   isV2, isAdmin, tierLimit, limitFor, limitMessage, publicTiers,
-  stripe, _setStripeForTests, ensureColumns, loadStored, setupStripe, wantedPrices, athleteCount, syncAgencyExtra, changePlan,
+  stripe, _setStripeForTests, ensureColumns, loadStored, setupStripe, wantedPrices, athleteCount, syncAgencyExtra, syncExtra, changePlan,
 };

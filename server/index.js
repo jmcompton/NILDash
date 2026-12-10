@@ -1167,7 +1167,7 @@ async function agentCheckoutPlan(user, asked = {}) {
   if (!tier) return { error: 'Pick Starter, Growth, Pro or Agency.' };
   if (!period) return { error: 'Pick monthly or yearly.' };
   const t = Pricing.tier(tier);
-  if (tier !== 'agency' && count > t.athletes) {
+  if (count > t.athletes && !Pricing.canGoOver(tier, period)) {
     return { error: `You have ${count} athletes and ${t.name} covers ${t.athletes}. Pick ${Pricing.tier(Pricing.tierFor(count)).name} or larger.` };
   }
   return { tier, period, count };
@@ -2070,6 +2070,10 @@ app.delete('/api/athletes/:id', requireAuth, async (req, res) => {
     return res.status(403).json({ error: 'Forbidden' });
   }
   await store.deleteAthlete(req.params.id);
+  // An athlete removed past the plan's count takes one extra-athlete charge off.
+  if (Pricing.ON() && Pricing.isV2(user) && user.stripe_subscription_id && athlete.agentId === user.id) {
+    setImmediate(() => Pricing.syncExtra(store.pool, user, { force: true }).catch((e) => console.error('[pricing] extra sync on delete: ' + e.message)));
+  }
   res.json({ ok: true });
 });
 
