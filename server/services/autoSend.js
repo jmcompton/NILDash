@@ -288,22 +288,26 @@ async function statusOf(pool, ids) {
 // ── STAGGERED, NOT A BURST (Dec 12 2026) ────────────────────────────────────
 // Twenty pitches leaving one mailbox in ten minutes looks like a blast to
 // Gmail and Outlook, and a blast is what lands in spam. The morning's batch is
-// spread across the day instead: the first goes at once, each next one a
-// random 12 to 25 minutes later, squeezed to fit before SPREAD_UNTIL Central
-// when the batch is large. closerRelease sends nothing before its time.
+// spread out instead: the first goes at once, each next one a random 3 to 8
+// minutes later (what cold-email deliverability guides recommend for one
+// mailbox: randomized, one at a time, never a fixed machine interval and never
+// a batch fired together). Twenty take about an hour and a half. Squeezed to
+// fit before SPREAD_UNTIL Central when the batch is large, never closer than 2
+// minutes. closerRelease sends nothing before its time.
 const SPREAD_UNTIL = 15 * 60 + 30;                 // 3:30pm Central, 4:30 Eastern
-const GAP_MIN_MS = 12 * 60 * 1000;
-const GAP_MAX_MS = 25 * 60 * 1000;
+const GAP_MIN_MS = 3 * 60 * 1000;
+const GAP_MAX_MS = 8 * 60 * 1000;
+const GAP_FLOOR_MS = 2 * 60 * 1000;
 function staggerTimes(n, nowMs, { rand = Math.random, untilMin = SPREAD_UNTIL } = {}) {
   const out = [];
   if (n < 1) return out;
   const nowMin = central(nowMs).minutes;
   const roomMs = Math.max(0, (untilMin - nowMin) * 60 * 1000);
   // Squeeze the gaps so the last one still lands inside the day, but never
-  // closer than four minutes apart.
+  // closer than GAP_FLOOR_MS apart.
   const fit = n > 1 ? roomMs / (n - 1) : GAP_MAX_MS;
-  const hi = Math.max(4 * 60 * 1000, Math.min(GAP_MAX_MS, fit));
-  const lo = Math.max(4 * 60 * 1000, Math.min(GAP_MIN_MS, hi * 0.6));
+  const hi = Math.max(GAP_FLOOR_MS, Math.min(GAP_MAX_MS, fit));
+  const lo = Math.max(GAP_FLOOR_MS, Math.min(GAP_MIN_MS, hi * 0.6));
   let t = nowMs;
   for (let i = 0; i < n; i++) {
     out.push(new Date(t));

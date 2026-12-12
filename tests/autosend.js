@@ -355,10 +355,15 @@ async function main() {
   const t0 = CT('2026-11-02', 9, 0).getTime();   // 8:00 Central (CST)
   const times = AS.staggerTimes(20, t0, { rand: () => 0.5 });
   const gaps = times.slice(1).map((t, i) => (t - times[i]) / 60000);
-  ok('20 pitches are spread out, the first at once', times[0].getTime() === t0 && gaps.every((g) => g >= 4 && g <= 25), gaps);
+  ok('20 pitches are spread out 3 to 8 minutes apart, the first at once', times[0].getTime() === t0 && gaps.every((g) => g >= 3 && g <= 8), gaps);
+  const span = (times[19] - times[0]) / 60000;
+  ok('  twenty take one to three hours, not all day', span >= 57 && span <= 152, span);
+  const rnd = AS.staggerTimes(20, t0);
+  const rg = rnd.slice(1).map((t, i) => (t - rnd[i]) / 60000);
+  ok('  and the gaps vary (never a fixed machine interval)', new Set(rg.map((g) => g.toFixed(2))).size > 10, rg);
   ok('  and the last still goes the same afternoon', AS.central(times[19]).minutes <= 15 * 60 + 30, AS.central(times[19]));
   const lateT = AS.staggerTimes(20, CT('2026-11-02', 15, 0).getTime(), { rand: () => 0.5 });
-  ok('  a late batch is squeezed, never closer than 4 minutes', lateT.slice(1).every((t, i) => (t - lateT[i]) >= 4 * 60000));
+  ok('  a late batch is squeezed, never closer than 2 minutes', lateT.slice(1).every((t, i) => (t - lateT[i]) >= 2 * 60000));
   await AS.setPilot(P(), 'as-pil', { on: true, startCentral: 8 * 60 }, dm.deps);
   const ed = makeDeps({ batches: { 'as-pil': [{ id: 'e1', athleteId: 'ath-ok', athleteName: 'Ok Athlete', brand: 'E1' }, { id: 'e2', athleteId: 'ath-ok', athleteName: 'Ok Athlete', brand: 'E2' }] } });
   let staggered = null;
