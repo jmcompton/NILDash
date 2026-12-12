@@ -323,6 +323,36 @@ async function main() {
   await AS.tick(P(), { now: CT('2026-10-30', 9, 40), deps: dm2.deps });
   ok('no longer done-for-you: the morning runs for them again', dm2.calls.built.includes('as-man'), dm2.calls.built);
 
+  // ── THE PILOT: ONE DONE-FOR-YOU ACCOUNT, SWITCHED ON BY THE FOUNDER ──
+  OUT.push('', '-- the pilot --');
+  await mk('as-pil', 'Pilot Agent');
+  await MC.set(P(), 'as-pil', true);
+  await P().query(`INSERT INTO athletes (id, agent_id, data) VALUES ('ath-ok', 'as-pil', '{"name":"Ok Athlete"}'), ('ath-rf', 'as-pil', '{"name":"Review Athlete"}')`);
+  const sp = await AS.setPilot(P(), 'as-pil', { on: true, dailyCap: 25, reviewFirst: ['ath-rf'] }, dm.deps);
+  ok('the founder switches it on, with a ceiling and a review-first athlete', sp.ok && sp.pilot === true && sp.dailyCap === 25
+    && sp.reviewFirst.length === 1 && sp.reviewFirst[0].id === 'ath-rf', sp);
+  ok('  status says on, for a done-for-you account', (await AS.status(P(), 'as-pil', dm.deps)).on === true);
+  const savedOn = process.env.AUTO_SEND_ON;
+  delete process.env.AUTO_SEND_ON;
+  const pd = makeDeps({ batches: { 'as-pil': [{ id: 'p1', athleteId: 'ath-ok', athleteName: 'Ok Athlete', brand: 'B1' },
+    { id: 'p2', athleteId: 'ath-rf', athleteName: 'Review Athlete', brand: 'B2' }], 'as-man': [{ id: 'm9', athleteId: 'a', brand: 'B' }] } });
+  const tp = await AS.tick(P(), { now: CT('2026-11-02', 10, 30), deps: pd.deps });
+  ok('with AUTO_SEND_ON off for everyone, the pilot still runs', !tp.skipped && pd.calls.built.includes('as-pil'), tp);
+  ok('  and nobody else does', pd.calls.built.length === 1, pd.calls.built);
+  const ap = pd.calls.approved.find((x) => x.id === 'as-pil');
+  ok('  the review-first athlete is never approved; the other is', ap && ap.ids.includes('p1') && !ap.ids.includes('p2'), pd.calls.approved);
+  const runRow = (await P().query(`SELECT detail FROM auto_send_runs WHERE agent_id = 'as-pil'`)).rows[0];
+  ok('  it waits for a person, with the reason', runRow && runRow.detail.waiting.some((w) => w.id === 'p2' && /review first/.test(w.why)), runRow);
+  await AS.notes(P(), { now: CT('2026-11-02', 11, 30), deps: pd.deps });
+  ok('the founder gets a copy of the pilot note', pd.calls.sent.filter((x) => /\[Pilot Agent\]/.test(x.msg.subject)).length === 1 && pd.calls.sent.some((x) => x.to === 'as-pil@agents.test'), pd.calls.sent.map((x) => x.msg.subject));
+  await AS.set(P(), 'as-pil', false);
+  ok('the agent turning it off stops the pilot too', (await P().query(`SELECT auto_send_pilot FROM users WHERE id = 'as-pil'`)).rows[0].auto_send_pilot === false);
+  const offp = await AS.setPilot(P(), 'as-pil', { on: false });
+  const pd2 = makeDeps({ batches: { 'as-pil': [{ id: 'p3', athleteId: 'ath-ok', brand: 'B3' }] } });
+  const tp2 = await AS.tick(P(), { now: CT('2026-11-03', 10, 30), deps: pd2.deps });
+  ok('switched off: nothing runs', offp.pilot === false && tp2.skipped === 'AUTO_SEND_ON is off' && !pd2.calls.built.length, tp2);
+  if (savedOn !== undefined) process.env.AUTO_SEND_ON = savedOn;
+
   console.log(OUT.join('\n'));
   const total = OUT.filter((l) => /^(PASS|FAIL) /.test(l)).length;
   console.log(`\n${total - F}/${total} passed`);

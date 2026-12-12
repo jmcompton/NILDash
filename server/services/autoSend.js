@@ -50,6 +50,15 @@ const APP_URL = () => (process.env.APP_URL || 'https://mynildash.com').replace(/
 // the switch cannot be turned on, the morning tick skips them, and the claim
 // refuses them. Marking an agent done-for-you turns their switch off.
 const NOT_MANAGED = `managed_since IS NULL`;
+// ── THE PILOT (Dec 12 2026) ─────────────────────────────────────────────────
+// The founder can switch ONE done-for-you account to automatic sending to test
+// it (users.auto_send_pilot, set only from the admin route, never by the
+// agent). A pilot account sends whether or not AUTO_SEND_ON is on for
+// everyone else, under its own daily ceiling (users.daily_email_cap), and the
+// founder gets a copy of every morning note. An athlete marked reviewFirst
+// (athletes.data.reviewFirst) is never sent for automatically: those pitches
+// wait for a person, as drafts.
+const ELIGIBLE = `((auto_send_on = TRUE AND ${NOT_MANAGED}) OR auto_send_pilot = TRUE)`;
 async function isManaged(pool, agentId) {
   await require('./managedClients').ensureColumns(pool);
   const r = (await pool.query(`SELECT managed_since FROM users WHERE id = $1`, [agentId])).rows[0];
@@ -65,6 +74,7 @@ function ensureTables(pool) {
     await pool.query(`ALTER TABLE users ADD COLUMN IF NOT EXISTS auto_send_since TIMESTAMPTZ`);
     await pool.query(`ALTER TABLE users ADD COLUMN IF NOT EXISTS auto_send_token TEXT`);
     await pool.query(`ALTER TABLE users ADD COLUMN IF NOT EXISTS auto_send_invited_at TIMESTAMPTZ`);
+    await pool.query(`ALTER TABLE users ADD COLUMN IF NOT EXISTS auto_send_pilot BOOLEAN NOT NULL DEFAULT FALSE`);
     await pool.query(`CREATE TABLE IF NOT EXISTS auto_send_runs (
       agent_id TEXT NOT NULL, run_date DATE NOT NULL, started_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), finished_at TIMESTAMPTZ,
       approved INTEGER NOT NULL DEFAULT 0, offered INTEGER NOT NULL DEFAULT 0, note TEXT, detail JSONB,
@@ -83,11 +93,12 @@ function central(now) {
 // What Settings shows. -> { available, on, since, ready, missing: [..], last }
 async function status(pool, agentId, deps = {}) {
   await ensureTables(pool);
-  const u = (await pool.query(`SELECT auto_send_on, auto_send_since FROM users WHERE id = $1`, [agentId])).rows[0] || {};
+  const u = (await pool.query(`SELECT auto_send_on, auto_send_since, auto_send_pilot FROM users WHERE id = $1`, [agentId])).rows[0] || {};
   const missing = await missingFor(pool, agentId, deps);
   const last = (await pool.query(`SELECT run_date::text AS date, approved, sent, held, note FROM auto_send_runs WHERE agent_id = $1 ORDER BY run_date DESC LIMIT 1`, [agentId])).rows[0] || null;
   const managed = await isManaged(pool, agentId).catch(() => false);
-  return { available: ON() && !managed, on: !managed && !!u.auto_send_on, since: u.auto_send_since || null, ready: !missing.length, missing, last, sendsAt: '9:00 am Central, weekdays', managed };
+  const pilot = !!u.auto_send_pilot;
+  return { available: pilot || (ON() && !managed), on: pilot || (!managed && !!u.auto_send_on), pilot, since: u.auto_send_since || null, ready: !missing.length, missing, last, sendsAt: '9:00 am Central, weekdays', managed };
 }
 
 const MISSING_MAILBOX = 'connect the mailbox your pitches send from (Settings, Email)';
@@ -118,7 +129,8 @@ async function set(pool, agentId, on, deps = {}) {
   } else {
     // The old one-tap link stops working: a forwarded or months-old email
     // cannot switch it back on. The next nightly email carries a new one.
-    await pool.query(`UPDATE users SET auto_send_on = FALSE, auto_send_since = NULL, auto_send_token = NULL WHERE id = $1`, [agentId]);
+    // Off means off, the pilot included: the agent can always stop it themselves.
+    await pool.query(`UPDATE users SET auto_send_on = FALSE, auto_send_pilot = FALSE, auto_send_since = NULL, auto_send_token = NULL WHERE id = $1`, [agentId]);
   }
   return { ok: true, on: !!on };
 }
@@ -277,7 +289,7 @@ async function runAgent(pool, agent, { date, deps = {} } = {}) {
   // the tick picked them is not sent for.
   const claim = await pool.query(
     `INSERT INTO auto_send_runs (agent_id, run_date)
-     SELECT $1, $2 WHERE EXISTS (SELECT 1 FROM users WHERE id = $1 AND auto_send_on = TRUE AND archived IS NOT TRUE AND ${NOT_MANAGED})
+     SELECT $1, $2 WHERE EXISTS (SELECT 1 FROM users WHERE id = $1 AND archived IS NOT TRUE AND ${ELIGIBLE})
      ON CONFLICT DO NOTHING`, [agent.id, date]);
   if (!claim.rowCount) return { agentId: agent.id, skipped: 'already ran today' };
   const finish = async (approved, offered, note, detail) => {
@@ -309,6 +321,15 @@ async function runAgent(pool, agent, { date, deps = {} } = {}) {
     const waiting = items.filter((x) => !chk.ok.has(String(x.id)))
       .map((x) => ({ id: String(x.id), athleteName: x.athleteName, brand: x.brand, why: chk.reasons.get(String(x.id)) || 'it needs your eyes' }));
     items = items.filter((x) => chk.ok.has(String(x.id)));
+    // REVIEW FIRST: an athlete the founder marked is never sent for unread.
+    const athIds = [...new Set(items.map((x) => String(x.athleteId || '')).filter(Boolean))];
+    const reviewFirst = deps.reviewFirst ? await deps.reviewFirst(athIds)
+      : new Set((await pool.query(`SELECT id FROM athletes WHERE id = ANY($1::text[]) AND (data->>'reviewFirst') = 'true'`, [athIds])
+        .catch(() => ({ rows: [] }))).rows.map((r) => String(r.id)));
+    for (const x of items.filter((y) => reviewFirst.has(String(y.athleteId)))) {
+      waiting.push({ id: String(x.id), athleteName: x.athleteName, brand: x.brand, why: 'this athlete is marked review first' });
+    }
+    items = items.filter((x) => !reviewFirst.has(String(x.athleteId)));
     if (!items.length) {
       await finish(0, 0, `nothing sent: ${waiting.length} waiting for the agent (${waiting.map((w) => w.why).slice(0, 2).join('; ')})`, { items: [], waiting });
       return { agentId: agent.id, approved: 0, waiting: waiting.length };
@@ -338,7 +359,7 @@ async function runAgent(pool, agent, { date, deps = {} } = {}) {
 async function notes(pool, { now, deps = {} } = {}) {
   const at = now ? new Date(now) : new Date();
   const runs = (await pool.query(
-    `SELECT r.agent_id, r.run_date::text AS run_date, r.started_at, r.detail, u.email, u.name, u.sign_first_name
+    `SELECT r.agent_id, r.run_date::text AS run_date, r.started_at, r.detail, u.email, u.name, u.sign_first_name, u.auto_send_pilot
        FROM auto_send_runs r JOIN users u ON u.id = r.agent_id
       WHERE (r.approved > 0 OR jsonb_array_length(COALESCE(r.detail->'waiting', '[]'::jsonb)) > 0)
         AND r.note_at IS NULL AND r.started_at > $1::timestamptz - INTERVAL '2 days'`, [at])).rows;
@@ -359,6 +380,14 @@ async function notes(pool, { now, deps = {} } = {}) {
       const offUrl = deps.offUrl !== undefined ? deps.offUrl : await offUrlFor(pool, run.agent_id).catch(() => null);
       const msg = noteFor(run, sent, held, pending, { waiting, offUrl });
       await (deps.send ? deps.send(run.email, msg) : sendNote(run.email, msg));
+      // The pilot: the founder reads the same note.
+      if (run.auto_send_pilot) {
+        try {
+          const founder = require('./managedClients').alertTo(process.env.ADMIN_ALERT_EMAIL || process.env.ADMIN_EMAIL || 'johnmarkcompton@gmail.com');
+          const copy = { ...msg, subject: `[${run.name || 'pilot'}] ` + msg.subject };
+          await (deps.send ? deps.send(founder, copy) : sendNote(founder, copy));
+        } catch (e) { console.error('[auto-send] pilot copy failed:', e.message); }
+      }
       await pool.query(`UPDATE auto_send_runs SET emailed_at = NOW() WHERE agent_id = $1 AND run_date = $2`, [run.agent_id, run.run_date]);
       out.push({ agentId: run.agent_id, sent: sent.length, held, emailed: true });
     } catch (e) {
@@ -448,8 +477,11 @@ async function invite(pool, { send = false, deps = {}, exclude = [] } = {}) {
 
 let _running = false;
 async function tick(pool, { now, force = false, deps = {} } = {}) {
-  if (!ON()) return { skipped: 'AUTO_SEND_ON is off' };
   await ensureTables(pool);
+  if (!ON()) {
+    const p = (await pool.query(`SELECT 1 FROM users WHERE auto_send_pilot = TRUE AND archived IS NOT TRUE LIMIT 1`).catch(() => ({ rows: [] }))).rows;
+    if (!p.length) return { skipped: 'AUTO_SEND_ON is off' };
+  }
   if (_running) return { skipped: 'already running' };
   _running = true;
   try {
@@ -458,7 +490,8 @@ async function tick(pool, { now, force = false, deps = {} } = {}) {
     if (!force && (['Sat', 'Sun'].includes(c.weekday) || c.minutes < SEND_AT() || c.minutes >= SEND_UNTIL)) return { skipped: 'not the window', notes: noted };
     const agents = (await pool.query(
       `SELECT id, name, email, sign_first_name FROM users
-        WHERE auto_send_on = TRUE AND archived IS NOT TRUE AND role IN ('agent', 'admin') AND ${NOT_MANAGED}
+        WHERE archived IS NOT TRUE AND role IN ('agent', 'admin')
+          AND ${ON() ? ELIGIBLE : 'auto_send_pilot = TRUE'}
           AND NOT EXISTS (SELECT 1 FROM auto_send_runs r WHERE r.agent_id = users.id AND r.run_date = $1)
         ORDER BY id`, [c.date])).rows;
     const out = [];
@@ -476,5 +509,30 @@ function start(pool) {
   console.log(`[auto-send] ${ON() ? 'on' : 'off (AUTO_SEND_ON)'}`);
 }
 
-module.exports = { ON, SEND_AT, ensureTables, status, set, missingFor, noteFor, runAgent, notes, statusOf, tick, start, central,
+// The founder's switch for the pilot. -> { ok, pilot, dailyCap, reviewFirst, missing }
+async function setPilot(pool, agentId, { on, dailyCap, reviewFirst, reviewOff } = {}, deps = {}) {
+  await ensureTables(pool);
+  if (on) {
+    const missing = await missingFor(pool, agentId, deps);
+    if (missing.length) return { ok: false, missing, error: 'Not ready: ' + missing.join('; ') };
+  }
+  if (on !== undefined) {
+    await pool.query(`UPDATE users SET auto_send_pilot = $2, auto_send_since = CASE WHEN $2 THEN COALESCE(auto_send_since, NOW()) ELSE auto_send_since END WHERE id = $1`, [agentId, !!on]);
+  }
+  if (dailyCap !== undefined) {
+    const n = parseInt(dailyCap, 10);
+    await pool.query(`UPDATE users SET daily_email_cap = $2 WHERE id = $1`, [agentId, Number.isFinite(n) && n > 0 ? Math.min(n, 500) : null]);
+  }
+  for (const id of (reviewFirst || [])) {
+    await pool.query(`UPDATE athletes SET data = jsonb_set(COALESCE(data, '{}'::jsonb), '{reviewFirst}', 'true'::jsonb) WHERE id = $1 AND agent_id = $2`, [id, agentId]);
+  }
+  for (const id of (reviewOff || [])) {
+    await pool.query(`UPDATE athletes SET data = data - 'reviewFirst' WHERE id = $1 AND agent_id = $2`, [id, agentId]);
+  }
+  const u = (await pool.query(`SELECT auto_send_pilot, daily_email_cap FROM users WHERE id = $1`, [agentId])).rows[0] || {};
+  const rf = (await pool.query(`SELECT id, data->>'name' AS name FROM athletes WHERE agent_id = $1 AND (data->>'reviewFirst') = 'true'`, [agentId])).rows;
+  return { ok: true, pilot: !!u.auto_send_pilot, dailyCap: u.daily_email_cap || null, reviewFirst: rf };
+}
+
+module.exports = { setPilot, ELIGIBLE, ON, SEND_AT, ensureTables, status, set, missingFor, noteFor, runAgent, notes, statusOf, tick, start, central,
   tokenFor, offerUrl, offUrlFor, byToken, page, NOTE_AFTER_MS, inviteFor, inviteList, invite };

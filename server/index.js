@@ -6471,6 +6471,31 @@ app.post('/api/admin/brand-library/build', requireAuth, async (req, res) => {
   } catch (e) { res.status(500).json({ error: e.message }); }
 });
 
+// ── THE AUTO-SEND PILOT (services/autoSend setPilot) ────────────────────────
+// POST {agentId, on?, dailyCap?, reviewFirst?: [athleteId], reviewOff?: [athleteId]}
+// GET ?agentId=: where it stands.
+app.post('/api/admin/auto-send-pilot', requireAuth, async (req, res) => {
+  try {
+    const user = await store.getUser(_realId(req));
+    if (!user || user.email !== ADMIN_EMAIL) return res.status(403).json({ error: 'Forbidden' });
+    const b = req.body || {};
+    if (!b.agentId) return res.status(400).json({ error: 'agentId is required' });
+    res.json(await require('./services/autoSend').setPilot(store.pool, String(b.agentId), {
+      on: b.on === undefined ? undefined : !!b.on, dailyCap: b.dailyCap,
+      reviewFirst: Array.isArray(b.reviewFirst) ? b.reviewFirst.map(String) : [],
+      reviewOff: Array.isArray(b.reviewOff) ? b.reviewOff.map(String) : [] }));
+  } catch (e) { res.status(500).json({ error: e.message }); }
+});
+app.get('/api/admin/auto-send-pilot', requireAuth, async (req, res) => {
+  try {
+    const user = await store.getUser(_realId(req));
+    if (!user || user.email !== ADMIN_EMAIL) return res.status(403).json({ error: 'Forbidden' });
+    const A = require('./services/autoSend');
+    const id = String(req.query.agentId || '');
+    res.json({ status: await A.status(store.pool, id), pilot: await A.setPilot(store.pool, id, {}) });
+  } catch (e) { res.status(500).json({ error: e.message }); }
+});
+
 // ── READY FOR THE WEEK (services/readiness) ──────────────────────────────────
 // GET: every blocker and every waiting pitch to skip, now. ?text=1 for the
 // plain email body. POST /send: email it to the admin now (any day).
