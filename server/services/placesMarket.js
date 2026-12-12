@@ -146,15 +146,26 @@ async function geocodeSchool(school, apiKey, opts = {}) {
     console.error(`[placesMarket] GEOCODE FAILED for "${school}": ${_fail(r)}`);
     return { coords: null, calls: 1, error: _fail(r) };
   }
-  const p = Array.isArray(r.body.places) ? r.body.places[0] : null;
-  const loc = p && p.location;
-  if (!loc || !Number.isFinite(loc.latitude) || !Number.isFinite(loc.longitude)) {
+  let p = Array.isArray(r.body.places) ? r.body.places[0] : null;
+  let loc = p && p.location;
+  let calls = 1;
+  // Serper's Maps search lists businesses, so a bare city ("Kansas City, MO",
+  // "Washington, D.C.") comes back as an empty answer, not a failure, and
+  // _post never falls through to Google. Ask Google once before giving up.
+  const _has = (l) => l && Number.isFinite(l.latitude) && Number.isFinite(l.longitude);
+  if (!_has(loc) && !opts.googleOnly && require('./serperPlaces').ON()) {
+    const g = await _post(SEARCH_TEXT_URL, { textQuery: String(school).trim(), pageSize: 1 }, apiKey, GEOCODE_MASK, { ...opts, googleOnly: true });
+    calls += 1;
+    if (g.ok) { p = Array.isArray(g.body.places) ? g.body.places[0] : null; loc = p && p.location; }
+    else console.error(`[placesMarket] GEOCODE Google fallback failed for "${school}": ${_fail(g)}`);
+  }
+  if (!_has(loc)) {
     console.error(`[placesMarket] GEOCODE FAILED for "${school}": Places returned no location`);
-    return { coords: null, calls: 1, error: 'no result for that query' };
+    return { coords: null, calls, error: 'no result for that query' };
   }
   const coords = { lat: loc.latitude, lng: loc.longitude };
   _geoCache.set(key, coords);
-  return { coords, calls: 1 };
+  return { coords, calls };
 }
 
 // A New-API place, in the legacy shape the rest of this file (and everything
