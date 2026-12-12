@@ -105,6 +105,13 @@ async function candidates(pool, opts = {}) {
       if (evOf(r).length || skip.has(key(r.brand_name))) continue;
       if (++looked > 80) break;      // database reads only, but bounded
       try { const ev = await SE.forBrand(pool, r.brand_name, opts.athlete); if (ev && ev.ok) r.signing_evidence = ev.evidence; } catch (_) { /* no evidence */ }
+      // Dec 11 2026 (JohnMark: "whatever works best ... 5 quality deals all
+      // the way across the board"): for a library brand, a sourced deal with
+      // ANY college athlete in the last year is reason enough. The comparable-
+      // reach bar above turned away brands that pay athletes, only not ones
+      // this athlete's size. What the pitch says stays true: they signed an
+      // athlete, named, with the source.
+      if (!evOf(r).length) { try { const any = await anyProof(pool, r.brand_name, opts.athlete); if (any.length) r.signing_evidence = any; } catch (_) { /* none */ } }
     }
   }
   rows.sort((a, b) => (evOf(b).length > 0) - (evOf(a).length > 0) || new Date(b.created_at) - new Date(a.created_at));
@@ -127,6 +134,37 @@ async function candidates(pool, opts = {}) {
   return out;
 }
 
+// Sourced proof the brand worked with a college athlete in the last year, at
+// any following: logged NIL deals (never a drafted pro) and public proof it
+// paid an athlete. Same sport first. In the shape services/fitReasons reads.
+async function anyProof(pool, brand, athlete) {
+  const sport = String((athlete && athlete.sport) || '').toLowerCase().trim();
+  const out = [];
+  const deals = (await pool.query(
+    `SELECT athlete_name, followers, sport, school, source, created_at FROM deal_comps
+      WHERE LOWER(btrim(brand)) = LOWER(btrim($1)) AND COALESCE(btrim(source), '') <> ''
+        AND COALESCE(btrim(draft_status), '') = '' AND created_at > NOW() - interval '12 months'
+      ORDER BY (LOWER(sport) = $2) DESC NULLS LAST, created_at DESC LIMIT 2`, [brand, sport]).catch(() => ({ rows: [] }))).rows;
+  for (const d of deals) {
+    out.push({ kind: 'deal', athlete: d.athlete_name || null, followers: d.followers || null, sport: d.sport || null,
+      school: d.school || null, source: d.source, date: d.created_at, sameSport: !!(sport && String(d.sport || '').toLowerCase() === sport), any: true });
+  }
+  if (out.length < 2) {
+    let PB = null; try { PB = require('./payingBrands'); } catch (_) { PB = null; }
+    if (PB) {
+      const paid = (await pool.query(
+        `SELECT athlete, sport, school, source_url, found_at FROM paying_brand_proof
+          WHERE brand_key = $1 AND found_at > NOW() - interval '12 months' ORDER BY found_at DESC LIMIT 2`, [PB.keyOf(brand)])
+        .catch(() => ({ rows: [] }))).rows;
+      for (const d of paid) {
+        out.push({ kind: 'deal', athlete: d.athlete || null, sport: d.sport || null, school: d.school || null,
+          source: d.source_url, date: d.found_at, sameSport: !!(sport && String(d.sport || '').toLowerCase() === sport), any: true });
+      }
+    }
+  }
+  return out.slice(0, 2);
+}
+
 // For the morning report and the admin page: how big the library is today.
 async function size(pool) {
   const r = (await pool.query(
@@ -139,4 +177,4 @@ async function size(pool) {
   return ((r && r.n) || 0) + built;
 }
 
-module.exports = { ON, candidates, size, domainOf, COOLDOWN_DAYS, LOOKBACK_DAYS };
+module.exports = { ON, candidates, size, anyProof, domainOf, COOLDOWN_DAYS, LOOKBACK_DAYS };

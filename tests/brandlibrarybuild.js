@@ -37,6 +37,9 @@ const ok = (n, c, g) => { N++; if (c) console.log('  PASS  ' + n); else { F++; c
   const g = c.find((x) => x.brand_name === 'Good Shake Co');
   ok('the library offers the built brand, with its person', g && g.knownPerson.name === 'Jo Smith' && g.website === 'https://goodshakeco.com', c);
   ok('  with its public proof read for this athlete, for the fit check', g && Array.isArray(g.signingEvidence) && g.signingEvidence.some((e) => e.kind === 'deal'), g);
+  const big = await L.candidates(P, { agentId: 'me2', athleteId: 'a1', athlete: { sport: 'Football', instagram: 5000000 } });
+  const gb = big.find((x) => x.brand_name === 'Good Shake Co');
+  ok('  an athlete far bigger than the brand\'s deals still gets its proof (any college athlete counts)', gb && Array.isArray(gb.signingEvidence) && gb.signingEvidence.length > 0 && gb.signingEvidence[0].any === true, gb);
   await P.query(`INSERT INTO outreach_queue (agent_id, athlete_id, slot, brand_name, brand_key, channel, state) VALUES ('me','a9',1,'Good Shake Co','goodshakeco','email','queued')`);
   ok('  never to an agent who already has that brand', !(await L.candidates(P, { agentId: 'me', athleteId: 'a1' })).some((x) => x.brand_name === 'Good Shake Co'));
   console.log(`\n${N - F}/${N} passed`);
