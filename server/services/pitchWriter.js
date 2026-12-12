@@ -1407,8 +1407,9 @@ This structure comes from agents who send these for a living. Follow it in order
    "I wanted to call your attention to [athlete], [position] on the [team]."
 2. ONE LINE ON WHERE THEY ARE: the ATHLETE block tells you exactly what may be
    said about their existing partnerships. Use its wording. Do not upgrade it.
-3. ONE LINE ON WHAT THEY POST: training, game days, day in the life, whatever
-   the ATHLETE block actually lists. This is what a business is buying.
+3. ONE LINE ON WHAT THEY POST, only when the ATHLETE block has a "Content they
+   make" line, and in its words. When it has none, leave this line out. Never
+   fill it with generic content like training clips or day in the life.
 4. The athlete's Instagram link on its own line, when one is given.
 5. THE ASK, LAST: one question, one sentence, alone on its own line after a
    blank line. Nothing comes after it but your first name.

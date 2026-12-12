@@ -158,8 +158,8 @@ function main() {
     /the pitch will not claim any/.test(job), null);
   ok('  reading it once per athlete, not once per candidate',
     job.indexOf('let partnershipCount = 0;') < job.indexOf('for (const slot of open)'), null);
-  ok('the content line is schedule-free by construction',
-    /function contentThemesOf/.test(job) && /name no date/.test(job), null);
+  ok('the content line is schedule-free, with no generic filler floor',
+    /function contentThemesOf/.test(job) && /NO GENERIC FLOOR/.test(job) && !/day in the life`/.test(job), null);
   ok('both writer call sites get the handle and the themes',
     (job.match(/contentThemes: contentThemesOf/g) || []).length === 2, null);
   ok('AND THE ON-DEMAND PATH GETS THE SAME CONTEXT AS THE NIGHTLY ONE',

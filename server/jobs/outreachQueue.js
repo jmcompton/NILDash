@@ -486,9 +486,12 @@ function contentThemesOf(row, profile) {
   }
   if (r.productWants) bits.push(String(r.productWants).slice(0, 120));
   const sport = r.sport || p.sport;
-  // A generic floor, so the line is never empty. Training and day-in-the-life
-  // are true of essentially every college athlete and name no date.
-  if (!bits.length) return sport ? `training, ${String(sport).toLowerCase()} content, day in the life` : '';
+  // NO GENERIC FLOOR (Dec 12 2026). "Training, football content, day in the
+  // life" went into pitch after pitch and read as filler to the business. With
+  // nothing real to say about their content, the line is left out entirely
+  // (pitchWriter omits "Content they make" when this is empty).
+  void sport;
+  if (!bits.length) return '';
   return bits.join(', ');
 }
 

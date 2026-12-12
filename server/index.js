@@ -6471,6 +6471,27 @@ app.post('/api/admin/brand-library/build', requireAuth, async (req, res) => {
   } catch (e) { res.status(500).json({ error: e.message }); }
 });
 
+// ── READY FOR THE WEEK (services/readiness) ──────────────────────────────────
+// GET: every blocker and every waiting pitch to skip, now. ?text=1 for the
+// plain email body. POST /send: email it to the admin now (any day).
+app.get('/api/admin/readiness', requireAuth, async (req, res) => {
+  try {
+    const user = await store.getUser(_realId(req));
+    if (!user || user.email !== ADMIN_EMAIL) return res.status(403).json({ error: 'Forbidden' });
+    const R = require('./services/readiness');
+    const report = await R.collect(store.pool);
+    if (req.query.text) return res.type('text/plain').send(R.render(report).text);
+    res.json(report);
+  } catch (e) { res.status(500).json({ error: e.message }); }
+});
+app.post('/api/admin/readiness/send', requireAuth, async (req, res) => {
+  try {
+    const user = await store.getUser(_realId(req));
+    if (!user || user.email !== ADMIN_EMAIL) return res.status(403).json({ error: 'Forbidden' });
+    res.json(await require('./services/readiness').runOnce(store.pool, { force: true }));
+  } catch (e) { res.status(500).json({ error: e.message }); }
+});
+
 // ── ONE-TIME ADMIN RUNS OF A DIAGNOSTIC SCRIPT, FROM THE BROWSER ────────────
 // GET /api/admin/scripts/probe-roster-sources[?only=mlb][&restart=1][&text=1]
 // GET /api/admin/scripts/lookup-pro-hitrate[?league=NFL][&noTeam=1][&restart=1][&text=1]
@@ -18063,6 +18084,7 @@ try {
 try { require('./services/fiveKeeper').start(store.pool); } catch (e) { console.error('[five-keeper] failed to start:', e.message); }
 // The brand library, grown every weekday (services/brandLibraryBuilder).
 try { require('./services/brandLibraryBuilder').start(store.pool); } catch (e) { console.error('[brand-library-build] failed to start:', e.message); }
+try { require('./services/readiness').start(store.pool); } catch (e) { console.error('[readiness] failed to start:', e.message); }
 
 // ── Athletes short of five verified emails (services/shortOfFive) ──────────
 // EMAIL_FIVE_ON only: at 5:30am Central, once a day, the admin gets the list
