@@ -65,9 +65,13 @@ function cardFindings(c) {
   const text = [c.brand_name, c.category_key, c.business_category].filter(Boolean).join(' ');
   if (RESTRICTED.test(text)) out.push('restricted category (alcohol, cannabis, vape, betting or similar)');
   if (c.channel === 'email') {
-    const local = c.lane === 'local' || c.market_tier === 'local' || c.market_tier === 'local_named';
-    const t = DM.contactTitleOk(c.contact_title, { owner: local || c.lane === 'pro' });
-    if (c.contact_name && !t.ok) out.push(t.why);
+    // The marketing-title rule is for BRANDS. At a local business the owner,
+    // general manager or partner is the right person, whatever the title says.
+    const brand = c.lane === 'national' || c.lane === 'social' || c.brand_size === 'national' || c.brand_size === 'regional';
+    if (brand) {
+      const t = DM.contactTitleOk(c.contact_title, { owner: c.brand_size === 'regional' });
+      if (c.contact_name && !t.ok) out.push(t.why);
+    }
     if (!c.contact_name) out.push('no named person');
     if (!c.email_verified && !/not confirmed/i.test(String(c.email_label || ''))) out.push('email not verified');
   }
@@ -83,7 +87,7 @@ async function collect(pool) {
       GROUP BY u.id ORDER BY u.name`)).rows;
   const queued = (await pool.query(
     `SELECT id, agent_id, athlete_id, brand_name, category_key, business_category, channel, lane,
-            market_tier, contact_name, contact_title, email_verified, email_label
+            market_tier, brand_size, contact_name, contact_title, email_verified, email_label
        FROM outreach_queue WHERE state = 'queued'`)).rows;
   const byAthlete = new Map();
   for (const c of queued) { if (!byAthlete.has(c.athlete_id)) byAthlete.set(c.athlete_id, []); byAthlete.get(c.athlete_id).push(c); }
@@ -100,7 +104,7 @@ async function collect(pool) {
       if (f.held) { report.totals.held++; continue; }
       const cards = byAthlete.get(a.id) || [];
       const bad = [];
-      for (const c of cards) { const why = cardFindings(c); if (why.length) bad.push({ cardId: c.id, brand: c.brand_name, why }); }
+      for (const c of cards) { const why = cardFindings(c); if (why.length) bad.push({ cardId: c.id, brand: c.brand_name, lane: c.lane || null, why }); }
       const waiting = cards.length;
       if (!f.findings.length && !bad.length) continue;
       for (const x of f.findings) { if (x.level === 'blocker') report.totals.blockers++; else report.totals.warns++; }

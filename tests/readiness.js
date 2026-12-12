@@ -36,6 +36,7 @@ const ok = (n, c, g) => { N++; if (c) console.log('  PASS  ' + n); else { F++; c
   await card('ag-good', 'a-ok', 2, 'MFUSED Vape', { cat: 'vape' });
   await card('ag-good', 'a-ok', 3, 'Omorpho', { title: 'Head of Finance and Strategy' });
   await card('ag-good', 'a-ok', 4, 'Corner Diner', { lane: 'local', title: 'Owner' });
+  await card('ag-good', 'a-ok', 6, 'Law Office', { lane: 'local', title: 'Personal Injury Attorney' });
   await card('ag-good', 'a-ok', 5, 'Ghost Co', { verified: false });
 
   const r = await R.collect(P);
@@ -57,6 +58,7 @@ const ok = (n, c, g) => { N++; if (c) console.log('  PASS  ' + n); else { F++; c
   ok('  a finance contact at a brand is named to skip', skips.includes('Omorpho'), skips);
   ok('  an unverified address is named to skip', skips.includes('Ghost Co'), skips);
   ok('  a local owner and a partnerships lead pass', !skips.includes('Corner Diner') && !skips.includes('Fine Brand'), skips);
+  ok('  the title rule is for brands only, never a local business', !skips.includes('Law Office'), skips);
   ok('  the ready athlete itself has no profile findings', okA && okA.findings.length === 0, okA);
   const m = R.render(r);
   ok('the email leads with the counts and lists each agent', /blocker\(s\)/.test(m.text) && /== Good Agent/.test(m.text) && /skip MFUSED Vape/.test(m.text), m.text.slice(0, 400));
