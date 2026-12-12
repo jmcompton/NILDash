@@ -1054,6 +1054,8 @@ async function isManagedAgent(pool, agentId) {
 // refuses, and a suggested offer where none is shown. -> { retired, offersCleared }
 // How many times one fill may ask for social-media brands once a small market is spent.
 const SOCIAL_ROUNDS = 3;
+// Asks of the brand library per fill (services/brandLibrary), after the social side.
+const LIBRARY_ROUNDS = parseInt(process.env.BRAND_LIBRARY_ROUNDS, 10) || 3;
 async function retireMisfits(pool, { agentId, athleteId, localOnly, allowNational, noOffer, sport, gender }) {
   const PF = require('../services/poorFit');
   const rows = (await pool.query(
@@ -1908,8 +1910,11 @@ async function _fillAthlete(pool, ctx, nightFaults) {
       }
     }
     // Every local source is spent and the athlete is still short: the social
-    // side (below), before the night gives up.
-    return socialFallback();
+    // side (below), then the brand library (services/brandLibrary), before the
+    // night gives up.
+    const _social = await socialFallback();
+    if (_social.length) return _social;
+    return libraryFallback();
   }
 
   // ── A SMALL TOWN THAT RAN OUT (Dec 7 2026) ───────────────────────────────
@@ -1951,6 +1956,40 @@ async function _fillAthlete(pool, ctx, nightFaults) {
       if (got.length) say(`${athleteName}: ${got.length} social-media brands to try (${got.slice(0, 6).map((t) => t.brand_name).join(', ')}${got.length > 6 ? ', …' : ''})`);
       return got;
     } catch (e) { console.error('[queue/social-fallback]', e.message); return []; }
+  }
+
+  // ── THE BRAND LIBRARY: THE LAST PLACE AN OPEN SEAT GOES (Dec 11 2026) ─────
+  // JohnMark: "not everyone had 5 pitches. I don't like that at all." When the
+  // local market, the picker's brands and the social side are all spent, the
+  // open seats go to brands that have already given us a named marketing or
+  // partnerships person whose address verified (services/brandLibrary). Every
+  // rule the brand lanes keep still applies to each one; the address is
+  // verified again before the card is placed. For every athlete: college, high
+  // school (the compliance screen rules on age) and pro.
+  let _libraryRounds = 0;
+  async function libraryFallback() {
+    if (!_mix || dry || _retrying || _libraryRounds >= LIBRARY_ROUNDS) return [];
+    if (!require('../services/brandLibrary').ON()) return [];
+    const openLocal = _mix.quota.local - _mix.placed.local;
+    if (mixSeats().national <= 0) {
+      if (openLocal <= 0) return [];
+      _mix.quota.local -= openLocal; _mix.quota.national += openLocal;
+      if (_mix.seats) { _mix.seats.local -= openLocal; _mix.seats.national = (_mix.seats.national || 0) + openLocal; }
+      _mix.libraryFallback = { seats: openLocal, from: _mix.tier };
+      if (!_proAthlete) _mix.tier = 'local_named';     // brand seats that take a named brand of any size
+      say(`${athleteName}: every other source is spent with ${openLocal} seat(s) open; going to the brand library`);
+    }
+    _libraryRounds++;
+    try {
+      const held = (await pool.query(`SELECT DISTINCT brand_name FROM outreach_queue WHERE athlete_id = $1`, [athleteId]).catch(() => ({ rows: [] }))).rows.map((r) => r.brand_name).filter(Boolean);
+      const got = (await require('../services/brandLibrary').candidates(pool, {
+        agentId, athleteId, exclude: [...held, ...knownBrands, ...(await _triedAll())], limit: 12,
+      })).filter((c) => !knownBrands.has(bk(c.brand_name)));
+      for (const c of got) knownBrands.add(bk(c.brand_name));
+      if (got.length) say(`${athleteName}: ${got.length} brands from the library to try (${got.slice(0, 6).map((t) => t.brand_name).join(', ')}${got.length > 6 ? ', …' : ''})`);
+      else say(`${athleteName}: the brand library has nothing new for this athlete tonight`);
+      return got;
+    } catch (e) { console.error('[queue/brand-library]', e.message); return []; }
   }
 
   // ── AN EMPTY BRAND SEAT NEVER LEAVES THE ATHLETE SHORT (MARKET_MIX_ON) ────
@@ -2487,7 +2526,13 @@ async function _fillAthlete(pool, ctx, nightFaults) {
           tried.push({ brand: cand.brand_name, result: 'skipped', reason: Claims.RESEARCHED_TONIGHT_REASON, lane: cand.lane, places: { found: false }, risk: 'normal' });
           continue;
         }
-        if (NAME_REQUIRED) {
+        // A library brand (services/brandLibrary) already has its person: the
+        // one whose address verified before. No search; the address is still
+        // verified again below, and the title is still checked.
+        if (NAME_REQUIRED && cand.knownPerson && cand.knownPerson.name) {
+          pperson = { ...cand.knownPerson };
+          say(`${cand.brand_name}: ${pperson.name} (${pperson.title || 'no title'}) from the brand library, no search spent`);
+        } else if (NAME_REQUIRED) {
           try {
             pperson = await finalNameFor(cand.brand_name, '', { agentId, athleteId, say, order: (proLane || cand.agentTarget) ? PL.PRO_QUERY_ORDER : null,
               // EVERY social and national brand: its founder, CEO or corporate

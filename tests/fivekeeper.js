@@ -37,6 +37,21 @@ const ok = (n, c, g) => { N++; if (c) console.log('  PASS  ' + n); else { F++; c
   const t2 = await K.tick(P, { now: wed10 + 30 * 60000, fill, force: true, perTick: 4 });
   ok('  an athlete whose top-up found nothing rests a few hours; the others go round', !calls.includes('a-pay') && calls.includes('a-man') && calls.includes('a-free'), calls);
   ok('outside the window nothing runs', (await K.tick(P, { now: Date.parse('2026-12-12T16:00:00Z'), fill })).skipped === 'outside the day window');
+  // Dec 11 2026: on by default, under a daily budget.
+  delete process.env.FIVE_KEEPER_ON;
+  ok('on unless FIVE_KEEPER_ON=off', K.ON() && (process.env.FIVE_KEEPER_ON = 'off', !K.ON()));
+  delete process.env.FIVE_KEEPER_ON;
+  K._reset(); calls.length = 0;
+  const over = await K.tick(P, { now: wed10 + 4 * 3600000, fill, force: true, spent: async () => K.DAILY_USD + 0.01 });
+  ok('the day\'s budget spent: nothing runs', calls.length === 0 && /budget is spent/.test(over.skipped || ''), over);
+  K._reset(); calls.length = 0;
+  let spend = 0;
+  const mid = await K.tick(P, { now: wed10 + 4 * 3600000, perTick: 4, force: true, spent: async () => spend,
+    fill: async (p, ag, at) => { calls.push(at); spend = K.DAILY_USD; return { filled: 1 }; } });
+  ok('  and a tick stops when one fill spends it', calls.length === 1 && mid.budget, { calls, mid });
+  await P.query(`INSERT INTO ai_call_ledger (site, model, est_usd, at) VALUES ('x','deepseek',1.25, NOW())`).catch((e) => console.log('ledger insert', e.message));
+  const s1 = await K.spentSinceWindow(P, Date.now());
+  ok('  spend is read from the AI ledger since the window opened', typeof s1 === 'number' && (s1 >= 1.25 || require(REPO + 'server/services/fiveKeeper').central(Date.now()).hour < 7), s1);
   console.log(`\n${N - F}/${N} passed`);
   await P.end(); process.exit(F ? 1 : 0);
 })().catch((e) => { console.error('THREW', e); process.exit(1); });
