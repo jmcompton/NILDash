@@ -2313,7 +2313,11 @@ async function _fillAthlete(pool, ctx, nightFaults) {
       // ── VARIETY, BEFORE ANYTHING IS SPENT (EMAIL_SMART_PICK) ──────────────
       // A pro's brand seats take only a brand named for them (services/proBrands),
       // never a college ambassador programme from the index.
-      if ((_proAthlete || _namedTargets) && (cand.lane === 'social' || cand.lane === 'national') && !cand.agentTarget) {
+      // A brand from the library (services/brandLibrary) is the exception: it
+      // is a brand with a reached marketing lead, offered only when every
+      // other source is spent, and it was skipped here without a word
+      // (Cameron Schmidt and Cayden Kubler, Dec 11 2026).
+      if ((_proAthlete || _namedTargets) && (cand.lane === 'social' || cand.lane === 'national') && !cand.agentTarget && cand.pool !== 'library') {
         tried.push({ brand: cand.brand_name, result: 'skipped', stage: 'fit', reason: 'not a brand named for this pro', lane: cand.lane, places: { found: false }, risk: 'normal' });
         continue;
       }
