@@ -24228,16 +24228,29 @@ document.addEventListener("DOMContentLoaded", function () {
 </script>
 <script>
 (function () {
-  // On a phone the pitches come first; Pitch a brand sits under them.
+  // On a phone or a tablet the pitches come first; Pitch a brand sits under
+  // them. Dec 11 2026: on an iPad the stats and Pitch a brand filled the whole
+  // screen and the pitches started below it, so there seemed to be no way to
+  // send. A touch screen of any width counts as a tablet here.
+  var Q = '(max-width:1024px), (pointer: coarse)';
   function place() {
     var card = document.getElementById('br-card'), home = document.getElementById('view-home'), panel = document.getElementById('home-panel');
     if (!card || !home || !panel) return;
-    var phone = window.matchMedia && window.matchMedia('(max-width:640px)').matches;
-    if (phone && card.previousElementSibling !== panel) panel.parentNode.insertBefore(card, panel.nextSibling);
-    if (!phone && card.nextElementSibling && card.nextElementSibling.id !== 'home-news') { var news = document.getElementById('home-news'); if (news) news.parentNode.insertBefore(card, news); }
+    var phone = window.matchMedia && window.matchMedia(Q).matches;
+    var tabs = document.getElementById('home-tabs'), news = document.getElementById('home-news');
+    var par = panel.parentNode;
+    if (phone) {
+      // The athlete tabs and their pitches, then replies, then Pitch a brand.
+      if (news && news.parentNode === par) par.insertBefore(news, panel.nextSibling);
+      par.insertBefore(card, (news && news.parentNode === par ? news : panel).nextSibling);
+    } else if (tabs && tabs.parentNode === par) {
+      // A desk: Pitch a brand, replies, then the athlete tabs (the page as written).
+      par.insertBefore(card, tabs);
+      if (news && news.parentNode === par) par.insertBefore(news, tabs);
+    }
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', place); else place();
-  try { window.matchMedia('(max-width:640px)').addEventListener('change', place); } catch (e) {}
+  try { window.matchMedia(Q).addEventListener('change', place); } catch (e) {}
 })();
 </script>
 </body>

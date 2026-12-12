@@ -185,6 +185,11 @@ function naStyles() {
     // Full width, and the page does not shift because there is nowhere to shift to.
     // The tab stays pinned to the right edge ON TOP of the panel rather than riding to
     // the far left: it is the only way to close, so it must stay where a thumb is.
+    // On a touch screen of any size the closed tab is just the mark: on an iPad
+    // the full label sat on a pitch's Skip button.
+    '@media (pointer: coarse){',
+    '  body:not(.na-open) #na-tab > span:nth-child(2), body:not(.na-open) #na-tab .na-chev{display:none;}',
+    '  body:not(.na-open) #na-tab{padding:8px;bottom:88px;}}',
     '@media (max-width:' + NA_MOBILE + 'px){',
     '  #na-panel{width:100vw;}',
     // Closed, the tab is just the mark: the full label sat on top of buttons and
@@ -839,7 +844,11 @@ async function naStart(autoOpenAllowed) {
   // put the assistant over the entire app on sign-in, with the only way out a
   // tab at the bottom corner: the app read as broken on mobile. On a phone it
   // opens only when the agent taps the tab.
-  var eager = !NA.onboarding && autoOpenAllowed && NA.autoOpen && !sessionStorage.getItem(NA_SESSION_KEY) && window.innerWidth > NA_MOBILE;
+  // A TABLET TOO (Dec 11 2026, JohnMark on an iPad): opened by itself the panel
+  // took a third of the screen and pushed the day's pitches out of sight. It
+  // opens by itself only on a wide screen with a mouse; elsewhere, on a tap.
+  var _touch = false; try { _touch = window.matchMedia('(pointer: coarse)').matches; } catch (_) {}
+  var eager = !NA.onboarding && autoOpenAllowed && NA.autoOpen && !sessionStorage.getItem(NA_SESSION_KEY) && window.innerWidth >= 1400 && !_touch;
   if (eager) {
     try { sessionStorage.setItem(NA_SESSION_KEY, '1'); } catch (_) {}
     naOpen();
