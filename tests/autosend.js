@@ -351,6 +351,26 @@ async function main() {
   const pd2 = makeDeps({ batches: { 'as-pil': [{ id: 'p3', athleteId: 'ath-ok', brand: 'B3' }] } });
   const tp2 = await AS.tick(P(), { now: CT('2026-11-03', 10, 30), deps: pd2.deps });
   ok('switched off: nothing runs', offp.pilot === false && tp2.skipped === 'AUTO_SEND_ON is off' && !pd2.calls.built.length, tp2);
+  // ── STAGGERED, AND AN EARLIER START ───────────────────────────────────
+  const t0 = CT('2026-11-02', 9, 0).getTime();   // 8:00 Central (CST)
+  const times = AS.staggerTimes(20, t0, { rand: () => 0.5 });
+  const gaps = times.slice(1).map((t, i) => (t - times[i]) / 60000);
+  ok('20 pitches are spread out, the first at once', times[0].getTime() === t0 && gaps.every((g) => g >= 4 && g <= 25), gaps);
+  ok('  and the last still goes the same afternoon', AS.central(times[19]).minutes <= 15 * 60 + 30, AS.central(times[19]));
+  const lateT = AS.staggerTimes(20, CT('2026-11-02', 15, 0).getTime(), { rand: () => 0.5 });
+  ok('  a late batch is squeezed, never closer than 4 minutes', lateT.slice(1).every((t, i) => (t - lateT[i]) >= 4 * 60000));
+  await AS.setPilot(P(), 'as-pil', { on: true, startCentral: 8 * 60 }, dm.deps);
+  const ed = makeDeps({ batches: { 'as-pil': [{ id: 'e1', athleteId: 'ath-ok', athleteName: 'Ok Athlete', brand: 'E1' }, { id: 'e2', athleteId: 'ath-ok', athleteName: 'Ok Athlete', brand: 'E2' }] } });
+  let staggered = null;
+  ed.deps.stagger = async (order) => { staggered = order; };
+  const te = await AS.tick(P(), { now: CT('2026-11-04', 9, 5), deps: ed.deps });   // 8:05 Central = 9:05 Eastern
+  ok('a 9:00 Eastern start runs at 8:05 Central', !te.skipped && ed.calls.built.includes('as-pil'), te);
+  ok('  and the approved batch is handed to the stagger in order', Array.isArray(staggered) && staggered.join() === 'e1,e2', staggered);
+  const ed2 = makeDeps({ batches: { 'as-ann': [{ id: 'z1', athleteId: 'x', brand: 'Z' }] } });
+  process.env.AUTO_SEND_ON = 'true';
+  await AS.tick(P(), { now: CT('2026-11-05', 9, 5), deps: ed2.deps });
+  ok('  everyone else still waits for 9:00 Central', !ed2.calls.built.includes('as-ann'), ed2.calls.built);
+  await AS.setPilot(P(), 'as-pil', { on: false });
   if (savedOn !== undefined) process.env.AUTO_SEND_ON = savedOn;
 
   console.log(OUT.join('\n'));

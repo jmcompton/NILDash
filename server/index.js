@@ -6482,6 +6482,8 @@ app.post('/api/admin/auto-send-pilot', requireAuth, async (req, res) => {
     if (!b.agentId) return res.status(400).json({ error: 'agentId is required' });
     res.json(await require('./services/autoSend').setPilot(store.pool, String(b.agentId), {
       on: b.on === undefined ? undefined : !!b.on, dailyCap: b.dailyCap,
+      // startEastern "9:00" -> Central minutes (the two zones are always an hour apart).
+      startCentral: b.startEastern ? (() => { const [h, m] = String(b.startEastern).split(':').map((x) => parseInt(x, 10)); return (h - 1) * 60 + (m || 0); })() : b.startCentral,
       reviewFirst: Array.isArray(b.reviewFirst) ? b.reviewFirst.map(String) : [],
       reviewOff: Array.isArray(b.reviewOff) ? b.reviewOff.map(String) : [] }));
   } catch (e) { res.status(500).json({ error: e.message }); }

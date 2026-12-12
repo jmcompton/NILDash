@@ -75,6 +75,7 @@ function ensureTables(pool) {
     await pool.query(`ALTER TABLE users ADD COLUMN IF NOT EXISTS auto_send_token TEXT`);
     await pool.query(`ALTER TABLE users ADD COLUMN IF NOT EXISTS auto_send_invited_at TIMESTAMPTZ`);
     await pool.query(`ALTER TABLE users ADD COLUMN IF NOT EXISTS auto_send_pilot BOOLEAN NOT NULL DEFAULT FALSE`);
+    await pool.query(`ALTER TABLE users ADD COLUMN IF NOT EXISTS auto_send_start INTEGER`);
     await pool.query(`CREATE TABLE IF NOT EXISTS auto_send_runs (
       agent_id TEXT NOT NULL, run_date DATE NOT NULL, started_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), finished_at TIMESTAMPTZ,
       approved INTEGER NOT NULL DEFAULT 0, offered INTEGER NOT NULL DEFAULT 0, note TEXT, detail JSONB,
@@ -284,6 +285,41 @@ async function statusOf(pool, ids) {
 
 // ── ONE AGENT'S MORNING ─────────────────────────────────────────────────────
 // deps.buildBatch / approveBatch / mailbox / senderAddress stand in for tests.
+// ── STAGGERED, NOT A BURST (Dec 12 2026) ────────────────────────────────────
+// Twenty pitches leaving one mailbox in ten minutes looks like a blast to
+// Gmail and Outlook, and a blast is what lands in spam. The morning's batch is
+// spread across the day instead: the first goes at once, each next one a
+// random 12 to 25 minutes later, squeezed to fit before SPREAD_UNTIL Central
+// when the batch is large. closerRelease sends nothing before its time.
+const SPREAD_UNTIL = 15 * 60 + 30;                 // 3:30pm Central, 4:30 Eastern
+const GAP_MIN_MS = 12 * 60 * 1000;
+const GAP_MAX_MS = 25 * 60 * 1000;
+function staggerTimes(n, nowMs, { rand = Math.random, untilMin = SPREAD_UNTIL } = {}) {
+  const out = [];
+  if (n < 1) return out;
+  const nowMin = central(nowMs).minutes;
+  const roomMs = Math.max(0, (untilMin - nowMin) * 60 * 1000);
+  // Squeeze the gaps so the last one still lands inside the day, but never
+  // closer than four minutes apart.
+  const fit = n > 1 ? roomMs / (n - 1) : GAP_MAX_MS;
+  const hi = Math.max(4 * 60 * 1000, Math.min(GAP_MAX_MS, fit));
+  const lo = Math.max(4 * 60 * 1000, Math.min(GAP_MIN_MS, hi * 0.6));
+  let t = nowMs;
+  for (let i = 0; i < n; i++) {
+    out.push(new Date(t));
+    t += lo + (hi - lo) * rand();
+  }
+  return out;
+}
+async function stagger(pool, ids, nowMs, deps = {}) {
+  const times = staggerTimes(ids.length, nowMs, deps);
+  for (let i = 0; i < ids.length; i++) {
+    await pool.query(`UPDATE outreach_logs SET scheduled_send_at = $2, updated_at = NOW()
+                       WHERE id = $1 AND status = 'approved' AND sent_at IS NULL`, [ids[i], times[i]]);
+  }
+  return times;
+}
+
 async function runAgent(pool, agent, { date, deps = {} } = {}) {
   // Claimed only while the switch is still on: an agent who turns it off after
   // the tick picked them is not sent for.
@@ -343,7 +379,12 @@ async function runAgent(pool, agent, { date, deps = {} } = {}) {
     const toOf = (x) => (x.to && typeof x.to === 'object') ? (x.to.name || null) : (x.to || null);
     const list = items.filter((x) => ids.has(String(x.id))).map((x) => ({ id: String(x.id), athleteName: x.athleteName, brand: x.brand, to: toOf(x) }));
     await finish(approved, items.length, r && (r.note || (r.blocked ? 'blocked' : null)), { items: list, waiting });
-    if (approved > 0) { try { require('../jobs/closerRelease').kick(); } catch (_) { /* the release tick will find them */ } }
+    if (approved > 0) {
+      const order = list.map((x) => x.id);
+      try { await (deps.stagger ? deps.stagger(order) : stagger(pool, order, deps.now ? new Date(deps.now).getTime() : Date.now())); }
+      catch (e) { console.error('[auto-send] stagger failed, sending at the queue pace:', e.message); }
+      try { require('../jobs/closerRelease').kick(); } catch (_) { /* the release tick will find them */ }
+    }
     return { agentId: agent.id, approved, offered: items.length, waiting: waiting.length };
   } catch (e) {
     await finish(0, 0, 'failed: ' + String(e.message || e).slice(0, 200)).catch(() => {});
@@ -487,15 +528,21 @@ async function tick(pool, { now, force = false, deps = {} } = {}) {
   try {
     const noted = await notes(pool, { now, deps }).catch((e) => { console.error('[auto-send] notes:', e.message); return []; });
     const c = central(now);
-    if (!force && (['Sat', 'Sun'].includes(c.weekday) || c.minutes < SEND_AT() || c.minutes >= SEND_UNTIL)) return { skipped: 'not the window', notes: noted };
+    // An agent can start earlier than the default (users.auto_send_start,
+    // Central minutes): Zane's 9:00 Eastern is 8:00 Central.
+    const early = (await pool.query(`SELECT MIN(auto_send_start)::int AS m FROM users WHERE auto_send_start IS NOT NULL AND archived IS NOT TRUE
+        AND ${ON() ? ELIGIBLE : 'auto_send_pilot = TRUE'}`).catch(() => ({ rows: [{}] }))).rows[0].m;
+    const opens = Math.min(SEND_AT(), Number.isFinite(early) ? Math.max(6 * 60, early) : SEND_AT());
+    if (!force && (['Sat', 'Sun'].includes(c.weekday) || c.minutes < opens || c.minutes >= SEND_UNTIL)) return { skipped: 'not the window', notes: noted };
     const agents = (await pool.query(
       `SELECT id, name, email, sign_first_name FROM users
         WHERE archived IS NOT TRUE AND role IN ('agent', 'admin')
           AND ${ON() ? ELIGIBLE : 'auto_send_pilot = TRUE'}
+          AND (${force ? 'TRUE' : 'COALESCE(auto_send_start, $2) <= $3'})
           AND NOT EXISTS (SELECT 1 FROM auto_send_runs r WHERE r.agent_id = users.id AND r.run_date = $1)
-        ORDER BY id`, [c.date])).rows;
+        ORDER BY id`, force ? [c.date] : [c.date, SEND_AT(), c.minutes])).rows;
     const out = [];
-    for (const a of agents) out.push(await runAgent(pool, a, { date: c.date, deps }));
+    for (const a of agents) out.push(await runAgent(pool, a, { date: c.date, deps: { now, ...deps } }));
     return { date: c.date, agents: out, notes: noted };
   } finally { _running = false; }
 }
@@ -510,7 +557,7 @@ function start(pool) {
 }
 
 // The founder's switch for the pilot. -> { ok, pilot, dailyCap, reviewFirst, missing }
-async function setPilot(pool, agentId, { on, dailyCap, reviewFirst, reviewOff } = {}, deps = {}) {
+async function setPilot(pool, agentId, { on, dailyCap, reviewFirst, reviewOff, startCentral } = {}, deps = {}) {
   await ensureTables(pool);
   if (on) {
     const missing = await missingFor(pool, agentId, deps);
@@ -523,16 +570,22 @@ async function setPilot(pool, agentId, { on, dailyCap, reviewFirst, reviewOff } 
     const n = parseInt(dailyCap, 10);
     await pool.query(`UPDATE users SET daily_email_cap = $2 WHERE id = $1`, [agentId, Number.isFinite(n) && n > 0 ? Math.min(n, 500) : null]);
   }
+  if (startCentral !== undefined) {
+    const m = startCentral === null ? null : parseInt(startCentral, 10);
+    await pool.query(`UPDATE users SET auto_send_start = $2 WHERE id = $1`, [agentId, Number.isFinite(m) ? Math.max(6 * 60, Math.min(14 * 60, m)) : null]);
+  }
   for (const id of (reviewFirst || [])) {
     await pool.query(`UPDATE athletes SET data = jsonb_set(COALESCE(data, '{}'::jsonb), '{reviewFirst}', 'true'::jsonb) WHERE id = $1 AND agent_id = $2`, [id, agentId]);
   }
   for (const id of (reviewOff || [])) {
     await pool.query(`UPDATE athletes SET data = data - 'reviewFirst' WHERE id = $1 AND agent_id = $2`, [id, agentId]);
   }
-  const u = (await pool.query(`SELECT auto_send_pilot, daily_email_cap FROM users WHERE id = $1`, [agentId])).rows[0] || {};
+  const u = (await pool.query(`SELECT auto_send_pilot, daily_email_cap, auto_send_start FROM users WHERE id = $1`, [agentId])).rows[0] || {};
   const rf = (await pool.query(`SELECT id, data->>'name' AS name FROM athletes WHERE agent_id = $1 AND (data->>'reviewFirst') = 'true'`, [agentId])).rows;
-  return { ok: true, pilot: !!u.auto_send_pilot, dailyCap: u.daily_email_cap || null, reviewFirst: rf };
+  const st = Number.isFinite(u.auto_send_start) ? u.auto_send_start : SEND_AT();
+  const fmt = (m) => `${((Math.floor(m / 60) + 11) % 12) + 1}:${String(m % 60).padStart(2, '0')} ${m < 720 ? 'am' : 'pm'}`;
+  return { ok: true, pilot: !!u.auto_send_pilot, dailyCap: u.daily_email_cap || null, starts: `${fmt(st)} Central, ${fmt(st + 60)} Eastern`, reviewFirst: rf };
 }
 
-module.exports = { setPilot, ELIGIBLE, ON, SEND_AT, ensureTables, status, set, missingFor, noteFor, runAgent, notes, statusOf, tick, start, central,
+module.exports = { setPilot, ELIGIBLE, staggerTimes, stagger, ON, SEND_AT, ensureTables, status, set, missingFor, noteFor, runAgent, notes, statusOf, tick, start, central,
   tokenFor, offerUrl, offUrlFor, byToken, page, NOTE_AFTER_MS, inviteFor, inviteList, invite };
