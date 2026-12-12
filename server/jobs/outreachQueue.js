@@ -1983,7 +1983,7 @@ async function _fillAthlete(pool, ctx, nightFaults) {
     try {
       const held = (await pool.query(`SELECT DISTINCT brand_name FROM outreach_queue WHERE athlete_id = $1`, [athleteId]).catch(() => ({ rows: [] }))).rows.map((r) => r.brand_name).filter(Boolean);
       const got = (await require('../services/brandLibrary').candidates(pool, {
-        agentId, athleteId, exclude: [...held, ...knownBrands, ...(await _triedAll())], limit: 12,
+        agentId, athleteId, athlete: _fitAthlete, exclude: [...held, ...knownBrands, ...(await _triedAll())], limit: 12,
       })).filter((c) => !knownBrands.has(bk(c.brand_name)));
       for (const c of got) knownBrands.add(bk(c.brand_name));
       if (got.length) say(`${athleteName}: ${got.length} brands from the library to try (${got.slice(0, 6).map((t) => t.brand_name).join(', ')}${got.length > 6 ? ', …' : ''})`);
@@ -4368,7 +4368,7 @@ async function status(pool) {
   return r.rows;
 }
 
-module.exports = { contactTaken, NEVER_PITCH, NEVER_BRANDS,
+module.exports = { contactTaken, NEVER_PITCH, NEVER_BRANDS, finalNameFor,
   run, fillAgent, fillAthlete, fillOnDemand, regionForAthlete, claimNight, candidatesFor, applyFaultRule,
   athleteState, recordAttempt, releasePause, expireStaleCards,
   insertCard, slotStillOpen, SLOT_TAKEN_REASON, NAME_REQUIRED, textToParagraphs, inactiveSkip, INACTIVE_AFTER_DAYS, unworkedSkip, UNWORKED_DAYS,

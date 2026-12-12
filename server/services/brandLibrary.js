@@ -71,18 +71,49 @@ async function candidates(pool, opts = {}) {
     [String(LOOKBACK_DAYS), String(opts.athleteId || ''), String(opts.agentId || ''), String(COOLDOWN_DAYS)]).catch((e) => {
       console.error('[brand-library] read failed: ' + e.message); return { rows: [] };
     })).rows;
+  // THE BUILT LIBRARY (services/brandLibraryBuilder): brands with public proof
+  // they work with athletes, whose marketing or partnerships lead verified.
+  let built = [];
+  try { built = await require('./brandLibraryBuilder').verified(pool, { days: LOOKBACK_DAYS }); } catch (_) { built = []; }
+  const taken = new Set();
+  if (built.length) {
+    const mine = (await pool.query(`SELECT DISTINCT regexp_replace(lower(brand_name), '[^a-z0-9]', '', 'g') AS k FROM outreach_queue WHERE agent_id = $1`,
+      [String(opts.agentId || '')]).catch(() => ({ rows: [] }))).rows.map((r) => r.k);
+    for (const k of mine) taken.add(k);
+    const cooled = new Set((await pool.query(`SELECT DISTINCT lower(sent_to_email) AS e FROM outreach_logs WHERE sent_at > NOW() - ($1 || ' days')::interval AND sent_to_email = ANY($2::text[])`,
+      [String(COOLDOWN_DAYS), built.map((r) => String(r.email || '').toLowerCase())]).catch(() => ({ rows: [] }))).rows.map((r) => r.e));
+    for (const r of built) {
+      if (taken.has(key(r.brand_name)) || cooled.has(String(r.email || '').toLowerCase())) continue;
+      rows.push({ brand_name: r.brand_name, contact_name: r.contact_name, contact_title: r.contact_title, email: r.email,
+        business_category: r.category, brand_size: 'national', lane: 'national', created_at: r.verified_at, signing_evidence: null, built: true,
+        website: r.website });
+    }
+  }
   const out = [];
   // The fill only places a brand card that states WHY this athlete fits, from
   // researched facts (services/fitReasons): the evidence that put the brand in
-  // front of the first athlete (athletes it signed, its program) goes with it.
-  // Brands carrying evidence first, then newest first, so a contact confirmed
-  // this week is tried before one from the summer.
+  // front of the first athlete (athletes it signed, its program) goes with it,
+  // and the brand's own public proof is read for THIS athlete (services/
+  // signingEvidence, database reads only). Brands carrying evidence first,
+  // then newest first.
   const evOf = (r) => { const e = r.signing_evidence; return Array.isArray(e) ? e : (e && Array.isArray(e.items) ? e.items : []); };
+  if (opts.athlete) {
+    const SE = require('./signingEvidence');
+    rows.sort((a, b) => new Date(b.created_at) - new Date(a.created_at));
+    let looked = 0;
+    for (const r of rows) {
+      if (evOf(r).length || skip.has(key(r.brand_name))) continue;
+      if (++looked > 80) break;      // database reads only, but bounded
+      try { const ev = await SE.forBrand(pool, r.brand_name, opts.athlete); if (ev && ev.ok) r.signing_evidence = ev.evidence; } catch (_) { /* no evidence */ }
+    }
+  }
   rows.sort((a, b) => (evOf(b).length > 0) - (evOf(a).length > 0) || new Date(b.created_at) - new Date(a.created_at));
+  const seen = new Set();
   for (const r of rows) {
     const k = key(r.brand_name);
-    if (!k || skip.has(k)) continue;
-    const dom = domainOf(r.email);
+    if (!k || skip.has(k) || seen.has(k)) continue;
+    seen.add(k);
+    const dom = r.website ? String(r.website).replace(/^https?:\/\//, '').replace(/\/.*$/, '') : domainOf(r.email);
     out.push({
       brand_key: k, brand_name: r.brand_name, lane: 'national', pool: 'library',
       brandSize: r.brand_size === 'regional' ? 'regional' : 'national',
@@ -103,7 +134,9 @@ async function size(pool) {
        FROM outreach_queue WHERE channel = 'email' AND email_verified IS TRUE
         AND COALESCE(contact_name, '') <> '' AND (lane IN ('national', 'social') OR brand_size IN ('national', 'regional'))
         AND created_at > NOW() - ($1 || ' days')::interval`, [String(LOOKBACK_DAYS)]).catch(() => ({ rows: [{ n: 0 }] }))).rows[0];
-  return (r && r.n) || 0;
+  let built = 0;
+  try { built = (await require('./brandLibraryBuilder').verified(pool, { days: LOOKBACK_DAYS })).length; } catch (_) { built = 0; }
+  return ((r && r.n) || 0) + built;
 }
 
 module.exports = { ON, candidates, size, domainOf, COOLDOWN_DAYS, LOOKBACK_DAYS };

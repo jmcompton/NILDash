@@ -6446,6 +6446,31 @@ app.post('/api/admin/social-brands/reverify', async (req, res) => {
   } catch (e) { res.status(500).json({ error: e.message }); }
 });
 
+// ── THE BRAND LIBRARY (services/brandLibrary, brandLibraryBuilder) ─────────
+// GET: how big it is. POST /build {limit}: grow it now (in the background).
+app.get('/api/admin/brand-library', requireAuth, async (req, res) => {
+  try {
+    const user = await store.getUser(_realId(req));
+    if (!user || user.email !== ADMIN_EMAIL) return res.status(403).json({ error: 'Forbidden' });
+    const B = require('./services/brandLibraryBuilder');
+    res.json({ built: await B.summary(store.pool), fromCards: await require('./services/brandLibrary').size(store.pool),
+      last: _libraryBuild || null });
+  } catch (e) { res.status(500).json({ error: e.message }); }
+});
+let _libraryBuild = null;
+app.post('/api/admin/brand-library/build', requireAuth, async (req, res) => {
+  try {
+    const user = await store.getUser(_realId(req));
+    if (!user || user.email !== ADMIN_EMAIL) return res.status(403).json({ error: 'Forbidden' });
+    const limit = Math.max(1, Math.min(60, parseInt((req.body || {}).limit, 10) || 20));
+    _libraryBuild = { startedAt: new Date(), running: true, limit };
+    require('./services/brandLibraryBuilder').build(store.pool, { limit })
+      .then((r) => { _libraryBuild = { ..._libraryBuild, running: false, finishedAt: new Date(), result: r }; })
+      .catch((e) => { _libraryBuild = { ..._libraryBuild, running: false, error: e.message }; });
+    res.json({ started: true, limit });
+  } catch (e) { res.status(500).json({ error: e.message }); }
+});
+
 // ── ONE-TIME ADMIN RUNS OF A DIAGNOSTIC SCRIPT, FROM THE BROWSER ────────────
 // GET /api/admin/scripts/probe-roster-sources[?only=mlb][&restart=1][&text=1]
 // GET /api/admin/scripts/lookup-pro-hitrate[?league=NFL][&noTeam=1][&restart=1][&text=1]
@@ -18036,6 +18061,8 @@ try {
 
 // ── Five ready, all day (services/fiveKeeper) ──────────────────────────────
 try { require('./services/fiveKeeper').start(store.pool); } catch (e) { console.error('[five-keeper] failed to start:', e.message); }
+// The brand library, grown every weekday (services/brandLibraryBuilder).
+try { require('./services/brandLibraryBuilder').start(store.pool); } catch (e) { console.error('[brand-library-build] failed to start:', e.message); }
 
 // ── Athletes short of five verified emails (services/shortOfFive) ──────────
 // EMAIL_FIVE_ON only: at 5:30am Central, once a day, the admin gets the list
