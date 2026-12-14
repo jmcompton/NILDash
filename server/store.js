@@ -4569,10 +4569,15 @@ function placeholderReason(name) {
 // the email itself gets a sent_at. Idempotent, so it runs on every start.
 async function releaseApprovedBacklog(p) {
   const db = p || pool;
+  // A SPREAD SEND IS NOT A BACKLOG (Dec 14 2026). Automatic sending spaces a
+  // morning's emails 3 to 8 minutes apart (services/autoSend, send_spread).
+  // This ran on a deploy mid-morning and made the 27 still waiting due at
+  // once, so they left one mailbox 30 seconds apart. Their times are kept.
+  await db.query(`ALTER TABLE outreach_logs ADD COLUMN IF NOT EXISTS send_spread BOOLEAN NOT NULL DEFAULT FALSE`).catch(() => {});
   const made = await db.query(
     `UPDATE outreach_logs SET scheduled_send_at = NOW(), updated_at = NOW()
       WHERE status = 'approved' AND sent_at IS NULL AND cadence_stopped_at IS NULL
-        AND send_hold_reason IS NULL
+        AND send_hold_reason IS NULL AND send_spread IS NOT TRUE
         AND (scheduled_send_at IS NULL OR scheduled_send_at > NOW())`);
   const cards = await db.query(
     `UPDATE outreach_queue q SET state = 'sending', sent_at = NULL, updated_at = NOW()
