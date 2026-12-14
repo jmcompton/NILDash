@@ -458,8 +458,12 @@ async function _record(domain, outcome, evidence) {
 // { found:false, emails:[], pattern } instead of null, so the owner's address
 // can still be built. Off by default: every older caller reads null as "nothing".
 async function findDomainEmails(domain, opts = {}) {
-  const key = String(domain || '').trim().toLowerCase();
-  if (!key) return null;
+  const dom = String(domain || '').trim().toLowerCase();
+  if (!dom) return null;
+  // THE PEOPLE SEARCH (Dec 14 2026, services/hunterFirst): the same call asking
+  // only for named people in charge (personal addresses, senior or executive).
+  // Its own cache row, so it never answers for, or is answered by, the plain one.
+  const key = opts.people ? dom + '|people' : dom;
 
   const apiKey = process.env.HUNTER_API_KEY;
   if (!apiKey) {
@@ -511,7 +515,8 @@ async function findDomainEmails(domain, opts = {}) {
     return null;
   }
 
-  const params = new URLSearchParams({ domain: key, limit: String(LIMIT), api_key: apiKey });
+  const params = new URLSearchParams({ domain: dom, limit: String(LIMIT), api_key: apiKey });
+  if (opts.people) { params.set('type', 'personal'); params.set('seniority', 'senior,executive'); }
   let resp;
   try {
     resp = await _call('domain-search', SEARCH_URL + '?' + params.toString(), { timeoutMs: TIMEOUT_MS, fetchImpl: opts.fetchImpl });
