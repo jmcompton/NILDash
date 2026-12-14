@@ -154,8 +154,11 @@ async function _buildBatch(pool, agentId, opts = {}) {
         -- is where it is held to.
         AND (l.next_follow_up_at IS NULL OR l.next_follow_up_at <= $3)
         AND l.athlete_id = ANY($2::text[])
+        -- Automatic sending asks for pitches only: its follow-ups go in their
+        -- own pass (services/autoSend), so none takes an athlete's pitch slot.
+        AND ($4::boolean IS NOT TRUE OR COALESCE(l.touch_no, 1) = 1)
       ORDER BY l.created_at ASC`,
-    [agentId, [...wanted.keys()], opts.now ? new Date(opts.now) : new Date()])).rows;
+    [agentId, [...wanted.keys()], opts.now ? new Date(opts.now) : new Date(), !!opts.pitchesOnly])).rows;
 
   // ── THE ADDRESS, FROM THIS ATHLETE'S MARKET ONLY ──────────────────────────
   // The places lane is a GLOBAL cache keyed "<brand> | <canonicalRegion> | <v>".

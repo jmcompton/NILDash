@@ -116,13 +116,15 @@ function sentencesOf(s) {
 // NEVER REUSES AN EARLIER TOUCH. No sentence of an earlier touch appears, and
 // no run of seven words is shared (a greeting and a sign-off are too short to
 // count, and the business name alone is not a run).
+// The approved ask may repeat the first email's: asking again is the point.
+const STOCK_ASK = 'would you be open to a quick call about';
 function reuses(body, earlier) {
   const b = textOf(body).toLowerCase();
   const bs = shingles(b, 7);
   for (const e of earlier || []) {
     const et = textOf(e);
     for (const sent of sentencesOf(et)) if (b.includes(sent.toLowerCase())) return 'repeats a sentence from an earlier email: "' + sent.slice(0, 80) + '"';
-    for (const sh of shingles(et, 7)) if (bs.has(sh)) return 'repeats a phrase from an earlier email: "' + sh + '"';
+    for (const sh of shingles(et, 7)) if (bs.has(sh) && !STOCK_ASK.includes(sh)) return 'repeats a phrase from an earlier email: "' + sh + '"';
   }
   return null;
 }
@@ -145,7 +147,7 @@ function checkFollowUp({ subject, body, earlier, touch }) {
   if (r) problems.push(r);
   if (OTHER_BUSINESS.test(textOf(body))) problems.push('offers a tie-in with another business nobody agreed to');
   if (words(textOf(body)).length < MIN_WORDS) problems.push('has almost nothing in it');
-  if (Number(touch) >= MAX_TOUCHES && !/tell me and i will stop/i.test(textOf(body))) problems.push('the last touch must make no easy to say');
+  if (Number(touch) >= MAX_TOUCHES && !/(tell me|let me know) and i( will|'ll|\u2019ll) stop/i.test(textOf(body))) problems.push('the last touch must make no easy to say');
   return problems;
 }
 
@@ -210,16 +212,15 @@ function linesFor(m, touch) {
 // second pitch. Fixed wording, three ways to say each touch so a business
 // never gets the same lines twice, the athlete and business by name, and the
 // last one gives an easy no. No model is called.
+// THE APPROVED WORDING (Dec 14 2026): one way to say each touch, word for
+// word as the founder approved it. No stats and no new facts: a number the
+// database got wrong would go out unread under the agent's name.
 const NUDGES = {
   2: [
-    (x) => `I wanted to bring my note about ${x.ath} back to the top of your inbox. I think ${x.athFirst} would be a great fit for ${x.brand}, and I would love to find a time to talk.`,
-    (x) => `Sending my note about ${x.ath} back your way so it does not get lost. Would you be open to a quick call about ${x.athFirst} working with ${x.brand}?`,
-    (x) => `Putting my email about ${x.ath} back in front of you. If a partnership with ${x.brand} is something you would consider, I would be glad to set up a short call.`,
+    (x) => `Sending my note about ${x.ath} back to the top of your inbox. Would you be open to a quick call about ${x.athFirst} working with ${x.brand}?`,
   ],
   3: [
-    (x) => `One last note on ${x.ath}. If working together is not a fit for ${x.brand} right now, tell me and I will stop. If it is, I would love to talk.`,
-    (x) => `This is the last note from me about ${x.ath}. I still think ${x.athFirst} and ${x.brand} would be a good match. If this is not for ${x.brand}, tell me and I will stop.`,
-    (x) => `Last one from me on ${x.ath}. If the timing is ever right for ${x.brand}, I am easy to reach. If it is not for you, tell me and I will stop.`,
+    (x) => `Last note from me on ${x.athFirst}. If ${x.brand} isn't looking at athlete partnerships right now, no problem, just let me know and I'll stop. If you are, I'd love to talk.`,
   ],
 };
 function _pickStart(seed) { let h = 0; for (const ch of String(seed || '')) h = (h * 31 + ch.charCodeAt(0)) >>> 0; return h; }
@@ -239,7 +240,10 @@ function nudge(m, touch, earlier, opts = {}) {
     let text = [greet, list[v](x), m.agentFirst || ''].filter(Boolean).join('\n\n');
     text = SIG.appendText(text, m.signature);
     const html = text.split(/\n\n/).map((p) => '<p>' + String(p).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/\n/g, '<br>') + '</p>').join('');
-    if (!checkFollowUp({ subject: '', body: html, earlier: earlier || [], touch: t }).length) return { html, text, material: ['nudge'], variant: v };
+    // The approved wording points back at the first email on purpose, so it
+    // is not held to the reuse rule (a pitch that also asked "would you be
+    // open to a quick call" would refuse it); every other rule holds.
+    if (!checkFollowUp({ subject: '', body: html, earlier: [], touch: t }).length) return { html, text, material: ['nudge'], variant: v };
   }
   return null;
 }
@@ -506,7 +510,10 @@ async function detectMailboxReplies(pool, { agentId, since } = {}) {
 // ── WHAT IS DUE ─────────────────────────────────────────────────────────────
 // Every first email sent in the lookback, and for each: the next touch, when
 // it is due, and whether anything stops it.
-async function plan(pool, { now, agentId, gateDeps } = {}) {
+// An automatic account's follow-up is ready 12 hours before its day, so the
+// morning send of day 4 (and day 11) has it rather than the morning after.
+const AUTO_LEAD_MS = 12 * 3600 * 1000;
+async function plan(pool, { now, agentId, gateDeps, autoCache } = {}) {
   const t = now ? new Date(now) : new Date();
   const roots = (await pool.query(
     `SELECT * FROM outreach_logs
@@ -521,7 +528,8 @@ async function plan(pool, { now, agentId, gateDeps } = {}) {
     const lastTouch = Number(last.touch_no || 1);
     if (lastTouch >= MAX_TOUCHES) { out.push({ root, done: 'three touches sent' }); continue; }
     const next = lastTouch + 1;
-    const dueAt = new Date(new Date(last.sent_at).getTime() + GAP_DAYS[next] * DAY);
+    const lead = autoCache && await isAutoAgent(pool, root.agent_id, autoCache) ? AUTO_LEAD_MS : 0;
+    const dueAt = new Date(new Date(last.sent_at).getTime() + GAP_DAYS[next] * DAY - lead);
     const pending = chain.find((c) => Number(c.touch_no || 1) === next && !c.sent_at);
     const why = await stopReason(pool, root, chain, { gateDeps });
     if (isHold(why)) { out.push({ root, next, dueAt, waiting: true, hold: why.slice(HOLD.length), pending }); continue; }
@@ -544,8 +552,60 @@ async function plan(pool, { now, agentId, gateDeps } = {}) {
 }
 
 // ── WRITE THE DUE ONES ──────────────────────────────────────────────────────
-async function prepare(pool, item, { now, aiDeps } = {}) {
+// ── AUTOMATIC ACCOUNTS (Dec 14 2026) ────────────────────────────────────────
+// An agent the founder switched to automatic sending (services/autoSend
+// ELIGIBLE) gets follow-ups the same way: written in the approved wording only
+// (never by the writer), marked founder-approved, and sent by the morning
+// auto-send after the new pitches. Everyone else's still wait for the founder.
+async function isAutoAgent(pool, agentId, cache) {
+  if (cache && cache.has(agentId)) return cache.get(agentId);
+  let on = false;
+  try {
+    const { ELIGIBLE } = require('./autoSend');
+    on = !!(await pool.query(`SELECT 1 FROM users WHERE id = $1 AND archived IS NOT TRUE AND ${ELIGIBLE}`, [agentId])).rowCount;
+  } catch (_) { on = false; }
+  if (cache) cache.set(agentId, on);
+  return on;
+}
+// Follow-ups already written for an automatic account, before it was one or
+// in the old wording: rewritten in the approved wording and handed to the
+// morning send. Idempotent: a row already in the approved wording is left.
+async function adoptForAuto(pool, { agentId } = {}) {
+  const out = { rewritten: 0, refused: 0 };
+  try {
+    await require('./founderReview').ensureColumns(pool);
+    const { ELIGIBLE } = require('./autoSend');
+    const rows = (await pool.query(
+      `SELECT l.* FROM outreach_logs l JOIN users u ON u.id = l.agent_id
+        WHERE COALESCE(l.touch_no, 1) > 1 AND l.sent_at IS NULL AND l.approved_at IS NULL
+          AND l.cadence_stopped_at IS NULL AND l.status IN ('draft', 'founder_review')
+          AND l.parent_id IS NOT NULL AND u.archived IS NOT TRUE AND ${ELIGIBLE.replace(/\b(auto_send_on|managed_since|auto_send_pilot)\b/g, 'u.$1')}
+          ${agentId ? 'AND l.agent_id = $1' : ''}`, agentId ? [agentId] : [])).rows;
+    for (const l of rows) {
+      const root = (await pool.query(`SELECT * FROM outreach_logs WHERE id = $1`, [l.parent_id])).rows[0];
+      if (!root) continue;
+      const touch = Number(l.touch_no);
+      const chain = await chainOf(pool, root.id);
+      const earlier = chain.filter((c) => c.sent_at).map((c) => c.body_html);
+      const m = await materialFor(pool, root);
+      const body = nudge(m, touch, earlier, { seed: root.id });
+      if (!body) { out.refused++; continue; }
+      const subject = subjectFor(root.subject, touch);
+      if (l.status === 'draft' && l.founder_ok_at && l.body_html === body.html && l.subject === subject) continue;
+      const r = await pool.query(
+        `UPDATE outreach_logs SET body_html = $2, subject = $3, status = 'draft', founder_ok_at = NOW(),
+                angle_key = $4, updated_at = NOW()
+          WHERE id = $1 AND sent_at IS NULL AND approved_at IS NULL AND cadence_stopped_at IS NULL`,
+        [l.id, body.html, subject, 'follow-up-' + body.material.join('+')]);
+      out.rewritten += r.rowCount;
+    }
+  } catch (e) { console.error('[followUps] adopt for auto:', e.message); out.error = e.message; }
+  return out;
+}
+
+async function prepare(pool, item, { now, aiDeps, autoCache } = {}) {
   const { root, next } = item;
+  const auto = await isAutoAgent(pool, root.agent_id, autoCache);
   const chain = item.chain || await chainOf(pool, root.id);
   const earlier = chain.filter((c) => c.sent_at).map((c) => c.body_html);
   const m = await materialFor(pool, root);
@@ -557,13 +617,15 @@ async function prepare(pool, item, { now, aiDeps } = {}) {
   // The writer and the old fixed lines are only what goes in when no
   // wording of the nudge clears the checks.
   let body = nudge(m, next, earlier, { seed: root.id });
+  // An automatic account sends only the approved wording, never a writer's.
+  if (!body && auto) return { ok: false, root: root.id, why: 'the approved follow-up wording did not pass the checks' };
   if (!body) {
     const W = require('./followUpWriter');
     const ai = await W.write(m, next, earlier.map(textOf), { ...(aiDeps || {}),
       check: (html) => checkFollowUp({ subject, body: html, earlier, touch: next }) }).catch((e) => { console.error('[followUps] writer:', e.message); return null; });
     body = ai || compose(m, next, earlier);
   }
-  const problems = checkFollowUp({ subject, body: body.html, earlier, touch: next });
+  const problems = checkFollowUp({ subject, body: body.html, earlier: body.material.includes('nudge') ? [] : earlier, touch: next });
   if (!body.material.some((k) => k !== 'ask' && k !== 'no')) problems.push('nothing new to say that the earlier emails did not');
   if (problems.length) return { ok: false, root: root.id, why: problems.join('; ') };
   const id = `${root.id}-t${next}`;
@@ -577,7 +639,7 @@ async function prepare(pool, item, { now, aiDeps } = {}) {
         angle, angle_key, category_key, next_follow_up_at, source, created_at, updated_at)
      VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$18,$10,$11,$12,$13,$14,$15,$16,'follow-up',$17,$17)
      ON CONFLICT (id) DO UPDATE
-       SET subject = EXCLUDED.subject, body_html = EXCLUDED.body_html, status = EXCLUDED.status, founder_ok_at = NULL,
+       SET subject = EXCLUDED.subject, body_html = EXCLUDED.body_html, status = EXCLUDED.status, founder_ok_at = $19,
            angle_key = EXCLUDED.angle_key,
            next_follow_up_at = EXCLUDED.next_follow_up_at, source = 'follow-up',
            created_at = EXCLUDED.created_at, updated_at = EXCLUDED.updated_at,
@@ -589,8 +651,12 @@ async function prepare(pool, item, { now, aiDeps } = {}) {
       // NOTHING REACHES THE AGENT'S QUEUE, AUTO-SEND OR THE SEND LOOP until the
       // founder has approved it (services/founderReview). FOUNDER_REVIEW=off
       // puts it back to an ordinary draft.
-      require('./founderReview').ON() ? 'founder_review' : 'draft']);
-  return { ok: true, id, touch: next, material: body.material };
+      (auto || !require('./founderReview').ON()) ? 'draft' : 'founder_review',
+      // An automatic account's follow-up is founder-approved by the switch
+      // the founder turned on, so founderReview.pullBack leaves it alone.
+      auto ? new Date() : null]);
+  if (auto) await pool.query(`UPDATE outreach_logs SET founder_ok_at = NOW() WHERE id = $1 AND sent_at IS NULL`, [id]).catch(() => {});
+  return { ok: true, id, touch: next, material: body.material, auto };
 }
 
 // ── A REFUSED FOLLOW-UP IS NOT WRITTEN AGAIN EVERY HOUR (Dec 8 2026) ────────
@@ -632,7 +698,9 @@ async function run(pool, { now, agentId, gateDeps, aiDeps } = {}) {
   catch (e) { console.error('[followUps] mailbox scan failed:', e.message); }
   await require('./founderReview').pullBack(pool).catch((e) => console.error('[followUps] pull back:', e.message));
   await retireOldDrafts(pool);
-  const items = await plan(pool, { now, agentId, gateDeps });
+  out.adopted = await adoptForAuto(pool, { agentId });
+  const autoCache = new Map();
+  const items = await plan(pool, { now, agentId, gateDeps, autoCache });
   const _refused = await refusedRecently(pool);
   for (const it of items) {
     if (it.stop) {
@@ -644,7 +712,7 @@ async function run(pool, { now, agentId, gateDeps, aiDeps } = {}) {
     if (it.waiting) { out.waiting++; continue; }
     if (!it.due) { out.notYet++; continue; }
     if (_refused.has(it.root.id + '|' + it.next)) { out.resting = (out.resting || 0) + 1; continue; }
-    const r = await prepare(pool, it, { now, aiDeps }).catch((e) => ({ ok: false, root: it.root.id, why: 'our failure: ' + e.message }));
+    const r = await prepare(pool, it, { now, aiDeps, autoCache }).catch((e) => ({ ok: false, root: it.root.id, why: 'our failure: ' + e.message }));
     if (!r.ok && !/^our failure/.test(String(r.why || ''))) await noteRefusal(pool, it.root.id, it.next, r.why);
     if (r.ok) out.written.push({ id: r.id, brand: it.root.brand_name, touch: r.touch, material: r.material });
     else out.refused.push({ root: it.root.id, brand: it.root.brand_name, why: r.why });
@@ -701,7 +769,7 @@ function historyOf(chain, now) {
 module.exports = {
   syncCardReplies, undoSelfReplies, FREE_MAIL,
   refusedRecently, noteRefusal, REFUSAL_REST_DAYS,
-  GAP_DAYS, MAX_TOUCHES, REST_DAYS, LOOKBACK_DAYS, BANNED,
+  isAutoAgent, adoptForAuto, GAP_DAYS, MAX_TOUCHES, REST_DAYS, LOOKBACK_DAYS, BANNED,
   deliverableFor, textOf, reuses, checkFollowUp, materialFor, compose, nudge, NUDGES, subjectFor,
   chainOf, stopReason, isHold, retireOldDrafts, OTHER_BUSINESS, MIN_WORDS, detectMailboxReplies, plan, prepare, run, stopForSend, historyOf,
 };

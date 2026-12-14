@@ -91,6 +91,33 @@ function providerFor(account) {
   return require('../services/providers/imap');
 }
 
+// The thread a follow-up replies in: the earlier emails' Message-IDs, the
+// Gmail thread (a new Gmail thread's id is its first message's id), and the
+// first email quoted, as a mail app would quote it.
+function _escQ(t) { return String(t || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); }
+async function threadFor(pool, log, account) {
+  const rows = (await pool.query(
+    `SELECT id, message_id, email_message_id, body_html, sent_at, COALESCE(touch_no, 1) AS touch
+       FROM outreach_logs WHERE (id = $1 OR parent_id = $1) AND sent_at IS NOT NULL
+      ORDER BY COALESCE(touch_no, 1), sent_at`, [log.parent_id])).rows;
+  const root = rows.find((r) => String(r.id) === String(log.parent_id));
+  if (!root) return null;
+  const ids = rows.map((r) => String(r.message_id || '').trim()).filter((x) => /^<.+>$/.test(x));
+  const when = new Date(root.sent_at).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric', timeZone: 'America/Chicago' });
+  const who = [account && account.senderName, account && account.email_address ? `&lt;${_escQ(account.email_address)}&gt;` : null].filter(Boolean).map((x, i) => i === 0 ? _escQ(x) : x).join(' ');
+  const quoted = require('../services/priceOut').forSend(String(root.body_html || ''));
+  const quoteHtml = quoted.replace(/<[^>]+>/g, ' ').trim()
+    ? `<br><div class="gmail_quote"><div>On ${_escQ(when)}, ${who || 'I'} wrote:</div>`
+      + `<blockquote style="margin:0 0 0 .8ex;border-left:1px solid #ccc;padding-left:1ex">${quoted}</blockquote></div>`
+    : '';
+  return {
+    inReplyTo: ids.length ? ids[ids.length - 1] : null,
+    references: ids.length ? ids.join(' ') : null,
+    gmailThreadId: root.email_message_id || null,
+    quoteHtml,
+  };
+}
+
 // One send. Throws on provider failure so sendGuard.sendWithRetry can classify
 // it -- swallowing the error here is what would turn a 429 into a silent drop.
 function buildSend(pool, cache, { dry }) {
@@ -129,15 +156,28 @@ function buildSend(pool, cache, { dry }) {
     // BUSINESS_MAILING_ADDRESS is unset, and sendGuard classifies the throw
     // like any other send failure, so the tick reports it rather than
     // sending anyway.
+    // ── A FOLLOW-UP IS A REPLY IN THE THREAD (Dec 14 2026) ─────────────
+    // Threaded under the first email (In-Reply-To and References, and the
+    // Gmail thread), with the first email quoted underneath, so the business
+    // sees the short note on top and the whole pitch right below it.
+    const thread = Number(log.touch_no || 1) > 1 && log.parent_id
+      ? await threadFor(pool, log, account).catch((e) => { console.error(`[closer] thread for ${log.id}:`, e.message); return null; })
+      : null;
     const args = {
       to: [to], subject: log.subject,
       // No figure leaves in a pitch, whatever the stored body says (services/priceOut).
-      bodyHtml: canSpam.appendHtml(await require('../services/signatureLogo').brandForSend(pool, log.agent_id, require('../services/priceOut').forSend(log.body_html)), to, { senderName: account.senderName || null,
+      bodyHtml: canSpam.appendHtml(await require('../services/signatureLogo').brandForSend(pool, log.agent_id, require('../services/priceOut').forSend(log.body_html))
+        + (thread ? thread.quoteHtml : ''), to, { senderName: account.senderName || null,
         address: log.footerAddress || (await canSpam.senderAddress(pool, log.agent_id)).address || null }),
       attachments: [], replyTo, messageId,
       // SMTP mailboxes (Zoho and the rest) put the agent's name on the From line
       // themselves; Gmail and Outlook take it from the account and ignore this.
       fromName: account.senderName || null,
+      ...(thread ? {
+        inReplyTo: thread.inReplyTo || undefined,
+        references: thread.references || undefined,
+        ...(account.provider === 'gmail' && thread.gmailThreadId ? { threadId: thread.gmailThreadId } : {}),
+      } : {}),
     };
     const res = account.provider === 'imap'
       ? await provider.sendEmail(account.email_address, account.accessToken,
@@ -288,5 +328,5 @@ if (require.main === module) {
     .catch((e) => { console.error('[closer] tick failed:', e.message); process.exit(1); });
 }
 
-module.exports = { runOnce, buildSend, senderFor, providerFor, start, kick, stop, agentReady, afterAttempt,
+module.exports = { threadFor, runOnce, buildSend, senderFor, providerFor, start, kick, stop, agentReady, afterAttempt,
   holdAllFor, TICK_MS, MIN_GAP_MS, MAX_GAP_MS, _nextAt };

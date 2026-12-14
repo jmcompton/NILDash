@@ -96,7 +96,7 @@ const DAY = 86400000;
   ok('a done-for-you client: his approval is the approval, so it goes to send', r.ok && r.next === 'approved to send' && asked.agentId === 'ag2' && asked.ids.join() === 'r2-t2' && (await row('r2-t2')).status === 'approved', [r, asked]);
   const before3 = (await row('r3-t2')).body_html;
   r = await FR.rewrite(P, 'r3-t2', { seed: 'another' });
-  ok('"write it again": another wording of the nudge, and it still waits for him', r.ok && r.body && (await row('r3-t2')).body_html !== before3 && (await row('r3-t2')).status === 'founder_review' && (await row('r3-t2')).angle_key === 'follow-up-nudge', r);
+  ok('"write it again": one approved wording, so it says so and it still waits for him', !r.ok && /approved wording/.test(r.error) && (await row('r3-t2')).body_html === before3 && (await row('r3-t2')).status === 'founder_review', r);
   const ra = await FR.rewriteAll(P);
   ok('  rewrite all: every follow-up still waiting on him becomes a nudge, nothing is sent', ra.ok && ra.rewritten >= 1 && !ra.failed.length && (await row('r3-t2')).status === 'founder_review', ra);
   r = await FR.skip(P, 'r3-t2');

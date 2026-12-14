@@ -210,8 +210,14 @@ button{background:#111827;color:#fff;border:0;border-radius:8px;padding:12px 20p
 // ── THE MORNING NOTE ────────────────────────────────────────────────────────
 // sent: [{ athleteName, brand, to }]; held: how many a send-time check stopped
 // for good; still: how many are still waiting to go when the note is written.
-function noteFor(agent, sent, held = 0, still = 0, opts = {}) {
+function noteFor(agent, sentAll, held = 0, still = 0, opts = {}) {
   const first = firstOf(agent);
+  // Follow-ups are listed on their own, after the pitches.
+  const fus = (sentAll || []).filter((x) => x && x.kind === 'follow-up');
+  const sent = (sentAll || []).filter((x) => !(x && x.kind === 'follow-up'));
+  const f = fus.length;
+  const fuWord = (k) => `follow-up${k === 1 ? '' : 's'}`;
+  const fuIntro = f ? `NILDash ${sent.length ? 'also ' : ''}sent ${f} ${fuWord(f)} to businesses that have not answered yet:` : null;
   const waiting = (opts && Array.isArray(opts.waiting)) ? opts.waiting : [];
   const offUrl = (opts && opts.offUrl) || null;
   const byAthlete = new Map();
@@ -222,7 +228,8 @@ function noteFor(agent, sent, held = 0, still = 0, opts = {}) {
   }
   const n = sent.length, w = waiting.length;
   const subject = n
-    ? `NILDash sent ${n} pitch${n === 1 ? '' : 'es'} for your athletes this morning`
+    ? `NILDash sent ${n} pitch${n === 1 ? '' : 'es'}${f ? ` and ${f} ${fuWord(f)}` : ''} for your athletes this morning`
+    : f ? `NILDash sent ${f} ${fuWord(f)} for your athletes this morning`
     : `${w} pitch${w === 1 ? ' was' : 'es were'} skipped this morning, and tonight's run replaces ${w === 1 ? 'it' : 'them'}`;
   const heldLine = [
     held > 0 ? `${held} more didn't go out because a send check stopped ${held === 1 ? 'it' : 'them'} (for example the business replied first, or the address couldn't be confirmed). Your Home page shows why.` : null,
@@ -241,19 +248,25 @@ function noteFor(agent, sent, held = 0, still = 0, opts = {}) {
       lines.push('');
     }
   }
+  if (fuIntro) {
+    lines.push(fuIntro, '');
+    for (const it of fus) lines.push(`  - ${it.brand}${it.athleteName ? ' (' + it.athleteName + ')' : ''}`);
+    lines.push('');
+  }
   if (heldLine) lines.push(heldLine, '');
   if (waitIntro) {
     lines.push(waitIntro, '');
     for (const it of waiting) lines.push(`  - ${it.brand}${it.athleteName ? ' (' + it.athleteName + ')' : ''}: ${it.why}`);
     lines.push('');
   }
-  lines.push(n ? 'Replies come straight to your inbox.' : 'Nothing needs you: tonight\'s run replaces them.', offText, '', 'NILDash');
+  lines.push((n || f) ? 'Replies come straight to your inbox.' : 'Nothing needs you: tonight\'s run replaces them.', offText, '', 'NILDash');
   const html = `<p>Hi ${esc(first)},</p>`
     + (n ? `<p>NILDash sent ${n} pitch${n === 1 ? '' : 'es'} from your mailbox this morning:</p>`
       + Array.from(byAthlete).map(([ath, list]) => `<p><b>${esc(ath)}</b></p><ul>${list.map((it) => `<li>${esc(it.brand)}${it.to ? ', to ' + esc(it.to) : ''}</li>`).join('')}</ul>`).join('') : '')
+    + (fuIntro ? `<p>${esc(fuIntro)}</p><ul>${fus.map((it) => `<li>${esc(it.brand)}${it.athleteName ? ' (' + esc(it.athleteName) + ')' : ''}</li>`).join('')}</ul>` : '')
     + (heldLine ? `<p>${esc(heldLine)}</p>` : '')
     + (waitIntro ? `<p>${esc(waitIntro)}</p><ul>${waiting.map((it) => `<li>${esc(it.brand)}${it.athleteName ? ' (' + esc(it.athleteName) + ')' : ''}: ${esc(it.why)}</li>`).join('')}</ul>` : '')
-    + `<p>${n ? 'Replies come straight to your inbox.' : 'Nothing needs you: tonight\'s run replaces them.'}</p>`
+    + `<p>${(n || f) ? 'Replies come straight to your inbox.' : 'Nothing needs you: tonight\'s run replaces them.'}</p>`
     + (offUrl ? `<p style="color:#6b7280;font-size:13px">Don't want NILDash sending for you? <a href="${esc(offUrl)}">Turn automatic sending off</a>.</p>` : `<p>To stop automatic sending, turn it off in Settings.</p>`)
     + `<p>NILDash</p>`;
   return { subject, text: lines.join('\n'), html };
@@ -375,6 +388,117 @@ async function skipLeftovers(pool, agentId, held, deps = {}) {
   return out;
 }
 
+// This morning's pitches: picked, checked (services/stillTrue), approved.
+// What could not go is skipped with its reason (skipLeftovers).
+async function pitchPass(pool, agent, Closer, deps) {
+  const out = { approved: 0, offered: 0, list: [], waiting: [], skipped: [], note: null, blocked: false };
+  const b = deps.buildBatch ? await deps.buildBatch(agent.id) : await Closer.buildBatch(pool, agent.id, { pitchesOnly: true });
+  if (b && b.blocked) out.blocked = true;
+  // Follow-ups have their own pass below, whatever the batch carried.
+  let items = ((b && b.batch) || []).filter((x) => !(Number(x.touch || 1) > 1));
+  // THIS MORNING'S PITCHES, NOT THE BACKLOG. buildBatch takes drafts oldest
+  // first with no age limit; a draft older than MAX_AGE_DAYS (a card the
+  // agent never saw, behind an expired slot) is left for the agent to approve
+  // by hand, never sent under their name by this.
+  const fresh = deps.freshIds ? await deps.freshIds(items.map((x) => x.id))
+    : new Set((await pool.query(`SELECT id FROM outreach_logs WHERE id = ANY($1::text[]) AND created_at > NOW() - ($2 || ' days')::interval`,
+      [items.map((x) => String(x.id)), String(MAX_AGE_DAYS)])).rows.map((r) => String(r.id)));
+  const stale = items.length - items.filter((x) => fresh.has(String(x.id))).length;
+  items = items.filter((x) => fresh.has(String(x.id)));
+  if (!items.length) {
+    out.note = stale ? `nothing new to send (${stale} older than ${MAX_AGE_DAYS} days left for the agent)` : ((b && b.note) || 'nothing ready to send');
+    return out;
+  }
+  // STILL TRUE? The last look before a pitch goes out unread
+  // (services/stillTrue). What fails is skipped with its reason.
+  const chk = deps.stillTrue ? await deps.stillTrue(items.map((x) => String(x.id)))
+    : await require('./stillTrue').check(pool, agent.id, items.map((x) => String(x.id)));
+  const waiting = items.filter((x) => !chk.ok.has(String(x.id)))
+    .map((x) => ({ id: String(x.id), athleteName: x.athleteName, brand: x.brand, why: chk.reasons.get(String(x.id)) || 'it needs your eyes' }));
+  items = items.filter((x) => chk.ok.has(String(x.id)));
+  // REVIEW FIRST: an athlete the founder marked is never sent for unread.
+  const athIds = [...new Set(items.map((x) => String(x.athleteId || '')).filter(Boolean))];
+  const reviewFirst = deps.reviewFirst ? await deps.reviewFirst(athIds)
+    : new Set((await pool.query(`SELECT id FROM athletes WHERE id = ANY($1::text[]) AND (data->>'reviewFirst') = 'true'`, [athIds])
+      .catch(() => ({ rows: [] }))).rows.map((r) => String(r.id)));
+  for (const x of items.filter((y) => reviewFirst.has(String(y.athleteId)))) {
+    waiting.push({ id: String(x.id), athleteName: x.athleteName, brand: x.brand, why: 'this athlete is marked review first' });
+  }
+  items = items.filter((x) => !reviewFirst.has(String(x.athleteId)));
+  out.waiting = waiting;
+  if (!items.length) {
+    out.skipped = await skipLeftovers(pool, agent.id, waiting, deps).catch((e) => { console.error('[auto-send] skip leftovers:', e.message); return []; });
+    out.note = `nothing sent: ${waiting.length} skipped (${waiting.map((w) => w.why).slice(0, 2).join('; ')})`;
+    return out;
+  }
+  const r = deps.approveBatch ? await deps.approveBatch(agent.id, items.map((x) => x.id)) : await Closer.approveBatch(pool, agent.id, { ids: items.map((x) => x.id) });
+  out.approved = (r && (r.approved || 0)) || 0;
+  out.offered = items.length;
+  out.note = r && (r.note || (r.blocked ? 'blocked' : null));
+  if (r && r.blocked) out.blocked = true;
+  // The ones approved, as approveBatch reports them (`when`: one per approved draft).
+  const ids = new Set(((r && r.when) || []).map((w) => String(w.id)));
+  // `to` from buildBatch is { name, title, kind }: the named person, else
+  // "the general inbox".
+  const toOf = (x) => (x.to && typeof x.to === 'object') ? (x.to.name || null) : (x.to || null);
+  out.list = items.filter((x) => ids.has(String(x.id))).map((x) => ({ id: String(x.id), athleteName: x.athleteName, brand: x.brand, to: toOf(x) }));
+  // Refused at approval (no address that matches the person, sent before):
+  // skipped too, with the reason approveBatch gave.
+  const refusedAtApprove = ((r && r.dropped) || []).filter((d) => d && d.id && !ids.has(String(d.id)) && !/send slot|not due until/i.test(String(d.why || '')))
+    .map((d) => ({ id: String(d.id), brand: d.brand || null, why: String(d.why || '').replace(/^cannot be sent: /i, '') }));
+  if (!(r && r.blocked)) {
+    out.skipped = await skipLeftovers(pool, agent.id, waiting.concat(refusedAtApprove), deps).catch((e) => { console.error('[auto-send] skip leftovers:', e.message); return []; });
+  }
+  return out;
+}
+
+// Due follow-ups for an automatic account: written in the approved wording
+// (services/followUps), founder-approved by the switch, on an athlete not on
+// hold. Each is asked about its thread once more before it is approved.
+async function dueFollowUps(pool, agentId, nowMs) {
+  await require('./founderReview').ensureColumns(pool).catch(() => {});
+  return (await pool.query(
+    `SELECT l.id, l.agent_id, l.athlete_id, l.brand_name, l.touch_no, l.parent_id, l.body_html, l.sent_to_email,
+            a.data->>'name' AS athlete_name
+       FROM outreach_logs l JOIN athletes a ON a.id = l.athlete_id
+      WHERE l.agent_id = $1 AND COALESCE(l.touch_no, 1) > 1 AND l.parent_id IS NOT NULL
+        AND l.status = 'draft' AND l.approved_at IS NULL AND l.sent_at IS NULL AND l.cadence_stopped_at IS NULL
+        AND l.founder_ok_at IS NOT NULL AND COALESCE(l.body_html, '') <> ''
+        AND (l.next_follow_up_at IS NULL OR l.next_follow_up_at <= $2)
+        AND COALESCE(a.data->>'outreachHold', 'false') <> 'true'
+      ORDER BY l.next_follow_up_at NULLS FIRST, l.created_at`, [agentId, new Date(nowMs)])).rows;
+}
+async function followUpPass(pool, agentId, Closer, nowMs, deps = {}) {
+  const out = { list: [], stops: [], offered: 0, approved: 0 };
+  const rows = deps.dueFollowUps ? await deps.dueFollowUps(agentId) : await dueFollowUps(pool, agentId, nowMs);
+  if (!rows.length) return out;
+  const FU = require('./followUps');
+  const ok = [];
+  for (const r of rows) {
+    const why = deps.followUpStop ? await deps.followUpStop(r)
+      : await FU.stopForSend(pool, r).catch((e) => 'hold: the thread could not be checked: ' + e.message);
+    if (why && /^hold: /.test(why)) continue;             // asked again tomorrow
+    if (why) {
+      if (!deps.dueFollowUps) {
+        await pool.query(`UPDATE outreach_logs SET cadence_stopped_at = NOW(), cadence_stop_reason = $2, updated_at = NOW()
+                           WHERE id = $1 AND sent_at IS NULL AND cadence_stopped_at IS NULL`, [r.id, String(why).slice(0, 300)]).catch(() => {});
+      }
+      out.stops.push({ id: String(r.id), athleteName: r.athlete_name, brand: r.brand_name, why });
+      continue;
+    }
+    ok.push(r);
+  }
+  if (!ok.length) return out;
+  out.offered = ok.length;
+  const ids = ok.map((r) => String(r.id));
+  const res = deps.approveBatch ? await deps.approveBatch(agentId, ids) : await Closer.approveBatch(pool, agentId, { ids });
+  out.approved = (res && (res.approved || 0)) || 0;
+  const done = new Set(((res && res.when) || []).map((w) => String(w.id)));
+  out.list = ok.filter((r) => done.has(String(r.id)))
+    .map((r) => ({ id: String(r.id), athleteName: r.athlete_name, brand: r.brand_name, kind: 'follow-up', touch: Number(r.touch_no) }));
+  return out;
+}
+
 async function runAgent(pool, agent, { date, deps = {} } = {}) {
   // Claimed only while the switch is still on: an agent who turns it off after
   // the tick picked them is not sent for.
@@ -399,63 +523,31 @@ async function runAgent(pool, agent, { date, deps = {} } = {}) {
     const missing = await missingFor(pool, agent.id, deps);
     if (missing.length) { await finish(0, 0, 'not sent: ' + missing.join('; ')); return { agentId: agent.id, approved: 0, missing }; }
     const Closer = require('./closer');
-    const b = deps.buildBatch ? await deps.buildBatch(agent.id) : await Closer.buildBatch(pool, agent.id);
-    let items = (b && b.batch) || [];
-    // THIS MORNING'S PITCHES, NOT THE BACKLOG. buildBatch takes drafts oldest
-    // first with no age limit; a draft older than MAX_AGE_DAYS (a card the
-    // agent never saw, behind an expired slot) is left for the agent to approve
-    // by hand, never sent under their name by this.
-    const fresh = deps.freshIds ? await deps.freshIds(items.map((x) => x.id))
-      : new Set((await pool.query(`SELECT id FROM outreach_logs WHERE id = ANY($1::text[]) AND created_at > NOW() - ($2 || ' days')::interval`,
-        [items.map((x) => String(x.id)), String(MAX_AGE_DAYS)])).rows.map((r) => String(r.id)));
-    const stale = items.length - items.filter((x) => fresh.has(String(x.id))).length;
-    items = items.filter((x) => fresh.has(String(x.id)));
-    if (!items.length) { await finish(0, 0, stale ? `nothing new to send (${stale} older than ${MAX_AGE_DAYS} days left for the agent)` : ((b && b.note) || 'nothing ready to send')); return { agentId: agent.id, approved: 0, note: b && b.note }; }
-    // STILL TRUE? The last look before a pitch goes out unread
-    // (services/stillTrue). What fails waits for the agent, as a draft.
-    const chk = deps.stillTrue ? await deps.stillTrue(items.map((x) => String(x.id)))
-      : await require('./stillTrue').check(pool, agent.id, items.map((x) => String(x.id)));
-    const waiting = items.filter((x) => !chk.ok.has(String(x.id)))
-      .map((x) => ({ id: String(x.id), athleteName: x.athleteName, brand: x.brand, why: chk.reasons.get(String(x.id)) || 'it needs your eyes' }));
-    items = items.filter((x) => chk.ok.has(String(x.id)));
-    // REVIEW FIRST: an athlete the founder marked is never sent for unread.
-    const athIds = [...new Set(items.map((x) => String(x.athleteId || '')).filter(Boolean))];
-    const reviewFirst = deps.reviewFirst ? await deps.reviewFirst(athIds)
-      : new Set((await pool.query(`SELECT id FROM athletes WHERE id = ANY($1::text[]) AND (data->>'reviewFirst') = 'true'`, [athIds])
-        .catch(() => ({ rows: [] }))).rows.map((r) => String(r.id)));
-    for (const x of items.filter((y) => reviewFirst.has(String(y.athleteId)))) {
-      waiting.push({ id: String(x.id), athleteName: x.athleteName, brand: x.brand, why: 'this athlete is marked review first' });
-    }
-    items = items.filter((x) => !reviewFirst.has(String(x.athleteId)));
-    if (!items.length) {
-      const skipped0 = await skipLeftovers(pool, agent.id, waiting, deps).catch((e) => { console.error('[auto-send] skip leftovers:', e.message); return []; });
-      await finish(0, 0, `nothing sent: ${waiting.length} skipped (${waiting.map((w) => w.why).slice(0, 2).join('; ')})`, { items: [], waiting, skipped: skipped0 });
-      return { agentId: agent.id, approved: 0, waiting: waiting.length, skipped: skipped0.length };
-    }
-    const r = deps.approveBatch ? await deps.approveBatch(agent.id, items.map((x) => x.id)) : await Closer.approveBatch(pool, agent.id, { ids: items.map((x) => x.id) });
-    const approved = (r && (r.approved || 0)) || 0;
-    // The ones approved, as approveBatch reports them (`when`: one per approved draft).
-    const ids = new Set(((r && r.when) || []).map((w) => String(w.id)));
-    // `to` from buildBatch is { name, title, kind }: the named person, else
-    // "the general inbox".
-    const toOf = (x) => (x.to && typeof x.to === 'object') ? (x.to.name || null) : (x.to || null);
-    const list = items.filter((x) => ids.has(String(x.id))).map((x) => ({ id: String(x.id), athleteName: x.athleteName, brand: x.brand, to: toOf(x) }));
-    // Refused at approval (no address that matches the person, sent before):
-    // skipped too, with the reason approveBatch gave.
-    const refusedAtApprove = ((r && r.dropped) || []).filter((d) => d && d.id && !ids.has(String(d.id)) && !/send slot|not due until/i.test(String(d.why || '')))
-      .map((d) => ({ id: String(d.id), brand: d.brand || null, why: String(d.why || '').replace(/^cannot be sent: /i, '') }));
-    let skipped = [];
-    if (!(r && r.blocked)) {
-      skipped = await skipLeftovers(pool, agent.id, waiting.concat(refusedAtApprove), deps).catch((e) => { console.error('[auto-send] skip leftovers:', e.message); return []; });
-    }
-    await finish(approved, items.length, r && (r.note || (r.blocked ? 'blocked' : null)), { items: list, waiting, skipped });
+    const nowMs = deps.now ? new Date(deps.now).getTime() : Date.now();
+    // ── THE PITCHES ──────────────────────────────────────────────────────
+    const P = await pitchPass(pool, agent, Closer, deps);
+    // ── THEN THE FOLLOW-UPS (Dec 14 2026) ────────────────────────────────
+    // Due follow-ups in the approved wording, after the pitches and inside
+    // what is left of the day's limit. One the thread stops (a reply, a
+    // bounce, marked dead) is stopped with its reason; one held by a check
+    // that could not run waits for tomorrow.
+    const F = P.blocked ? { list: [], stops: [], offered: 0, approved: 0 } : await followUpPass(pool, agent.id, Closer, nowMs, deps)
+      .catch((e) => { console.error('[auto-send] follow-ups:', e.message); return { list: [], stops: [], offered: 0, approved: 0, error: e.message }; });
+    const approved = P.approved + F.approved;
+    const offered = P.offered + F.offered;
+    const note = P.approved || !F.approved ? P.note
+      : `${F.approved} follow-up${F.approved === 1 ? '' : 's'} sent; pitches: ${P.note || 'none ready'}`;
+    await finish(approved, offered, note, { items: P.list.concat(F.list), waiting: P.waiting, skipped: P.skipped, followUpStops: F.stops });
     if (approved > 0) {
-      const order = list.map((x) => x.id);
-      try { await (deps.stagger ? deps.stagger(order) : stagger(pool, order, deps.now ? new Date(deps.now).getTime() : Date.now())); }
+      // One spread for the whole morning: the pitches first, the follow-ups
+      // after them, 3 to 8 minutes apart.
+      const order = P.list.map((x) => x.id).concat(F.list.map((x) => x.id));
+      try { await (deps.stagger ? deps.stagger(order) : stagger(pool, order, nowMs)); }
       catch (e) { console.error('[auto-send] stagger failed, sending at the queue pace:', e.message); }
       try { require('../jobs/closerRelease').kick(); } catch (_) { /* the release tick will find them */ }
     }
-    return { agentId: agent.id, approved, offered: items.length, waiting: waiting.length };
+    return { agentId: agent.id, approved, offered, waiting: P.waiting.length, skipped: P.skipped.length,
+      followUps: F.approved, followUpStops: F.stops.length, ...(P.approved || F.approved ? {} : { note: P.note }) };
   } catch (e) {
     await finish(0, 0, 'failed: ' + String(e.message || e).slice(0, 200)).catch(() => {});
     try { require('./ourFault').record('auto-send', String(e.message || e).slice(0, 300), 'autoSend agent=' + agent.id); } catch (_) { /* best effort */ }
@@ -664,5 +756,5 @@ async function rerun(pool, agentId, { now, deps = {} } = {}) {
   return runAgent(pool, { id: agentId }, { date: c.date, deps: { now, ...deps, rerun: true } });
 }
 
-module.exports = { skipLeftovers, reachStatusOf, rerun, setPilot, ELIGIBLE, staggerTimes, stagger, ON, SEND_AT, ensureTables, status, set, missingFor, noteFor, runAgent, notes, statusOf, tick, start, central,
+module.exports = { followUpPass, dueFollowUps, pitchPass, skipLeftovers, reachStatusOf, rerun, setPilot, ELIGIBLE, staggerTimes, stagger, ON, SEND_AT, ensureTables, status, set, missingFor, noteFor, runAgent, notes, statusOf, tick, start, central,
   tokenFor, offerUrl, offUrlFor, byToken, page, NOTE_AFTER_MS, inviteFor, inviteList, invite };

@@ -113,6 +113,8 @@ async function rewrite(pool, id, deps = {}) {
   const now = FU.NUDGES[tt].findIndex((f) => cur.includes(f({ ath: (m.athlete && m.athlete.name) || 'my athlete', athFirst: (m.athlete && m.athlete.first) || '', brand: m.brand }).slice(0, 25)));
   const n = FU.nudge(m, r.touch_no, earlier, { seed: deps.seed || (root.id + ':' + Date.now()), skip: now >= 0 ? now : null });
   if (!n) return { ok: false, status: 502, error: 'No other wording clears the checks for this one. Edit it by hand.' };
+  // One approved wording per touch (Dec 14 2026): nothing else to offer.
+  if (n.html === r.body_html) return { ok: false, status: 409, error: 'This is already the approved wording. Edit it by hand to change it.' };
   await pool.query(`UPDATE outreach_logs SET body_html = $2, angle_key = 'follow-up-nudge', updated_at = NOW() WHERE id = $1 AND status = 'founder_review'`, [r.id, n.html]);
   return { ok: true, id: r.id, body: n.text };
 }

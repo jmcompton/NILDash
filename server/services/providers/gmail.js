@@ -179,7 +179,7 @@ async function fetchMessages(accessToken, refreshToken, cursor, maxResults = 50)
  * Send an email via Gmail API.
  * attachments: [{ filename, mimeType, data }] where data is base64-encoded string
  */
-async function sendEmail(accessToken, refreshToken, { to, cc, subject, bodyHtml, threadId, attachments, replyTo, messageId }) {
+async function sendEmail(accessToken, refreshToken, { to, cc, subject, bodyHtml, threadId, attachments, replyTo, messageId, inReplyTo, references }) {
   const client = createOAuth2Client();
   client.setCredentials({ access_token: accessToken, refresh_token: refreshToken });
   const gmail = google.gmail({ version: 'v1', auth: client });
@@ -187,16 +187,27 @@ async function sendEmail(accessToken, refreshToken, { to, cc, subject, bodyHtml,
   // Do NOT call gmail.users.getProfile here — it requires gmail.readonly/modify,
   // which we no longer request. On messages.send with userId:'me', Gmail sets the
   // From header to the authenticated account automatically, so we omit it.
-  const mime = buildMimeMessage({ to, cc, subject, bodyHtml, threadId, attachments: attachments || [], replyTo, messageId });
+  const mime = buildMimeMessage({ to, cc, subject, bodyHtml, threadId, attachments: attachments || [], replyTo, messageId, inReplyTo, references });
   const encoded = Buffer.from(mime).toString('base64url');
 
-  const res = await gmail.users.messages.send({
+  const send = (tid) => gmail.users.messages.send({
     userId: 'me',
     requestBody: {
       raw: encoded,
-      ...(threadId ? { threadId } : {}),
+      ...(tid ? { threadId: tid } : {}),
     },
   });
+  let res;
+  try { res = await send(threadId); }
+  catch (e) {
+    // A thread Gmail does not know (a first email sent before this mailbox,
+    // or one deleted) is not a reason to drop the message: it goes out as
+    // its own thread, still carrying In-Reply-To for the recipient.
+    const code = e && (e.code || (e.response && e.response.status));
+    if (!threadId || !(code === 404 || code === 400)) throw e;
+    console.warn('[gmail] thread ' + threadId + ' refused (' + code + '); sending without it');
+    res = await send(null);
+  }
 
   return { providerMessageId: res.data.id, providerThreadId: res.data.threadId };
 }
@@ -269,7 +280,7 @@ function encodeHeaderValue(value) {
   return s;
 }
 
-function buildMimeMessage({ from, to, cc, subject, bodyHtml, threadId, attachments, replyTo, messageId }) {
+function buildMimeMessage({ from, to, cc, subject, bodyHtml, threadId, attachments, replyTo, messageId, inReplyTo, references }) {
   const toStr = Array.isArray(to) ? to.join(', ') : (to || '');
   const ccStr = cc && cc.length ? `Cc: ${Array.isArray(cc) ? cc.join(', ') : cc}` : '';
   // From is optional — Gmail sets it to the authenticated account on send.
@@ -279,6 +290,10 @@ function buildMimeMessage({ from, to, cc, subject, bodyHtml, threadId, attachmen
   // still substitute its own on send, which is why message-id matching is a
   // best-effort FIRST pass and sender matching remains the fallback.
   const msgIdLines = messageId ? [`Message-ID: ${messageId}`] : [];
+  // A follow-up threads under the emails before it.
+  const clean = (v) => String(v || '').replace(/[\r\n]+/g, ' ').trim();
+  if (inReplyTo && clean(inReplyTo)) msgIdLines.push(`In-Reply-To: ${clean(inReplyTo)}`);
+  if (references && clean(references)) msgIdLines.push(`References: ${clean(references)}`);
 
   if (!attachments || attachments.length === 0) {
     // Simple email — multipart/alternative (existing behaviour)
@@ -342,5 +357,5 @@ function buildMimeMessage({ from, to, cc, subject, bodyHtml, threadId, attachmen
   return lines.join('\r\n');
 }
 
-module.exports = { isAvailable, getAuthUrl, exchangeCode, refreshAccessToken, fetchMessages, sendEmail,
+module.exports = { buildMimeMessage, isAvailable, getAuthUrl, exchangeCode, refreshAccessToken, fetchMessages, sendEmail,
   SEND_SCOPE, SCOPES, parseGrantedScopes, hasSendScope, tokenScopes };
