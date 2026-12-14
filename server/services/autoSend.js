@@ -317,8 +317,9 @@ function staggerTimes(n, nowMs, { rand = Math.random, untilMin = SPREAD_UNTIL } 
 }
 async function stagger(pool, ids, nowMs, deps = {}) {
   const times = staggerTimes(ids.length, nowMs, deps);
+  await pool.query(`ALTER TABLE outreach_logs ADD COLUMN IF NOT EXISTS send_spread BOOLEAN NOT NULL DEFAULT FALSE`).catch(() => {});
   for (let i = 0; i < ids.length; i++) {
-    await pool.query(`UPDATE outreach_logs SET scheduled_send_at = $2, updated_at = NOW()
+    await pool.query(`UPDATE outreach_logs SET scheduled_send_at = $2, send_spread = TRUE, updated_at = NOW()
                        WHERE id = $1 AND status = 'approved' AND sent_at IS NULL`, [ids[i], times[i]]);
   }
   return times;

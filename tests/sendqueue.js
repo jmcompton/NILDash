@@ -261,6 +261,14 @@ async function main() {
   await store.releaseApprovedBacklog(P());
   const heldRow = (await P().query('SELECT scheduled_send_at FROM outreach_logs WHERE id=$1', [held])).rows[0];
   ok('  a deliberate hold keeps its time', new Date(heldRow.scheduled_send_at).getTime() > Date.now() + 86400000, heldRow);
+  // A SPREAD SEND (services/autoSend.stagger) keeps its time across a restart:
+  // a deploy mid-morning made 27 due at once on Dec 14.
+  const spread = await draft(B, { brand: 'SpreadOut' });
+  await P().query(`UPDATE outreach_logs SET status='approved', approved_at=NOW() WHERE id=$1`, [spread]);
+  await require(REPO + 'server/services/autoSend').stagger(P(), [held, spread].slice(1), Date.now() + 20 * 60000);
+  await store.releaseApprovedBacklog(P());
+  const spreadRow = (await P().query('SELECT scheduled_send_at, send_spread FROM outreach_logs WHERE id=$1', [spread])).rows[0];
+  ok('  a spread send keeps its time across a restart', spreadRow.send_spread === true && new Date(spreadRow.scheduled_send_at).getTime() > Date.now() + 10 * 60000, spreadRow);
   Job._nextAt.clear();
   const rec9 = recorder();
   let c9 = Date.now();
