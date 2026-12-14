@@ -210,8 +210,9 @@
     // SENDING ON ITS OWN (services/autoSend, Dec 14 2026): nothing here waits
     // on an approval, so the page says when it goes instead.
     var auto = d.autoSend && d.autoSend.on ? d.autoSend : null;
-    var fus = Number(s.followUpsReady) || 0;
-    var pitches = Math.max(0, ready - fus);
+    var hasSplit = (d.athletes || []).some(function (a) { return a.followUps != null; });
+    var fus = hasSplit ? (d.athletes || []).reduce(function (n, a) { return n + (Number(a.followUps) || 0); }, 0) : (Number(s.followUpsReady) || 0);
+    var pitches = hasSplit ? (d.athletes || []).reduce(function (n, a) { return n + (Number(a.fresh) || 0); }, 0) : Math.max(0, ready - fus);
     if (auto) {
       lede = (pitches || fus)
         ? pitches + ' new pitch' + (pitches === 1 ? '' : 'es') + ' and ' + fus + ' follow-up' + (fus === 1 ? '' : 's') + ' go out automatically at ' + auto.at + ', one at a time. Nothing needs your OK.'

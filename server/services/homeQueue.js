@@ -237,7 +237,7 @@ async function buildHome(pool, agentId, opts = {}) {
   for (const e of (roll.errors || [])) errs.push(e);
   const pendingOf = (id) => (roll.perAthlete.get(id) || {}).total || 0;
 
-  const athletes = roster.map((a) => ({ ...a, pending: pendingOf(a.id) }));
+  const athletes = roster.map((a) => ({ ...a, pending: pendingOf(a.id), followUps: (roll.perAthlete.get(a.id) || {}).followUps || 0 }));
 
   const selected = opts.athleteId
     || (athletes.find((a) => a.pending > 0) || athletes[0] || {}).id
@@ -605,6 +605,8 @@ async function buildHome(pool, agentId, opts = {}) {
     athletes: athletes.map((a) => ({
       id: a.id, name: a.name,
       count: Math.min(a.pending, SHOWN_MAX), pending: a.pending,
+      // New businesses and follow-ups, apart: "1 new + 5 follow-ups".
+      followUps: Math.min(a.followUps, a.pending), fresh: Math.max(0, a.pending - a.followUps),
     })),
     selected,
     athlete: who ? { id: who.id, name: who.name, school: who.school } : null,

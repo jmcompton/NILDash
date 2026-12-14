@@ -22927,7 +22927,11 @@ function hqRender() {
       + (_pausedIds[a.id] ? ' title="Paused — open to resume"' : '')
       + ' data-a="' + hqEscape(a.id) + '">'
       + hqEscape(a.name) + ' <span class="n">'
-      + (_pausedIds[a.id] ? '&#9208;' : (a.count || 0)) + '</span></button>';
+      + (_pausedIds[a.id] ? '&#9208;'
+        // New businesses and follow-ups said apart: a tab reading 5 that was
+        // five follow-ups looked like a full athlete (Dec 14 2026).
+        : (Number(a.followUps) > 0 ? (Number(a.fresh) || 0) + ' new + ' + a.followUps + ' follow-up' + (Number(a.followUps) === 1 ? '' : 's') : (a.count || 0)))
+      + '</span></button>';
   }).join('');
   Array.prototype.forEach.call(tabs.querySelectorAll('.hq-tab'), function (t) {
     t.onclick = function () { hqLoad(t.getAttribute('data-a')); };

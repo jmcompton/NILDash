@@ -545,9 +545,11 @@ async function countActionable(pool, agentId, opts = {}) {
   const byChannel = { email: 0, dm: 0, call: 0 };
   let total = 0;
   for (const [aid, list] of r.byAthlete) {
-    const row = { total: list.length, email: 0, dm: 0, call: 0, brands: [] };
+    const row = { total: list.length, email: 0, dm: 0, call: 0, followUps: 0, brands: [] };
     for (const c of list) {
       if (row[c.channel] != null) row[c.channel]++;
+      // A follow-up is not a new business; the tab says them apart (Dec 14 2026).
+      if (Number(c.touch || 1) > 1) row.followUps++;
       if (byChannel[c.channel] != null) byChannel[c.channel]++;
       if (c.channel === 'email' && row.brands.length < 3) row.brands.push(c.brand_name);
     }
