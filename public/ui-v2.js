@@ -207,6 +207,16 @@
     var date = new Date().toLocaleDateString([], { weekday: 'long', month: 'long', day: 'numeric' });
     var lede = ready ? ready + ' pitch' + (ready === 1 ? ' is' : 'es are') + ' ready across ' + withWork + ' athlete' + (withWork === 1 ? '' : 's') + '.'
       : 'Nothing to approve right now. Tonight’s research fills this page by morning.';
+    // SENDING ON ITS OWN (services/autoSend, Dec 14 2026): nothing here waits
+    // on an approval, so the page says when it goes instead.
+    var auto = d.autoSend && d.autoSend.on ? d.autoSend : null;
+    var fus = Number(s.followUpsReady) || 0;
+    var pitches = Math.max(0, ready - fus);
+    if (auto) {
+      lede = (pitches || fus)
+        ? pitches + ' new pitch' + (pitches === 1 ? '' : 'es') + ' and ' + fus + ' follow-up' + (fus === 1 ? '' : 's') + ' go out automatically at ' + auto.at + ', one at a time. Nothing needs your OK.'
+        : 'Everything went out. Tonight’s research writes tomorrow’s pitches.';
+    }
     var stat = function (label, n, note, hi) {
       return '<div class="v2-stat"><div class="l">' + label + '</div><div class="n' + (hi ? ' hi' : '') + '">' + n + '</div><div class="s">' + note + '</div></div>';
     };
@@ -214,9 +224,10 @@
     view.classList.toggle('v2-rail', !!(news && news.querySelector('.hq-replies, .hq-todo, .hq-faults')));
     el.innerHTML = '<div class="v2-today-h"><h1>' + hello + (who ? ', ' + esc(who) : '') + '</h1><p>' + date + '. ' + lede + '</p></div>'
       + '<div class="v2-stats">'
-      + stat('Ready to approve', ready, withWork ? 'Across ' + withWork + ' athlete' + (withWork === 1 ? '' : 's') : 'All caught up', ready > 0)
+      + (auto ? stat('New pitches', pitches, 'Send automatically at ' + auto.at, pitches > 0)
+             : stat('Ready to approve', ready, withWork ? 'Across ' + withWork + ' athlete' + (withWork === 1 ? '' : 's') : 'All caught up', ready > 0))
       + stat('Replies waiting', reps, reps ? 'Answer these first' : 'None waiting', false)
-      + stat('Follow-ups ready', Number(s.followUpsReady) || 0, 'Go out when you approve', false)
+      + stat('Follow-ups ready', fus, auto ? 'Send automatically after the pitches' : 'Go out when you approve', false)
       + stat('Sent since yesterday', Number(s.sent) || 0, (Number(s.signed) ? s.signed + ' deal' + (s.signed === 1 ? '' : 's') + ' signed' : 'From your inbox'), false)
       + '</div>';
   }

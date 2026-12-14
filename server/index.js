@@ -2468,6 +2468,8 @@ app.get('/api/agent/home', requireAuth, require('./services/sendTimings').middle
     // This is display only -- POST /api/agent/outreach-queue/fill re-checks.
     const _me = await store.getUser(req.session.userId).catch(() => null);
     out.canFill = canFillQueue(_me);
+    // Sending on its own (services/autoSend): Today says when, not "approve".
+    out.autoSend = await require('./services/autoSend').homeLine(store.pool, req.session.userId);
     // Which athletes are being filled right now (an on-demand fill in flight),
     // so an empty queue can say "finding businesses" instead of "nothing".
     try {
@@ -14984,10 +14986,15 @@ app.post('/api/admin/athletes/:id/hold', async (req, res) => {
     if (!r.rowCount) return res.status(404).json({ error: 'No such athlete' });
     // A held athlete's waiting pitches leave the queue, so nobody approves a
     // card that cannot send. New ones are written once the hold comes off.
+    // Their unsent follow-ups stop too (Dec 14 2026): an athlete who left the
+    // agency showed five follow-ups waiting on Today.
     let cleared = 0;
     if (hold) {
       const c = await store.pool.query(`UPDATE outreach_queue SET state = 'skipped', updated_at = NOW() WHERE athlete_id = $1 AND state = 'queued'`, [String(req.params.id)]);
       cleared = c.rowCount || 0;
+      const f = await store.pool.query(`UPDATE outreach_logs SET cadence_stopped_at = NOW(), cadence_stop_reason = 'the athlete is on hold', updated_at = NOW()
+                                         WHERE athlete_id = $1 AND COALESCE(touch_no, 1) > 1 AND sent_at IS NULL AND approved_at IS NULL AND cadence_stopped_at IS NULL`, [String(req.params.id)]);
+      cleared += f.rowCount || 0;
     }
     res.json({ ok: true, athlete: r.rows[0].name, hold, cleared });
   } catch (e) { res.status(500).json({ error: e.message }); }

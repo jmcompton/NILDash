@@ -22898,7 +22898,9 @@ async function loadHomeResults() {
     var line = 'Last 30 days: ' + pl(c.businesses, 'business pitched', 'businesses pitched') + ', '
       + pl(c.followUps, 'follow-up', 'follow-ups') + ', ' + pl(c.replies, 'reply', 'replies') + ', '
       + pl(c.deals, 'deal signed', 'deals signed') + (c.dollars > 0 ? ' ($' + n(c.dollars) + ')' : '') + '.';
-    var more = a.waiting > 0 ? ' <span class="hq-results-wait">' + pl(a.waiting, 'follow-up is', 'follow-ups are') + ' waiting for your OK below.</span>' : '';
+    var _auto = (typeof HQ !== 'undefined' && HQ && HQ.data && HQ.data.autoSend && HQ.data.autoSend.on) ? HQ.data.autoSend : null;
+    var more = a.waiting > 0 ? ' <span class="hq-results-wait">' + pl(a.waiting, 'follow-up', 'follow-ups')
+      + (_auto ? ' go out automatically at ' + hqEscape(_auto.at) + '.' : (Number(a.waiting) === 1 ? ' is' : ' are') + ' waiting for your OK below.') + '</span>' : '';
     el.innerHTML = hqEscape(line) + more;
     el.hidden = false;
   } catch (e) { el.hidden = true; }

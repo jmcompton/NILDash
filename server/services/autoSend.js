@@ -756,5 +756,17 @@ async function rerun(pool, agentId, { now, deps = {} } = {}) {
   return runAgent(pool, { id: agentId }, { date: c.date, deps: { now, ...deps, rerun: true } });
 }
 
-module.exports = { followUpPass, dueFollowUps, pitchPass, skipLeftovers, reachStatusOf, rerun, setPilot, ELIGIBLE, staggerTimes, stagger, ON, SEND_AT, ensureTables, status, set, missingFor, noteFor, runAgent, notes, statusOf, tick, start, central,
+// For Today's header (Dec 14 2026): is this account sending on its own, and
+// when. -> { on, at: "9:00 am Eastern" } or { on: false }
+async function homeLine(pool, agentId) {
+  try {
+    await ensureTables(pool);
+    const u = (await pool.query(`SELECT auto_send_start FROM users WHERE id = $1 AND archived IS NOT TRUE AND ${ELIGIBLE}`, [agentId])).rows[0];
+    if (!u) return { on: false };
+    const st = Number.isFinite(u.auto_send_start) ? u.auto_send_start : SEND_AT();
+    const e = st + 60;
+    return { on: true, at: `${((Math.floor(e / 60) + 11) % 12) + 1}:${String(e % 60).padStart(2, '0')} ${e < 720 ? 'am' : 'pm'} Eastern` };
+  } catch (_) { return { on: false }; }
+}
+module.exports = { homeLine, followUpPass, dueFollowUps, pitchPass, skipLeftovers, reachStatusOf, rerun, setPilot, ELIGIBLE, staggerTimes, stagger, ON, SEND_AT, ensureTables, status, set, missingFor, noteFor, runAgent, notes, statusOf, tick, start, central,
   tokenFor, offerUrl, offUrlFor, byToken, page, NOTE_AFTER_MS, inviteFor, inviteList, invite };
