@@ -6488,6 +6488,15 @@ app.post('/api/admin/auto-send-pilot', requireAuth, async (req, res) => {
       reviewOff: Array.isArray(b.reviewOff) ? b.reviewOff.map(String) : [] }));
   } catch (e) { res.status(500).json({ error: e.message }); }
 });
+app.post('/api/admin/auto-send-pilot/run-now', requireAuth, async (req, res) => {
+  try {
+    const user = await store.getUser(_realId(req));
+    if (!user || user.email !== ADMIN_EMAIL) return res.status(403).json({ error: 'Forbidden' });
+    const id = String((req.body || {}).agentId || '');
+    if (!id) return res.status(400).json({ error: 'agentId is required' });
+    res.json(await require('./services/autoSend').rerun(store.pool, id));
+  } catch (e) { res.status(500).json({ error: e.message }); }
+});
 app.get('/api/admin/auto-send-pilot', requireAuth, async (req, res) => {
   try {
     const user = await store.getUser(_realId(req));

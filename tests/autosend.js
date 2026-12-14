@@ -375,6 +375,14 @@ async function main() {
   process.env.AUTO_SEND_ON = 'true';
   await AS.tick(P(), { now: CT('2026-11-05', 9, 5), deps: ed2.deps });
   ok('  everyone else still waits for 9:00 Central', !ed2.calls.built.includes('as-ann'), ed2.calls.built);
+  // ── RUN NOW: the founder sends what is ready on a day that already ran ──
+  await AS.setPilot(P(), 'as-pil', { on: true }, dm.deps);
+  const rd = makeDeps({ batches: { 'as-pil': [{ id: 'r1', athleteId: 'ath-ok', athleteName: 'Ok Athlete', brand: 'R1' }] } });
+  rd.deps.stagger = async () => {};
+  const againR = await AS.tick(P(), { now: CT('2026-11-04', 10, 30), deps: rd.deps });
+  ok('a normal tick does not run twice in a day', !rd.calls.built.includes('as-pil'), againR);
+  const rr = await AS.rerun(P(), 'as-pil', { now: CT('2026-11-04', 12, 0), deps: rd.deps });
+  ok('run now sends what is ready, the same day', rr.approved === 1 && rd.calls.built.includes('as-pil'), rr);
   await AS.setPilot(P(), 'as-pil', { on: false });
   if (savedOn !== undefined) process.env.AUTO_SEND_ON = savedOn;
 

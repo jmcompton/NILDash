@@ -327,11 +327,17 @@ async function stagger(pool, ids, nowMs, deps = {}) {
 async function runAgent(pool, agent, { date, deps = {} } = {}) {
   // Claimed only while the switch is still on: an agent who turns it off after
   // the tick picked them is not sent for.
-  const claim = await pool.query(
+  // A RERUN (the founder's button) sends what is ready now on a day that
+  // already ran: it reuses today's row instead of claiming a new one.
+  const claim = deps.rerun
+    ? await pool.query(`INSERT INTO auto_send_runs (agent_id, run_date)
+        SELECT $1, $2 WHERE EXISTS (SELECT 1 FROM users WHERE id = $1 AND archived IS NOT TRUE AND ${ELIGIBLE})
+        ON CONFLICT (agent_id, run_date) DO UPDATE SET finished_at = NULL RETURNING agent_id`, [agent.id, date])
+    : await pool.query(
     `INSERT INTO auto_send_runs (agent_id, run_date)
      SELECT $1, $2 WHERE EXISTS (SELECT 1 FROM users WHERE id = $1 AND archived IS NOT TRUE AND ${ELIGIBLE})
      ON CONFLICT DO NOTHING`, [agent.id, date]);
-  if (!claim.rowCount) return { agentId: agent.id, skipped: 'already ran today' };
+  if (!claim.rowCount) return { agentId: agent.id, skipped: deps.rerun ? 'not switched on' : 'already ran today' };
   const finish = async (approved, offered, note, detail) => {
     await pool.query(`UPDATE auto_send_runs SET finished_at = NOW(), approved = $3, offered = $4, note = $5, detail = $6 WHERE agent_id = $1 AND run_date = $2`,
       [agent.id, date, approved, offered, note ? String(note).slice(0, 300) : null, detail ? JSON.stringify(detail) : null]);
@@ -591,5 +597,12 @@ async function setPilot(pool, agentId, { on, dailyCap, reviewFirst, reviewOff, s
   return { ok: true, pilot: !!u.auto_send_pilot, dailyCap: u.daily_email_cap || null, starts: `${fmt(st)} Central, ${fmt(st + 60)} Eastern`, reviewFirst: rf };
 }
 
-module.exports = { setPilot, ELIGIBLE, staggerTimes, stagger, ON, SEND_AT, ensureTables, status, set, missingFor, noteFor, runAgent, notes, statusOf, tick, start, central,
+// The founder's "send what is ready now" for one switched-on account.
+async function rerun(pool, agentId, { now, deps = {} } = {}) {
+  await ensureTables(pool);
+  const c = central(now == null ? Date.now() : now);
+  return runAgent(pool, { id: agentId }, { date: c.date, deps: { now, ...deps, rerun: true } });
+}
+
+module.exports = { rerun, setPilot, ELIGIBLE, staggerTimes, stagger, ON, SEND_AT, ensureTables, status, set, missingFor, noteFor, runAgent, notes, statusOf, tick, start, central,
   tokenFor, offerUrl, offUrlFor, byToken, page, NOTE_AFTER_MS, inviteFor, inviteList, invite };
