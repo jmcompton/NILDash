@@ -581,15 +581,18 @@ async function adoptForAuto(pool, { agentId } = {}) {
           AND l.cadence_stopped_at IS NULL AND l.status IN ('draft', 'founder_review')
           AND l.parent_id IS NOT NULL AND u.archived IS NOT TRUE AND ${ELIGIBLE.replace(/\b(auto_send_on|managed_since|auto_send_pilot)\b/g, 'u.$1')}
           ${agentId ? 'AND l.agent_id = $1' : ''}`, agentId ? [agentId] : [])).rows;
+    out.failed = [];
     for (const l of rows) {
+     // One bad row is reported, never the end of the pass.
+     try {
       const root = (await pool.query(`SELECT * FROM outreach_logs WHERE id = $1`, [l.parent_id])).rows[0];
-      if (!root) continue;
+      if (!root) { out.failed.push({ id: l.id, why: 'the first email is gone' }); continue; }
       const touch = Number(l.touch_no);
       const chain = await chainOf(pool, root.id);
       const earlier = chain.filter((c) => c.sent_at).map((c) => c.body_html);
       const m = await materialFor(pool, root);
       const body = nudge(m, touch, earlier, { seed: root.id });
-      if (!body) { out.refused++; continue; }
+      if (!body) { out.refused++; out.failed.push({ id: l.id, why: 'the approved wording did not pass the checks' }); continue; }
       const subject = subjectFor(root.subject, touch);
       if (l.status === 'draft' && l.founder_ok_at && l.body_html === body.html && l.subject === subject) continue;
       const r = await pool.query(
@@ -598,7 +601,9 @@ async function adoptForAuto(pool, { agentId } = {}) {
           WHERE id = $1 AND sent_at IS NULL AND approved_at IS NULL AND cadence_stopped_at IS NULL`,
         [l.id, body.html, subject, 'follow-up-' + body.material.join('+')]);
       out.rewritten += r.rowCount;
+     } catch (e) { out.failed.push({ id: l.id, why: e.message }); }
     }
+    out.failed = out.failed.slice(0, 20);
   } catch (e) { console.error('[followUps] adopt for auto:', e.message); out.error = e.message; }
   return out;
 }
