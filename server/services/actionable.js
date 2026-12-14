@@ -148,7 +148,7 @@ function emailSql(full, athleteScoped) {
        c.contact_name, c.contact_title, c.why, c.instagram, c.instagram_scope,
        c.phone, c.phone_ask_for, c.email_note, c.email_label, c.dm_text, m.reasoning,
        l.offer_suggested, l.offer_amount, l.offer_kind, l.offer_menu_item, l.offer_why`
-    : `l.id, l.athlete_id, l.brand_name, l.created_at, l.sent_to_email, e.website`;
+    : `l.id, l.athlete_id, l.brand_name, l.created_at, l.sent_to_email, l.touch_no, e.website`;
   const joins = full
     ? `LEFT JOIN company_enrichment e ON e.id = l.enrichment_id
        LEFT JOIN LATERAL (
