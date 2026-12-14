@@ -60,18 +60,25 @@ function windowOpen(ms) {
 
 // Who is short right now, in the order they are filled. -> [{ agentId, athleteId, name, ready, rank }]
 async function shortList(pool) {
+  await require('./autoSend').ensureTables(pool).catch(() => {});
   const rows = (await pool.query(
     `SELECT a.id AS athlete_id, a.agent_id, a.data->>'name' AS name, a.data->>'outreachHold' AS hold,
             u.managed_since, u.subscription_status,
             (SELECT COUNT(*)::int FROM outreach_queue q WHERE q.athlete_id = a.id AND q.state = 'queued'
                AND ((q.channel = 'email' AND q.email_verified) OR q.channel = 'program')) AS ready,
-            EXISTS (SELECT 1 FROM email_accounts e WHERE e.user_id = a.agent_id AND COALESCE(e.status, 'active') = 'active') AS mailbox
+            EXISTS (SELECT 1 FROM email_accounts e WHERE e.user_id = a.agent_id AND COALESCE(e.status, 'active') = 'active') AS mailbox,
+            -- AN AUTOMATIC ACCOUNT THAT ALREADY SENT TODAY (Dec 14 2026): what
+            -- the day writes now is tomorrow's, and the night writes those.
+            -- Topping up after the morning send left pitches sitting in the
+            -- account all day; the founder reads 0 waiting as "all went out".
+            EXISTS (SELECT 1 FROM auto_send_runs r WHERE r.agent_id = a.agent_id
+                     AND r.run_date = (NOW() AT TIME ZONE 'America/Chicago')::date) AS sent_today
        FROM athletes a JOIN users u ON u.id = a.agent_id
       WHERE COALESCE(a.data->>'name', '') !~* '\\mtest\\M'
         -- A team login has no roster of its own (services/teamSeats).
         AND u.role IN ('agent','admin') AND u.archived IS NOT TRUE`)).rows;
   return rows
-    .filter((r) => String(r.hold) !== 'true' && r.mailbox && Number(r.ready) < FIVE)
+    .filter((r) => String(r.hold) !== 'true' && r.mailbox && !r.sent_today && Number(r.ready) < FIVE)
     .map((r) => ({ agentId: r.agent_id, athleteId: r.athlete_id, name: r.name, ready: Number(r.ready),
       rank: r.managed_since ? 0 : (r.subscription_status === 'active' ? 1 : 2) }))
     .sort((a, b) => a.rank - b.rank || a.ready - b.ready);

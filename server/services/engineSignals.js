@@ -97,9 +97,13 @@ async function outcomes(pool, { marketKey, candidates }) {
   const keys = [];
   for (const c of candidates || []) keys.push(...BF.crossAgentKeys(c));
   if (keys.length) {
+    await pool.query(`ALTER TABLE outreach_queue ADD COLUMN IF NOT EXISTS skip_source TEXT`).catch(() => {});
     const s = (await pool.query(
       `SELECT identity_key AS k, COUNT(DISTINCT agent_id)::int AS agents FROM outreach_queue
         WHERE state = 'skipped' AND updated_at > NOW() - make_interval(days => $1) AND identity_key = ANY($2)
+          -- An automatic-sending skip is a check that failed, not an agent
+          -- judging the business (services/autoSend.skipLeftovers).
+          AND skip_source IS DISTINCT FROM 'auto-send'
         GROUP BY 1`, [LEARN_DAYS, keys]).catch(() => ({ rows: [] }))).rows;
     for (const r of s) byBusiness.set(r.k, -Math.min(SKIP_MAX, r.agents * SKIP_PER_AGENT));
   }

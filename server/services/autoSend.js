@@ -76,6 +76,8 @@ function ensureTables(pool) {
     await pool.query(`ALTER TABLE users ADD COLUMN IF NOT EXISTS auto_send_invited_at TIMESTAMPTZ`);
     await pool.query(`ALTER TABLE users ADD COLUMN IF NOT EXISTS auto_send_pilot BOOLEAN NOT NULL DEFAULT FALSE`);
     await pool.query(`ALTER TABLE users ADD COLUMN IF NOT EXISTS auto_send_start INTEGER`);
+    await pool.query(`ALTER TABLE outreach_queue ADD COLUMN IF NOT EXISTS skip_reason TEXT`);
+    await pool.query(`ALTER TABLE outreach_queue ADD COLUMN IF NOT EXISTS skip_source TEXT`);
     await pool.query(`CREATE TABLE IF NOT EXISTS auto_send_runs (
       agent_id TEXT NOT NULL, run_date DATE NOT NULL, started_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), finished_at TIMESTAMPTZ,
       approved INTEGER NOT NULL DEFAULT 0, offered INTEGER NOT NULL DEFAULT 0, note TEXT, detail JSONB,
@@ -221,13 +223,13 @@ function noteFor(agent, sent, held = 0, still = 0, opts = {}) {
   const n = sent.length, w = waiting.length;
   const subject = n
     ? `NILDash sent ${n} pitch${n === 1 ? '' : 'es'} for your athletes this morning`
-    : `${w} pitch${w === 1 ? '' : 'es'} need${w === 1 ? 's' : ''} a quick look before ${w === 1 ? 'it goes' : 'they go'} out`;
+    : `${w} pitch${w === 1 ? ' was' : 'es were'} skipped this morning, and tonight's run replaces ${w === 1 ? 'it' : 'them'}`;
   const heldLine = [
     held > 0 ? `${held} more didn't go out because a send check stopped ${held === 1 ? 'it' : 'them'} (for example the business replied first, or the address couldn't be confirmed). Your Home page shows why.` : null,
     still > 0 ? `${still} ${still === 1 ? 'is' : 'are'} still waiting to send and will go out shortly.` : null,
   ].filter(Boolean).join(' ') || null;
   const waitIntro = w
-    ? `${w} pitch${w === 1 ? '' : 'es'} did not send, because NILDash checks every pitch is still right before it goes out. ${w === 1 ? 'It is' : 'They are'} waiting in NILDash for you to look at:`
+    ? `${w} pitch${w === 1 ? '' : 'es'} did not send, because NILDash checks every pitch is still right before it goes out. ${w === 1 ? 'It was' : 'They were'} skipped, and tonight's run finds new businesses in ${w === 1 ? 'its place' : 'their place'}:`
     : null;
   const offText = offUrl ? `Don't want NILDash sending for you? Turn automatic sending off here: ${offUrl}` : 'To stop automatic sending, turn it off in Settings.';
   const lines = [`Hi ${first},`, ''];
@@ -245,13 +247,13 @@ function noteFor(agent, sent, held = 0, still = 0, opts = {}) {
     for (const it of waiting) lines.push(`  - ${it.brand}${it.athleteName ? ' (' + it.athleteName + ')' : ''}: ${it.why}`);
     lines.push('');
   }
-  lines.push(n ? 'Replies come straight to your inbox.' : 'Approve or edit them on your Home page.', offText, '', 'NILDash');
+  lines.push(n ? 'Replies come straight to your inbox.' : 'Nothing needs you: tonight\'s run replaces them.', offText, '', 'NILDash');
   const html = `<p>Hi ${esc(first)},</p>`
     + (n ? `<p>NILDash sent ${n} pitch${n === 1 ? '' : 'es'} from your mailbox this morning:</p>`
       + Array.from(byAthlete).map(([ath, list]) => `<p><b>${esc(ath)}</b></p><ul>${list.map((it) => `<li>${esc(it.brand)}${it.to ? ', to ' + esc(it.to) : ''}</li>`).join('')}</ul>`).join('') : '')
     + (heldLine ? `<p>${esc(heldLine)}</p>` : '')
     + (waitIntro ? `<p>${esc(waitIntro)}</p><ul>${waiting.map((it) => `<li>${esc(it.brand)}${it.athleteName ? ' (' + esc(it.athleteName) + ')' : ''}: ${esc(it.why)}</li>`).join('')}</ul>` : '')
-    + `<p>${n ? 'Replies come straight to your inbox.' : 'Approve or edit them on your Home page.'}</p>`
+    + `<p>${n ? 'Replies come straight to your inbox.' : 'Nothing needs you: tonight\'s run replaces them.'}</p>`
     + (offUrl ? `<p style="color:#6b7280;font-size:13px">Don't want NILDash sending for you? <a href="${esc(offUrl)}">Turn automatic sending off</a>.</p>` : `<p>To stop automatic sending, turn it off in Settings.</p>`)
     + `<p>NILDash</p>`;
   return { subject, text: lines.join('\n'), html };
@@ -325,6 +327,54 @@ async function stagger(pool, ids, nowMs, deps = {}) {
   return times;
 }
 
+// ── HELD MEANS SKIPPED, WITH THE REASON (Dec 14 2026) ───────────────────────
+// On an automatic account nobody comes back to a held pitch: it sat in the
+// account and the athlete stayed a slot short. So whatever the morning could
+// not send is skipped at once, with its reason on the card (skip_reason,
+// skip_source 'auto-send'), its draft stopped, and its slot freed for tonight's
+// run to fill with another business.
+//
+// What it teaches: an address that could not be confirmed is recorded against
+// the business (services/brandReach), so the night stops picking it. It is NOT
+// counted as an agent's skip (services/engineSignals reads those as "this
+// business is a poor fit"): a pitch held for a blank, a stale fact or a
+// backup-written draft says nothing about the business.
+//
+// Left alone: cards for athletes on hold, and cards still waiting because the
+// day's sending limit ran out (they are good pitches and go tomorrow).
+function reachStatusOf(why) {
+  const w = String(why || '');
+  if (/is not .+'s address|could not be confirmed|no verified|not verified|catch-all|bounced/i.test(w)) return /catch-all/i.test(w) ? 'catch_all' : 'unverifiable';
+  return null;
+}
+async function skipLeftovers(pool, agentId, held, deps = {}) {
+  if (deps.skipLeftovers) return deps.skipLeftovers(agentId, held);
+  const byLog = new Map((held || []).filter((h) => h && h.id).map((h) => [String(h.id), h]));
+  const rows = (await pool.query(
+    `SELECT q.id, q.outreach_log_id, q.brand_name, q.channel, q.athlete_id
+       FROM outreach_queue q JOIN athletes a ON a.id = q.athlete_id
+      WHERE q.agent_id = $1 AND q.state = 'queued'
+        AND COALESCE(a.data->>'outreachHold', 'false') <> 'true'`, [agentId])).rows;
+  const out = [];
+  for (const r of rows) {
+    const h = r.outreach_log_id ? byLog.get(String(r.outreach_log_id)) : null;
+    let why = h ? h.why : null;
+    if (!why && r.channel && r.channel !== 'email') why = 'not an email: automatic sending only sends emails';
+    if (!why) continue;                       // not refused this morning: it stays
+    await pool.query(`UPDATE outreach_queue SET state = 'skipped', skip_reason = $2, skip_source = 'auto-send', updated_at = NOW()
+                       WHERE id = $1 AND state = 'queued'`, [r.id, String(why).slice(0, 300)]);
+    if (r.outreach_log_id) {
+      await pool.query(`UPDATE outreach_logs SET cadence_stopped_at = NOW(), cadence_stop_reason = $2, updated_at = NOW()
+                         WHERE id = $1 AND status = 'draft' AND approved_at IS NULL AND cadence_stopped_at IS NULL`,
+        [r.outreach_log_id, ('automatic sending skipped it: ' + why).slice(0, 300)]).catch(() => {});
+    }
+    const st = reachStatusOf(why);
+    if (st) await require('./brandReach').record(pool, { brand: r.brand_name, status: st, why });
+    out.push({ id: String(r.id), brand: r.brand_name, why });
+  }
+  return out;
+}
+
 async function runAgent(pool, agent, { date, deps = {} } = {}) {
   // Claimed only while the switch is still on: an agent who turns it off after
   // the tick picked them is not sent for.
@@ -378,8 +428,9 @@ async function runAgent(pool, agent, { date, deps = {} } = {}) {
     }
     items = items.filter((x) => !reviewFirst.has(String(x.athleteId)));
     if (!items.length) {
-      await finish(0, 0, `nothing sent: ${waiting.length} waiting for the agent (${waiting.map((w) => w.why).slice(0, 2).join('; ')})`, { items: [], waiting });
-      return { agentId: agent.id, approved: 0, waiting: waiting.length };
+      const skipped0 = await skipLeftovers(pool, agent.id, waiting, deps).catch((e) => { console.error('[auto-send] skip leftovers:', e.message); return []; });
+      await finish(0, 0, `nothing sent: ${waiting.length} skipped (${waiting.map((w) => w.why).slice(0, 2).join('; ')})`, { items: [], waiting, skipped: skipped0 });
+      return { agentId: agent.id, approved: 0, waiting: waiting.length, skipped: skipped0.length };
     }
     const r = deps.approveBatch ? await deps.approveBatch(agent.id, items.map((x) => x.id)) : await Closer.approveBatch(pool, agent.id, { ids: items.map((x) => x.id) });
     const approved = (r && (r.approved || 0)) || 0;
@@ -389,7 +440,15 @@ async function runAgent(pool, agent, { date, deps = {} } = {}) {
     // "the general inbox".
     const toOf = (x) => (x.to && typeof x.to === 'object') ? (x.to.name || null) : (x.to || null);
     const list = items.filter((x) => ids.has(String(x.id))).map((x) => ({ id: String(x.id), athleteName: x.athleteName, brand: x.brand, to: toOf(x) }));
-    await finish(approved, items.length, r && (r.note || (r.blocked ? 'blocked' : null)), { items: list, waiting });
+    // Refused at approval (no address that matches the person, sent before):
+    // skipped too, with the reason approveBatch gave.
+    const refusedAtApprove = ((r && r.dropped) || []).filter((d) => d && d.id && !ids.has(String(d.id)) && !/send slot|not due until/i.test(String(d.why || '')))
+      .map((d) => ({ id: String(d.id), brand: d.brand || null, why: String(d.why || '').replace(/^cannot be sent: /i, '') }));
+    let skipped = [];
+    if (!(r && r.blocked)) {
+      skipped = await skipLeftovers(pool, agent.id, waiting.concat(refusedAtApprove), deps).catch((e) => { console.error('[auto-send] skip leftovers:', e.message); return []; });
+    }
+    await finish(approved, items.length, r && (r.note || (r.blocked ? 'blocked' : null)), { items: list, waiting, skipped });
     if (approved > 0) {
       const order = list.map((x) => x.id);
       try { await (deps.stagger ? deps.stagger(order) : stagger(pool, order, deps.now ? new Date(deps.now).getTime() : Date.now())); }
@@ -605,5 +664,5 @@ async function rerun(pool, agentId, { now, deps = {} } = {}) {
   return runAgent(pool, { id: agentId }, { date: c.date, deps: { now, ...deps, rerun: true } });
 }
 
-module.exports = { rerun, setPilot, ELIGIBLE, staggerTimes, stagger, ON, SEND_AT, ensureTables, status, set, missingFor, noteFor, runAgent, notes, statusOf, tick, start, central,
+module.exports = { skipLeftovers, reachStatusOf, rerun, setPilot, ELIGIBLE, staggerTimes, stagger, ON, SEND_AT, ensureTables, status, set, missingFor, noteFor, runAgent, notes, statusOf, tick, start, central,
   tokenFor, offerUrl, offUrlFor, byToken, page, NOTE_AFTER_MS, inviteFor, inviteList, invite };

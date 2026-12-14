@@ -106,6 +106,17 @@ async function main() {
   ok('only what passed was approved', run.approved === 3 && run.waiting === 5, run);
   const row = (await P().query(`SELECT detail FROM auto_send_runs WHERE agent_id = 'st-ann' AND run_date = '2026-11-10'`)).rows[0];
   ok('the run keeps what waited and why', row.detail.waiting.length === 5 && row.detail.waiting.some((w) => /Baylor/.test(w.why)));
+  // HELD MEANS SKIPPED (Dec 14 2026): a held pitch's card is skipped with the reason, its slot freed.
+  await P().query(`INSERT INTO outreach_queue (agent_id, athlete_id, slot, brand_key, brand_name, state, outreach_log_id, channel) VALUES ('st-ann', 'st-jay', 8, 'biz-fb', 'Biz st-fallback', 'queued', 'st-fallback', 'email')`);
+  await P().query(`INSERT INTO outreach_queue (agent_id, athlete_id, slot, brand_key, brand_name, state, outreach_log_id, channel) VALUES ('st-ann', 'st-jay', 7, 'biz-keep', 'Biz keep', 'queued', NULL, 'email')`);
+  const sk = await AS.skipLeftovers(P(), 'st-ann', row.detail.waiting);
+  const card = (await P().query(`SELECT state, skip_reason, skip_source FROM outreach_queue WHERE outreach_log_id = 'st-fallback'`)).rows[0];
+  ok('a held pitch is skipped, with its reason, by automatic sending', card.state === 'skipped' && /without the pitch writer/.test(card.skip_reason) && card.skip_source === 'auto-send', card);
+  const dr = (await P().query(`SELECT cadence_stop_reason FROM outreach_logs WHERE id = 'st-fallback'`)).rows[0];
+  ok('  its draft is stopped, saying so', /automatic sending skipped it/.test(dr.cadence_stop_reason || ''), dr);
+  const keep = (await P().query(`SELECT state FROM outreach_queue WHERE brand_key = 'biz-keep'`)).rows[0];
+  ok('  a card nothing refused stays', keep.state === 'queued' && sk.every((x) => x.brand !== 'Biz keep'), keep);
+  ok('an address that is not the person teaches the business, a backup draft does not', AS.reachStatusOf("x@y.com is not Don Johnson's address") === 'unverifiable' && AS.reachStatusOf('it was written without the pitch writer') === null);
   await AS.notes(P(), { now: new Date(), deps });
   const note = sent[0] && sent[0].msg;
   ok('the note lists what sent and what waits, with the reason', note && /sent 3 pitches/.test(note.text) && /5 pitches did not send/.test(note.text) && /Biz st-moved \(Jay Runner\): the athlete's school changed/.test(note.text), note && note.text);
@@ -120,7 +131,7 @@ async function main() {
   ok('nothing passed: nothing approved', run2.approved === 0 && run2.waiting === 1, run2);
   await AS.notes(P(), { now: new Date(), deps: deps2 });
   const n2 = sent[0] && sent[0].msg;
-  ok('nothing passed: the agent still gets a note saying what needs a look', n2 && /1 pitch needs a quick look/.test(n2.subject) && /Approve or edit them/.test(n2.text), n2 && n2.subject);
+  ok('nothing passed: the agent still gets a note saying what was skipped and why', n2 && /1 pitch was skipped/.test(n2.subject) && /tonight's run replaces/.test(n2.text) && /without the pitch writer/.test(n2.text), n2 && n2.subject);
 
   OUT.push('-- off link and invite --');
   const off = AS.page('offask', { token: 'b'.repeat(48) });

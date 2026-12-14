@@ -113,11 +113,11 @@ function liveDeps() {
   };
 }
 
-// OFF until the founder has seen the replay (scripts/hunter-first-replay) and
-// said yes; then the default flips to on in code.
-const ON = () => /^(1|true|on|yes)$/i.test(String(process.env.HUNTER_FIRST_ON || 'false').trim());
+// ON (approved Dec 14 2026 after the replay: 35 pitches for $4.04 became up
+// to 70 for $1.63 on the same 600 businesses). HUNTER_FIRST_ON=off turns it off.
+const ON = () => !/^(0|false|off|no)$/i.test(String(process.env.HUNTER_FIRST_ON || 'true').trim());
 // Skip a business Hunter knows nothing about, instead of running the ladder.
-// Off unless the replay shows the night loses (almost) nothing by it.
-const SKIP_EMPTY = () => /^(1|true|on|yes)$/i.test(String(process.env.HUNTER_FIRST_SKIP_EMPTY || '').trim());
+// On (approved Dec 14 2026); HUNTER_FIRST_SKIP_EMPTY=off runs the ladder there.
+const SKIP_EMPTY = () => !/^(0|false|off|no)$/i.test(String(process.env.HUNTER_FIRST_SKIP_EMPTY || 'true').trim());
 
 module.exports = { SKIP_EMPTY, classify, liveDeps, rootDomainOf, isPlatform, rankOf, MIN_CONF, ON };

@@ -4421,6 +4421,9 @@ async function ensureMarketSightings() {
   // card says so rather than presenting a candidate with no marketing-activity
   // evidence as though it were the same find as one with it.
   await pool.query(`ALTER TABLE outreach_queue ADD COLUMN IF NOT EXISTS thin BOOLEAN NOT NULL DEFAULT FALSE`).catch(() => {});
+  // Why automatic sending skipped a card, and that it did (services/autoSend).
+  await pool.query(`ALTER TABLE outreach_queue ADD COLUMN IF NOT EXISTS skip_reason TEXT`).catch(() => {});
+  await pool.query(`ALTER TABLE outreach_queue ADD COLUMN IF NOT EXISTS skip_source TEXT`).catch(() => {});
   await pool.query(`ALTER TABLE outreach_queue ADD COLUMN IF NOT EXISTS thin_note TEXT`).catch(() => {});
   // The market a card was found in (services/engineSignals: the silent stagger
   // and outcome learning), and the index the stagger reads by.
