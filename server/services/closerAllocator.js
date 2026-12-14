@@ -85,6 +85,9 @@ async function gatherSignals(pool, agentId, opts = {}) {
               WHERE q2.athlete_id = a.id AND q2.state = 'queued') AS queued_now
        FROM athletes a
       WHERE a.agent_id = $1
+        -- An athlete on hold is never sent for, so they get no share of the
+        -- day's allowance (it cost Zane 5 of his 60 on Dec 14).
+        AND COALESCE(a.data->>'outreachHold', 'false') <> 'true'
       ORDER BY a.created_at ASC`, [agentId])).rows;
 
   const days = (t) => (t && String(t) !== 'epoch'

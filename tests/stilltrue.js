@@ -84,11 +84,11 @@ async function main() {
   ok('fallback pitch waits', /without the pitch writer/.test(why('st-fallback')));
   ok('a leftover blank waits', /blank/.test(why('st-blank')));
   ok("another agent's athlete waits", /no longer on your roster/.test(why('st-other')));
-  ok('a thin card waits', /little to go on/.test(why('st-thin')));
+  ok('a thin card (a local business with no marketing found online) is not held for that', !why('st-thin'), why('st-thin'));
   ok('an old draft that no longer matches waits', /no longer matches the athlete/.test(why('st-oldwrong')), why('st-oldwrong'));
   ok('a pitch that cannot be found fails closed', /could not be found/.test(why('st-missing')));
   ok('an old draft whose athlete was not edited since is not re-read', c.ok.has('st-oldkept'), why('st-oldkept'));
-  ok('only the good ones pass', c.ok.size === 3, [...c.ok]);
+  ok('only the good ones pass', c.ok.size === 4 && c.ok.has('st-thin'), [...c.ok]);
 
   OUT.push('-- auto-send --');
   const sent = [];
@@ -103,12 +103,12 @@ async function main() {
   };
   await P().query(`UPDATE users SET auto_send_on = TRUE WHERE id = 'st-ann'`);
   const run = await AS.runAgent(P(), { id: 'st-ann', email: 'ann@agents.test', name: 'Ann Agent' }, { date: '2026-11-10', deps });
-  ok('only what passed was approved', run.approved === 2 && run.waiting === 6, run);
+  ok('only what passed was approved', run.approved === 3 && run.waiting === 5, run);
   const row = (await P().query(`SELECT detail FROM auto_send_runs WHERE agent_id = 'st-ann' AND run_date = '2026-11-10'`)).rows[0];
-  ok('the run keeps what waited and why', row.detail.waiting.length === 6 && row.detail.waiting.some((w) => /Baylor/.test(w.why)));
+  ok('the run keeps what waited and why', row.detail.waiting.length === 5 && row.detail.waiting.some((w) => /Baylor/.test(w.why)));
   await AS.notes(P(), { now: new Date(), deps });
   const note = sent[0] && sent[0].msg;
-  ok('the note lists what sent and what waits, with the reason', note && /sent 2 pitches/.test(note.text) && /6 pitches did not send/.test(note.text) && /Biz st-moved \(Jay Runner\): the athlete's school changed/.test(note.text), note && note.text);
+  ok('the note lists what sent and what waits, with the reason', note && /sent 3 pitches/.test(note.text) && /5 pitches did not send/.test(note.text) && /Biz st-moved \(Jay Runner\): the athlete's school changed/.test(note.text), note && note.text);
   ok('the note has the one-tap off link', /Turn automatic sending off here: https:\/\/mynildash\.com\/auto-send\/off\?t=a{48}/.test(note.text) && /href="https:\/\/mynildash\.com\/auto-send\/off/.test(note.html));
   ok('the note escapes what it prints', !/<script/.test(note.html));
 

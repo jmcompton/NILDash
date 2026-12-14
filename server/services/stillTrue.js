@@ -18,7 +18,12 @@
 //     file (pitchWriter.verifyAthleteFacts);
 //   - a blank or placeholder is left in it;
 //   - it was written by the plain fallback, not the pitch writer;
-//   - the card was thin (little known about the business).
+//
+// NOT A REASON TO WAIT (Dec 14 2026): a "thin" card, meaning no marketing
+// activity was found online for the business. That is most small local
+// businesses, which is who the pitches are for; on the first automatic
+// morning it held 30 of 51 good pitches. The pitch itself still has to pass
+// every check above.
 // It fails closed: a pitch that cannot be checked waits.
 
 const KEYS = ['school', 'sport', 'position', 'year', 'team'];
@@ -92,7 +97,6 @@ function reasonFor(row, agentId, deps) {
   }
   if (require('./placeholders').has(textOf(row.body_html))) return 'a blank was left in the pitch';
   if (row.source === 'nightly-queue' && !row.angle) return 'it was written without the pitch writer, so it needs your eyes';
-  if (row.thin) return 'NILDash had little to go on for this business';
   return null;
 }
 
