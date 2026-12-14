@@ -6,7 +6,7 @@
 // who was short stayed short until the next night. Approving or skipping a
 // pitch in the afternoon left the slot empty too.
 //
-// Every TICK_MINUTES on weekdays between FROM_HOUR and UNTIL_HOUR Central,
+// (Dec 14 2026: overnight only, see OVERNIGHT ONLY below.) Every TICK_MINUTES,
 // the keeper looks at every athlete holding fewer than FIVE ready pitches
 // and fills the open slots with the same fill the night runs, under every
 // rule the night keeps. Accounts we run for the client come first, then
@@ -33,12 +33,23 @@
 const ON = () => !/^(0|false|off|no)$/i.test(String(process.env.FIVE_KEEPER_ON || '').trim());
 const DAILY_USD = parseFloat(process.env.FIVE_KEEPER_DAILY_USD) || 4;
 const FIVE = 5;
-const TICK_MINUTES = parseInt(process.env.FIVE_KEEPER_TICK_MINUTES, 10) || 30;
-const FROM_HOUR = parseInt(process.env.FIVE_KEEPER_FROM_HOUR, 10) || 7;
-const UNTIL_HOUR = parseInt(process.env.FIVE_KEEPER_UNTIL_HOUR, 10) || 21;
-const PER_TICK = parseInt(process.env.FIVE_KEEPER_PER_TICK, 10) || 4;
+// ── OVERNIGHT ONLY (Dec 14 2026) ────────────────────────────────────────────
+// JohnMark: "we dont want a daytime top up we want this all done overnight."
+// The night's first pass (jobs/outreachQueue, 1am Central) took 1h13m on Dec
+// 14 and left athletes short with three hours of the window unused. The keeper
+// now runs in that time: from NIGHT_FROM to NIGHT_UNTIL Central, after an
+// agent's first pass has finished, every athlete still under five gets
+// another fill, NIGHT_CONC at a time, round after round, until they reach five,
+// a fill finds nothing (that market is done for the night), MAX_PER_DAY fills,
+// the budget, or the window closes. Nothing runs in the day.
+const TICK_MINUTES = parseInt(process.env.FIVE_KEEPER_TICK_MINUTES, 10) || 15;
+const NIGHT_FROM_MIN = parseInt(process.env.FIVE_KEEPER_NIGHT_FROM_MIN, 10) || (2 * 60 + 15);   // 2:15am Central
+const NIGHT_UNTIL_MIN = parseInt(process.env.FIVE_KEEPER_NIGHT_UNTIL_MIN, 10) || (5 * 60);      // 5:00am Central
+const NIGHT_CONC = parseInt(process.env.FIVE_KEEPER_NIGHT_CONC, 10) || 3;
+const FROM_HOUR = Math.floor(NIGHT_FROM_MIN / 60);
+const PER_TICK = parseInt(process.env.FIVE_KEEPER_PER_TICK, 10) || 1000;
 const REST_HOURS = parseFloat(process.env.FIVE_KEEPER_REST_HOURS) || 3;
-const MAX_PER_DAY = parseInt(process.env.FIVE_KEEPER_MAX_PER_DAY, 10) || 4;
+const MAX_PER_DAY = parseInt(process.env.FIVE_KEEPER_MAX_PER_DAY, 10) || 4;   // fills per athlete per night
 const TZ = 'America/Chicago';
 const KEEPER_PAID_CAP = parseFloat(process.env.FIVE_KEEPER_PAID_CAP) || 15;
 
@@ -50,17 +61,19 @@ function central(ms) {
   const d = new Date(ms == null ? Date.now() : ms);
   const parts = new Intl.DateTimeFormat('en-US', { timeZone: TZ, hour: '2-digit', hour12: false, weekday: 'short', year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(d);
   const g = (t) => (parts.find((p) => p.type === t) || {}).value;
-  return { hour: Number(g('hour')) % 24, weekday: g('weekday'), day: `${g('year')}-${g('month')}-${g('day')}` };
+  const minute = Number(new Intl.DateTimeFormat('en-US', { timeZone: TZ, minute: '2-digit' }).format(d)) || 0;
+  return { hour: Number(g('hour')) % 24, minute, weekday: g('weekday'), day: `${g('year')}-${g('month')}-${g('day')}` };
 }
 function windowOpen(ms) {
   const c = central(ms);
-  if (c.weekday === 'Sat' || c.weekday === 'Sun') return false;
-  return c.hour >= FROM_HOUR && c.hour < UNTIL_HOUR;
+  const m = c.hour * 60 + c.minute;
+  return m >= NIGHT_FROM_MIN && m < NIGHT_UNTIL_MIN;
 }
 
 // Who is short right now, in the order they are filled. -> [{ agentId, athleteId, name, ready, rank }]
-async function shortList(pool) {
+async function shortList(pool, { runDate } = {}) {
   await require('./autoSend').ensureTables(pool).catch(() => {});
+  const day = runDate || central().day;
   const rows = (await pool.query(
     `SELECT a.id AS athlete_id, a.agent_id, a.data->>'name' AS name, a.data->>'outreachHold' AS hold,
             u.managed_since, u.subscription_status,
@@ -72,53 +85,72 @@ async function shortList(pool) {
             -- Topping up after the morning send left pitches sitting in the
             -- account all day; the founder reads 0 waiting as "all went out".
             EXISTS (SELECT 1 FROM auto_send_runs r WHERE r.agent_id = a.agent_id
-                     AND r.run_date = (NOW() AT TIME ZONE 'America/Chicago')::date) AS sent_today
+                     AND r.run_date = (NOW() AT TIME ZONE 'America/Chicago')::date) AS sent_today,
+            -- The agent's first pass tonight has finished (or there is nothing
+            -- to wait for: no night row at all means the night skipped them).
+            EXISTS (SELECT 1 FROM outreach_queue_runs n WHERE n.agent_id = a.agent_id AND n.run_date = $1::date
+                     AND n.finished_at IS NOT NULL) AS first_pass_done
        FROM athletes a JOIN users u ON u.id = a.agent_id
       WHERE COALESCE(a.data->>'name', '') !~* '\\mtest\\M'
         -- A team login has no roster of its own (services/teamSeats).
-        AND u.role IN ('agent','admin') AND u.archived IS NOT TRUE`)).rows;
+        AND u.role IN ('agent','admin') AND u.archived IS NOT TRUE`, [day])).rows;
   return rows
-    .filter((r) => String(r.hold) !== 'true' && r.mailbox && !r.sent_today && Number(r.ready) < FIVE)
+    .filter((r) => String(r.hold) !== 'true' && r.mailbox && !r.sent_today && r.first_pass_done && Number(r.ready) < FIVE)
     .map((r) => ({ agentId: r.agent_id, athleteId: r.athlete_id, name: r.name, ready: Number(r.ready),
       rank: r.managed_since ? 0 : (r.subscription_status === 'active' ? 1 : 2) }))
     .sort((a, b) => a.rank - b.rank || a.ready - b.ready);
 }
 
-// One tick. opts: { now, fill (tests), force }
+// One tick: the night sweep. opts: { now, fill, spent, force, perTick, maxRounds } (tests)
 async function tick(pool, opts = {}) {
   if (!opts.force && !ON()) return { skipped: 'off' };
-  if (!opts.force && !windowOpen(opts.now)) return { skipped: 'outside the day window' };
+  if (!opts.force && !windowOpen(opts.now)) return { skipped: 'outside the night window' };
   if (_busy) return { skipped: 'previous tick still running' };
   _busy = true;
-  const out = { looked: 0, ran: [], rested: 0 };
+  const out = { looked: 0, ran: [], rested: 0, rounds: 0 };
   try {
-    const now = opts.now == null ? Date.now() : opts.now;
-    const day = central(now).day;
-    const spentToday = opts.spent ? await opts.spent() : await spentSinceWindow(pool, now);
-    if (spentToday >= DAILY_USD) {
-      out.budget = { spent: spentToday, cap: DAILY_USD };
-      out.skipped = `today's budget is spent ($${spentToday.toFixed(2)} of $${DAILY_USD.toFixed(2)})`;
+    const nowOf = () => (opts.now == null ? Date.now() : opts.now);
+    const day = central(nowOf()).day;
+    const spent = async () => (opts.spent ? opts.spent() : spentSinceWindow(pool, nowOf()));
+    const spentNow = await spent();
+    if (spentNow >= DAILY_USD) {
+      out.budget = { spent: spentNow, cap: DAILY_USD };
+      out.skipped = `tonight's budget is spent ($${spentNow.toFixed(2)} of $${DAILY_USD.toFixed(2)})`;
       return out;
     }
-    const list = await shortList(pool);
-    out.looked = list.length;
-    // A daytime top-up spends less per run than the night: KEEPER_PAID_CAP.
+    // A night top-up spends less per run than the first pass: KEEPER_PAID_CAP.
     const fill = opts.fill || ((p, agentId, athleteId) => require('./skipReplace').runNow(p, agentId, athleteId, { paidCap: KEEPER_PAID_CAP }));
-    for (const x of list) {
-      if (out.ran.length >= (opts.perTick || PER_TICK)) break;
-      // The budget is read again before each fill: one tick can spend it.
-      if (out.ran.length && (opts.spent ? await opts.spent() : await spentSinceWindow(pool, now)) >= DAILY_USD) { out.budget = { cap: DAILY_USD }; break; }
-      const last = _last.get(x.athleteId);
-      if (last && last.filled === 0 && now - last.at < REST_HOURS * 3600 * 1000) { out.rested++; continue; }
-      const ck = x.athleteId + '|' + day;
-      if ((_counts.get(ck) || 0) >= MAX_PER_DAY) { out.rested++; continue; }
-      _counts.set(ck, (_counts.get(ck) || 0) + 1);
-      let filled = 0;
-      try { const r = await fill(pool, x.agentId, x.athleteId); filled = Number(r && r.filled) || 0; }
-      catch (e) { console.error(`[five-keeper] ${x.name}: ${e.message}`); }
-      _last.set(x.athleteId, { at: Date.now(), filled });
-      out.ran.push({ athlete: x.name, had: x.ready, added: filled });
-      console.log(`[five-keeper] ${x.name}: had ${x.ready}, added ${filled}`);
+    const conc = Math.max(1, opts.conc || NIGHT_CONC);
+    const maxRounds = opts.maxRounds || 1000;
+    const limit = opts.perTick || PER_TICK;
+    // Round after round: everyone still short and still finding, a few at a time.
+    while (out.rounds < maxRounds && out.ran.length < limit) {
+      if (!opts.force && !windowOpen(opts.now)) { out.closed = true; break; }
+      if (out.ran.length && (await spent()) >= DAILY_USD) { out.budget = { cap: DAILY_USD }; break; }
+      const list = await shortList(pool, { runDate: day });
+      if (!out.rounds) out.looked = list.length;
+      const pick = [];
+      for (const x of list) {
+        if (pick.length >= conc || out.ran.length + pick.length >= limit) break;
+        const last = _last.get(x.athleteId);
+        // A fill that found nothing tonight: that market is done until tomorrow night.
+        if (last && last.day === day && last.filled === 0) { if (!out.rounds) out.rested++; continue; }
+        const ck = x.athleteId + '|' + day;
+        if ((_counts.get(ck) || 0) >= MAX_PER_DAY) { if (!out.rounds) out.rested++; continue; }
+        pick.push(x);
+      }
+      if (!pick.length) break;
+      out.rounds++;
+      await Promise.all(pick.map(async (x) => {
+        const ck = x.athleteId + '|' + day;
+        _counts.set(ck, (_counts.get(ck) || 0) + 1);
+        let filled = 0;
+        try { const r = await fill(pool, x.agentId, x.athleteId); filled = Number(r && r.filled) || 0; }
+        catch (e) { console.error(`[five-keeper] ${x.name}: ${e.message}`); }
+        _last.set(x.athleteId, { at: Date.now(), filled, day });
+        out.ran.push({ athlete: x.name, had: x.ready, added: filled });
+        console.log(`[five-keeper] night: ${x.name} had ${x.ready}, added ${filled}`);
+      }));
     }
     return out;
   } finally { _busy = false; }
@@ -130,8 +162,8 @@ async function spentSinceWindow(pool, now) {
     const c = central(now);
     const r = (await pool.query(
       `SELECT COALESCE(SUM(est_usd), 0)::float AS usd FROM ai_call_ledger
-        WHERE at >= (($1::date + make_interval(hours => $2::int))::timestamp AT TIME ZONE $3)`,
-      [c.day, FROM_HOUR, TZ])).rows[0];
+        WHERE at >= (($1::date + make_interval(mins => $2::int))::timestamp AT TIME ZONE $3)`,
+      [c.day, NIGHT_FROM_MIN, TZ])).rows[0];
     return Number(r && r.usd) || 0;
   } catch (e) {
     // Cannot read the spend: do not spend blind.
@@ -148,4 +180,4 @@ function start(pool) {
 
 function _reset() { _last.clear(); _counts.clear(); _busy = false; }
 
-module.exports = { ON, DAILY_USD, spentSinceWindow, tick, start, shortList, windowOpen, central, FIVE, PER_TICK, REST_HOURS, MAX_PER_DAY, _reset };
+module.exports = { NIGHT_FROM_MIN, NIGHT_UNTIL_MIN, NIGHT_CONC, ON, DAILY_USD, spentSinceWindow, tick, start, shortList, windowOpen, central, FIVE, PER_TICK, REST_HOURS, MAX_PER_DAY, _reset };
