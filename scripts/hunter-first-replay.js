@@ -106,8 +106,10 @@ async function main() {
   const hitsOnFailures = [];
   for (const it of sample) {
     const w = await websiteOf(it.brand);
+    const live = HF.liveDeps();
     const c = await HF.classify({ brand: it.brand, website: w }, {
       peopleSearch: async (d) => { const h = await deps.peopleSearch(d); if (h && !h.cached && !h.fault) credits++; return h; },
+      corporate: live.corporate, titleOk: live.titleOk,
     });
     it.result = c.result;
     const k = it.athleteId + '|' + String(it.brand).toLowerCase();
@@ -126,16 +128,16 @@ async function main() {
 
   console.log('\nWHAT HUNTER SAYS ABOUT EACH BUSINESS, AGAINST HOW THE NIGHT ENDED');
   console.log('                pitched  no-name  no-email  total   ladder cost the night paid');
-  for (const r of ['hit', 'pattern', 'empty', 'no-domain', 'error']) {
+  for (const r of ['hit', 'pattern', 'empty', 'corporate', 'no-domain', 'error']) {
     if (!B[r]) continue;
     console.log(`  ${r.padEnd(12)}  ${String(n(r, 'pitched')).padStart(7)}  ${String(n(r, 'no-name')).padStart(7)}  ${String(n(r, 'no-email')).padStart(8)}  ${String(n(r)).padStart(5)}   ${usd(C[r])}`);
   }
 
   // THE NEW ORDER, two ways: ladder still runs on 'empty' (A), or skips it (B).
   const newPitchFromHits = n('hit');                         // a named, addressed person, no AI
-  const keptPattern = n('pattern', 'pitched') + n('no-domain', 'pitched') + n('error', 'pitched');
+  const keptPattern = n('pattern', 'pitched') + n('no-domain', 'pitched') + n('error', 'pitched') + n('corporate', 'pitched');
   const keptEmpty = n('empty', 'pitched');
-  const ladderA = (C.pattern || 0) + (C['no-domain'] || 0) + (C.error || 0) + (C.empty || 0);
+  const ladderA = (C.pattern || 0) + (C['no-domain'] || 0) + (C.error || 0) + (C.empty || 0) + (C.corporate || 0);
   const ladderB = ladderA - (C.empty || 0);
   console.log('\nBEFORE (what the night did, for these businesses)');
   console.log(`  ladder runs ${total}, pitches ${oldPitched}, AI cost ${usd(oldCost)}, cost per pitch ${oldPitched ? usd(oldCost / oldPitched) : '-'}`);

@@ -62,6 +62,7 @@ const { resolveSchool } = require('../services/schoolResolver');
 // The last door for a contact name (see the local write site).
 const ONS = require('../services/ownerNameSearch');
 const EVAL = require('../services/emailValidation');
+const HF = require('../services/hunterFirst');
 const EF = require('../services/emailFinder');
 
 // ── THE EMAIL FINDER'S SWITCHES (all off unless set) ────────────────────────
@@ -2759,6 +2760,21 @@ async function _fillAthlete(pool, ctx, nightFaults) {
           continue;
         }
       }
+      // ── NO STATE, NOTHING SPENT (Dec 14 2026) ──────────────────────────
+      // The send gate refuses every pitch for an athlete whose state it cannot
+      // tell, so researching their businesses only spends. 132 businesses were
+      // looked up for such athletes in one night. Asked once per athlete.
+      if (ctx._stateGate === undefined) {
+        try {
+          const _st = await require('../services/compliance').stateCodeFor(pool, { ...(ctx.athleteRow || {}) });
+          ctx._stateGate = _st && _st.stateCode ? null : ((_st && _st.note) || 'no state on file for this athlete');
+        } catch (_) { ctx._stateGate = null; }
+        if (ctx._stateGate) say(`no businesses researched: ${ctx._stateGate}`);
+      }
+      if (ctx._stateGate) {
+        tried.push({ brand: cand.brand_name, result: 'rejected', reason: 'compliance: ' + ctx._stateGate + ' (nothing spent)', places: { found: false }, risk: 'normal' });
+        continue;
+      }
       let place = null;
       try {
         const _pr = await lookupPlaceResult(cand.brand_name || cand.brand_key, cand.region || region || '');
@@ -2851,10 +2867,33 @@ async function _fillAthlete(pool, ctx, nightFaults) {
         tried.push({ brand: cand.brand_name, result: 'skipped', reason: Claims.RESEARCHED_TONIGHT_REASON, lane: cand.lane, places: facts, risk: pre.risk });
         continue;
       }
-      say(`looking up ${cand.brand_name}…`);
       let out = null;
       let meter = null;
-      try {
+      // ── ASK HUNTER FIRST (services/hunterFirst, Dec 14 2026) ────────────
+      // Hunter's people search, on the business's own domain, before any web
+      // search or AI call. A named owner, manager or marketing person with an
+      // address there IS the contact: the ladder below never runs for it.
+      // Everything after (address checks, the finder's verification, the
+      // writer) runs on it exactly as on a ladder result.
+      if (HF.ON() && !proLane) {
+        let _hf = null;
+        try {
+          const _pw = require('../services/domainGate').pickWebsite(cand.brand_name, [(place && place.website) || null, cand.website || null]);
+          _hf = await HF.classify({ brand: cand.brand_name, website: _pw.website || null }, HF.liveDeps());
+        } catch (e) { _hf = null; say(`${cand.brand_name}: Hunter-first check failed (${e.message}); searching as before`); }
+        if (_hf && _hf.result === 'hit') {
+          out = { ..._hf.out, businessPhone: (place && place.phone) || null };
+          // Counted as a cache read: nothing was searched and no model ran.
+          meter = { cacheHits: 1, cacheMisses: 0, webSearches: 0, aiCalls: 0 };
+          say(`${cand.brand_name}: Hunter has ${_hf.person.name}${_hf.person.title ? ' (' + _hf.person.title + ')' : ''}; no search needed`);
+        } else if (_hf && _hf.result === 'empty' && HF.SKIP_EMPTY()) {
+          say(`${cand.brand_name}: skipped, Hunter knows no one and no address format at ${_hf.domain}`);
+          tried.push({ brand: cand.brand_name, result: 'rejected', stage: 'hunter-first', reason: `Hunter has no people or address format for ${_hf.domain}`, lane: cand.lane, places: facts, risk: pre.risk });
+          continue;
+        }
+      }
+      if (!out) say(`looking up ${cand.brand_name}…`);
+      if (!out) try {
         // lean: the queue's cost-tuned source order (chamber+site, then
         // facebook). See LEAN_SOURCE_ORDER in ai.js.
         // MEASURED, NOT ASSUMED. scanMeter counts the real web searches and model

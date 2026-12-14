@@ -27,6 +27,11 @@ const dep = (h) => ({ peopleSearch: async () => h });
   ok('a Hunter failure is an error, not empty', c.result === 'error', c);
   c = await HF.classify({ brand: 'X', website: 'x.com' }, { peopleSearch: async () => ({ emails: [em('a@x.com', 'A', 'B', 'Owner')] }), titleOk: () => false });
   ok('the agent title rule can still refuse', c.result === 'empty', c);
+  // ── WHAT THE FIRST REPLAY TAUGHT ──
+  for (const t of ['Director of Claims', 'Kitchen Manager', 'Vice President Team Coach', 'Director', 'Manager', 'IT Director']) ok(`"${t}" is not someone who says yes`, HF.rankOf(t) === null, HF.rankOf(t));
+  for (const t of ['Owner', 'President', 'Digital Marketing Director', 'General Manager', 'VP of Marketing', 'Founder & CEO']) ok(`"${t}" is`, HF.rankOf(t) != null, t);
+  c = await HF.classify({ brand: 'Buffalo Wild Wings', website: 'buffalowildwings.com' }, { peopleSearch: async () => ({ emails: [em('g@buffalowildwings.com', 'G', 'A', 'President')] }), corporate: () => 'chain domain' });
+  ok('a chain\'s corporate domain is not a hit for a local location', c.result === 'corporate', c);
   console.log(`\n${N - F}/${N} passed`);
   process.exit(F ? 1 : 0);
 })();

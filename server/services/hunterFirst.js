@@ -48,16 +48,21 @@ function fullName(e) {
   return f && l ? `${f} ${l}` : null;
 }
 
-// Who can say yes at a local business, best first. Anything else is not a hit.
+// Who can say yes at a local business, best first. Anything else is not a hit:
+// the first replay (Dec 14) showed why a bare "director", "manager" or "vice
+// president" is not enough (a Director of Claims at Express Tire, a Kitchen
+// Manager at Buffalo Wild Wings, a "Vice President Team Coach").
+const NOT_THEM = /\b(kitchen|claims?|finance|financial|accounting|accounts|payroll|human resources|hr|recruit\w*|talent acquisition|it|information|technology|engineer\w*|software|developer|legal|counsel|compliance|safety|warehouse|logistics|driver|technician|mechanic|nurse|clinical|medical|teacher|coach|instructor|trainer|chef|cook|server|bartender|cashier|assistant|associate|clerk|intern|student|volunteer|receptionist|admin\w*|billing|collections?|procurement|purchasing|quality|maintenance|facilities|security|support|customer service)\b/i;
 const RANK = [
   [/\b(owner|co-?owner|proprietor|founder|co-?founder)\b/i, 1],
-  [/\b(president|ceo|chief executive|principal|managing (partner|director|member))\b/i, 2],
-  [/\b(marketing|brand|partnership|sponsor|community|events?|promotions?|social media|communications?|public relations|pr)\b/i, 3],
-  [/\b(general manager|gm|store manager|operations? manager|director of operations|coo|chief operating)\b/i, 4],
-  [/\b(partner|director|vice president|vp|manager)\b/i, 5],
+  [/(^|[^-\w])(president|ceo|chief executive|principal|managing (partner|director|member))\b/i, 2],
+  [/\b(marketing|brand|partnerships?|sponsorships?|community|events?|promotions?|social media|communications?|public relations)\b/i, 3],
+  [/\b(general manager|store manager|location manager|restaurant manager|studio manager|gym manager|club manager)\b/i, 4],
 ];
 function rankOf(title) {
   const t = String(title || '');
+  if (!t || NOT_THEM.test(t)) return null;
+  if (/\bvice[\s-]+president\b/i.test(t) && !/\b(marketing|brand|partnerships?|sponsorships?|communications?)\b/i.test(t)) return null;
   for (const [re, r] of RANK) if (re.test(t)) return r;
   return null;
 }
@@ -65,6 +70,11 @@ function rankOf(title) {
 async function classify({ brand, website }, deps) {
   const domain = rootDomainOf(website);
   if (!domain || isPlatform(domain)) return { result: 'no-domain', domain: domain || null };
+  // A chain's or a parent organisation's corporate domain: the people Hunter
+  // holds there run the parent (Choctaw Nation, Buffalo Wild Wings), not this
+  // location. The ladder decides those, as before.
+  const corp = deps.corporate ? deps.corporate(domain, brand) : null;
+  if (corp) return { result: 'corporate', domain, why: corp };
   let h = null;
   try { h = await deps.peopleSearch(domain); } catch (e) { return { result: 'error', domain, why: e.message }; }
   if (h && h.fault) return { result: 'error', domain, why: h.fault.reason || h.fault.outcome };
@@ -94,11 +104,20 @@ async function classify({ brand, website }, deps) {
 // The live dependency: Hunter's people search, cached per domain.
 function liveDeps() {
   const H = require('./hunterLookup');
+  const EF = require('./emailFinder');
+  const DM = require('./dealMix');
   return {
     peopleSearch: (domain) => H.findDomainEmails(domain, { people: true, withPattern: true }),
+    corporate: (domain, brand) => EF.corporateDomain(domain, brand, null),
+    titleOk: (title) => DM.contactTitleOk(title, { owner: true }).ok || rankOf(title) === 4,
   };
 }
 
-const ON = () => !/^(0|false|off|no)$/i.test(String(process.env.HUNTER_FIRST_ON || 'true').trim());
+// OFF until the founder has seen the replay (scripts/hunter-first-replay) and
+// said yes; then the default flips to on in code.
+const ON = () => /^(1|true|on|yes)$/i.test(String(process.env.HUNTER_FIRST_ON || 'false').trim());
+// Skip a business Hunter knows nothing about, instead of running the ladder.
+// Off unless the replay shows the night loses (almost) nothing by it.
+const SKIP_EMPTY = () => /^(1|true|on|yes)$/i.test(String(process.env.HUNTER_FIRST_SKIP_EMPTY || '').trim());
 
-module.exports = { classify, liveDeps, rootDomainOf, isPlatform, rankOf, MIN_CONF, ON };
+module.exports = { SKIP_EMPTY, classify, liveDeps, rootDomainOf, isPlatform, rankOf, MIN_CONF, ON };
