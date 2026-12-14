@@ -92,6 +92,10 @@ ok(Q.FIVE_TIME_CEILING_MS === 25 * 60 * 1000, '25 minutes per athlete');
   { const PFy = require('../server/services/poorFit'); const rr = (name) => PFy.reason({ name, category: '', lane: 'local', sport: 'Football' });
     ok(!!rr('Midwest Spine & Sport') && !!rr('KC Pain Management Center') && !!rr('Smile Dental Studio') && !!rr('Elite Sports Rehab'), 'a spine, pain, dental or rehab practice is refused like any clinic');
     ok(rr('Spinelli\'s Pizza') === null && rr('Rehabbed Furniture Co') === null && rr('The Painted Pig BBQ') === null, 'a name that only looks like one is not caught'); }
+  // Dec 14 2026, Zane on KinderCare for Elijah: day care and preschool are refused; a plant nursery is not.
+  { const PFz = require('../server/services/poorFit'); const rz = (name) => PFz.reason({ name, category: '', lane: 'local', sport: 'Football' });
+    ok(!!rz('KinderCare Newcastle') && !!rz('Family Relief Nursery - Creswell') && !!rz('Choctaw Nation Idabel Child Development Center') && !!rz('Little Lambs Nursery School'), 'a day care, preschool or child development center is refused');
+    ok(rz('Nursery Garden Center') === null && rz('Smith Tree Nursery') === null && rz('Kids Sports Academy') === null, 'a plant nursery or a kids sports academy is not'); }
   console.log(`poorfit: ${n} passed`);
   process.exit(0);
 })().catch((e) => { console.error('FAIL', e); process.exit(1); });

@@ -40,6 +40,11 @@ const NEVER = [
   // Dec 7 2026: "Midwest Spine & Sport" was placed for a pro. A spine, rehab, pain or injury practice is a clinic by another name.
   [/\b(spine|spinal|rehab(ilitation)?|pain (management|relief|center|clinic)|injury (center|clinic|care)|sports? (injury|rehab|therapy)|dermatolog\w*|dental|dentist\w*|orthodont\w*|pediatric\w*|surgery|surgical|clinic)\b/i, 'a clinic or medical practice is not a sponsor for an athlete'],
   [/\b(dmv|courthouse|city hall|county clerk|police|sheriff|fire department|post office|social security)\b/i, 'a government office is not a sponsor'],
+  // Zane Hampton, Dec 14 2026, on KinderCare for a college receiver: "not sure
+  // that would be a great fit". Day care and preschool sell to parents of
+  // small children, not to an athlete's following (Family Relief Nursery and
+  // a Head Start center were placed the same week).
+  [/\b(kinder ?care|day ?care|daycare|child ?care|childcare|child development (center|centre)|early (learning|childhood)|pre-?school|pre-?k\b|nursery school|relief nursery|children'?s nursery|montessori|head start|learning (center|centre|academy) for (kids|children)|primrose school|goddard school|la petite academy|the learning experience|tutor time|children'?s (center|centre|academy))\b/i, 'a day care or preschool is not a fit for an athlete (Zane, Dec 14 2026)'],
 ];
 const BEAUTY = /\b(beauty|cosmetics?|makeup|make-up|skincare|skin care|lash(es)?|brow|nail polish|lip (gloss|oil|balm)|haircare for women|women'?s)\b/i;
 const MENS_SPORTS = /\b(football|baseball|men'?s [a-z]+|wrestling)\b/i;
