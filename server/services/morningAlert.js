@@ -72,6 +72,32 @@ function agentProblem({ athletes, run, queueEnabled }) {
     athletes: open.slice(0, 5).map((d) => `${d.athleteName || d.athleteId}: ${d.error || d.note || d.emptyReason || 'no reason recorded'}`) };
 }
 
+// Every one of our failures in the last day, by service.
+// 2026-11-25: the PAYMENT FAILURE line read "387x deepseek: MODEL: served
+// model deepseek-flash" while the real 402 Insufficient Balance sat hidden.
+// `(kind = 'billing') DESC` is NULL for an unclassified fault, and Postgres
+// sorts NULL FIRST under DESC, so the newest unclassified note won the reason.
+// IS NOT DISTINCT FROM is never NULL; billing_n counts only the billing rows
+// and billing_reason is the provider's own billing words.
+const FAULTS_24H_SQL = `SELECT service, SUM(1 + COALESCE(suppressed, 0))::int AS n, MAX(at) AS last,
+      (ARRAY_AGG(reason ORDER BY (kind IS NOT DISTINCT FROM 'billing') DESC, (kind IS NOT NULL) DESC, at DESC))[1] AS reason,
+      COALESCE(BOOL_OR(kind IS NOT DISTINCT FROM 'billing'), false) AS billing,
+      COALESCE(SUM(1 + COALESCE(suppressed, 0)) FILTER (WHERE kind = 'billing'), 0)::int AS billing_n,
+      (ARRAY_AGG(reason ORDER BY at DESC) FILTER (WHERE kind = 'billing'))[1] AS billing_reason
+      FROM service_faults WHERE at > NOW() - INTERVAL '24 hours' GROUP BY service
+     ORDER BY COALESCE(BOOL_OR(kind IS NOT DISTINCT FROM 'billing'), false) DESC, COALESCE(BOOL_OR(kind IS NOT NULL), false) DESC, n DESC LIMIT 20`;
+
+// PAID SINCE (2026-12-15): a check that PASSED after the last 402 means someone
+// topped it up, so the alert must not say "every call fails until billing is
+// fixed". The fault still counts in OUR FAILURES; only the banner goes.
+// serper, brave and tavily share one check ("web-search"), which can pass on
+// another provider, so a pass there proves nothing and those stay loud.
+const PAID_SINCE_SQL = `SELECT f.service, f.last_billing, c.ok_at FROM
+      (SELECT service, MAX(at) AS last_billing FROM service_faults
+        WHERE kind = 'billing' AND at > NOW() - INTERVAL '24 hours' GROUP BY service) f
+      JOIN LATERAL (SELECT ok, checked_at AS ok_at FROM service_checks s
+        WHERE s.service = f.service ORDER BY checked_at DESC LIMIT 1) c ON c.ok AND c.ok_at > f.last_billing`;
+
 async function collect(pool, { now } = {}) {
   const runDate = OQ.today(now);
   const queueEnabled = OQ.ENABLED;
@@ -156,12 +182,11 @@ async function collect(pool, { now } = {}) {
   // counted as notices, never a problem; the agent has been emailed.
   out.mailboxNotices = await require('./mailboxNotice').recent(pool).catch(() => []);
   // Every one of our failures in the last day, by service (services/ourFault).
-  out.faults24h = await q(`SELECT service, SUM(1 + COALESCE(suppressed, 0))::int AS n, MAX(at) AS last,
-      (ARRAY_AGG(reason ORDER BY (kind = 'billing') DESC, at DESC))[1] AS reason, BOOL_OR(kind = 'billing') AS billing
-      FROM service_faults WHERE at > NOW() - INTERVAL '24 hours' GROUP BY service
-     ORDER BY BOOL_OR(kind = 'billing') DESC, BOOL_OR(kind IS NOT NULL) DESC, n DESC LIMIT 20`, [], []);
+  out.faults24h = await q(FAULTS_24H_SQL, [], []);
   // A vendor we have not paid: first in the subject and first in the body.
-  out.paymentFailures = (out.faults24h || []).filter((f) => f.billing);
+  const paidSince = new Set((await q(PAID_SINCE_SQL, [], [])).map((x) => x.service));
+  out.paymentFailures = (out.faults24h || []).filter((f) => f.billing && !paidSince.has(f.service));
+  out.paymentRecovered = (out.faults24h || []).filter((f) => f.billing && paidSince.has(f.service));
   // Last night's preflight.
   out.preflight = ((await q(`SELECT night, status, failed, alert FROM preflight_runs ORDER BY night DESC LIMIT 1`, [], []))[0]) || null;
   out.preflightFailures = out.preflight && out.preflight.status === 'failed'
@@ -273,8 +298,11 @@ function render(r) {
   lines.push(subject, '');
   if ((r.paymentFailures || []).length) {
     lines.push('*** PAYMENT FAILURE: every call to these fails until billing is fixed ***');
-    for (const f of r.paymentFailures) lines.push(`  ${String(f.n).padStart(5)}x  ${f.service}: ${String(f.reason || '').slice(0, 200)}`);
+    for (const f of r.paymentFailures) lines.push(`  ${String(f.billing_n || f.n).padStart(5)}x  ${f.service}: ${String(f.billing_reason || f.reason || '').slice(0, 200)}`);
     lines.push('');
+  }
+  for (const f of r.paymentRecovered || []) {
+    lines.push(`PAID SINCE: ${f.service} ran out of money in the last 24 hours (${f.billing_n || f.n} failed call(s)) and has passed its check since. Nothing to do.`, '');
   }
   if ((r.floor || {}).short && r.floor.short.length) {
     lines.push(`ATHLETES SHORT OF FIVE (${r.runDate}): ${r.floor.short.length} of ${r.floor.athletes}; ${r.floor.hit} reached five. The bar did not move; what passed shipped.`);
@@ -392,4 +420,4 @@ async function runOnce(pool, opts = {}) {
   }
 }
 
-module.exports = { runOnce, collect, render, agentProblem, windowOpen, centralHour, MAX_ATTEMPTS, ALERT_FROM_HOUR, ALERT_UNTIL_HOUR };
+module.exports = { FAULTS_24H_SQL, PAID_SINCE_SQL, runOnce, collect, render, agentProblem, windowOpen, centralHour, MAX_ATTEMPTS, ALERT_FROM_HOUR, ALERT_UNTIL_HOUR };
