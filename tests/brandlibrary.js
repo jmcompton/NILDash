@@ -45,6 +45,18 @@ const ok = (n, c, g) => { N++; if (c) console.log('  PASS  ' + n); else { F++; c
   ok('BRAND_LIBRARY_ON=off turns it off', (await L.candidates(P, { agentId: 'me', athleteId: 'm2' })).length === 0);
   delete process.env.BRAND_LIBRARY_ON;
   ok('size counts the library', (await L.size(P)) >= 4);
+  // A LOCAL SPONSOR STAYS LOCAL (Dec 14 2026): Inicio Coffee, a California shop.
+  const PB = require(REPO + 'server/services/payingBrands');
+  await PB.ensureTables(P);
+  await P.query(`INSERT INTO paying_brands (brand_key, brand, handle) VALUES ('inicio coffee','Inicio Coffee Company','iniciocoffee') ON CONFLICT DO NOTHING`);
+  await P.query(`INSERT INTO paying_brand_proof (brand_key, school, school_key, school_state, athlete, sport, kind, source_url) VALUES ('inicio coffee','Cal Poly','cal poly','CA','A Kid','football','post','https://ig.example/p/1')`);
+  await card('other', 'o4', 1, 'Inicio Coffee Company', { lane: 'social', email: 'hannah@iniciocoffee.com' });
+  await card('other', 'o4', 2, 'Tiny Shop', { lane: 'social', size: 'local', email: 'amy@tinyshop.com' });
+  const nm = (await L.candidates(P, { agentId: 'me', athleteId: 'm2', athlete: { name: 'Evan Nanez', school: 'Cleveland High School', hometown: 'Rio Rancho, NM' } })).map((c) => c.brand_name);
+  ok('a one-state sponsor never goes to an athlete in another state', !nm.includes('Inicio Coffee Company') && nm.includes('Brand One'), nm);
+  ok('  nor a card sized local', !nm.includes('Tiny Shop'), nm);
+  const ca = (await L.candidates(P, { agentId: 'me', athleteId: 'm2', athlete: { name: 'Cal Kid', school: 'Cal Poly', city: 'San Luis Obispo, CA' } })).map((c) => c.brand_name);
+  ok('  and does go to an athlete in its own state', ca.includes('Inicio Coffee Company'), ca);
   const q = fs.readFileSync(REPO + 'server/jobs/outreachQueue.js', 'utf8');
   ok('the fill goes to the library when the social side is spent', /const _social = await socialFallback\(\);\s*if \(_social\.length\) return _social;\s*return libraryFallback\(\);/.test(q));
   ok('  for a pro and a high school athlete too (no pro or school-level exclusion)', /if \(!_mix \|\| dry \|\| _retrying \|\| _libraryRounds >= LIBRARY_ROUNDS\) return \[\];/.test(q));

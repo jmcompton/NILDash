@@ -86,7 +86,17 @@ async function main() {
   ok('an agent\'s athlete: brands paying softball players in the same state, most athletes first', fa.state === 'AL' && fa.sport === 'softball'
     && fa.nearby.map((x) => x.brand).sort().join(',') === '@cedarcoffeeco,@peakgrip,Bluebird Smoothies' && fa.nearby.every((x) => x.proof.length >= 1 && x.proof[0].url), fa);
   const ga = await PB.forAthlete(P, { school: 'Georgia Southern University', sport: 'Softball' });
-  ok('  another state: nothing nearby, the same sport elsewhere', ga.nearby.length === 0 && ga.elsewhere.length === 3, ga);
+  ok('  another state: an Alabama-only sponsor is no lead for a Georgia athlete (Dec 14 2026)', ga.nearby.length === 0 && ga.elsewhere.length === 0, ga);
+  const bb = (await P.query(`SELECT brand_key FROM paying_brands WHERE brand = 'Bluebird Smoothies'`)).rows[0].brand_key;
+  await P.query(`INSERT INTO paying_brand_proof (brand_key, school, school_key, school_state, athlete, sport, kind, source_url) VALUES ($1,'University of Memphis','university of memphis','TN','Casey Fox','softball','announcement','https://news.example/tn'),
+                 ($1,'Ole Miss','ole miss','MS','Dee Ray','softball','announcement','https://news.example/ms')`, [bb]);
+  const ga2 = await PB.forAthlete(P, { school: 'Georgia Southern University', sport: 'Softball' });
+  ok('  a brand paying athletes in several states is a lead anywhere', ga2.elsewhere.map((x) => x.brand).join(',') === 'Bluebird Smoothies', ga2.elsewhere.map((x) => x.brand));
+  const hs = await PB.forAthlete(P, { school: 'Cleveland High School', sport: 'Softball', stateCode: 'al' });
+  ok('a high school athlete: their own state stands in for the school\'s', hs.state === 'AL' && hs.nearby.length === 3, hs);
+  const loc = await PB.singleStateBrands(P, ['Bluebird Smoothies', '@peakgrip', 'cedarcoffeeco', 'Nobody']);
+  ok('one-state sponsors are known by name or handle, a multi-state brand is not one', loc.get('peakgrip') === 'AL' && loc.get('cedarcoffeeco') === 'AL' && !loc.has('bluebirdsmoothies'), [...loc]);
+  await P.query(`DELETE FROM paying_brand_proof WHERE source_url IN ('https://news.example/tn','https://news.example/ms')`);
   const fs1 = await PB.forSchool(P, 'Troy University');
   ok('a school: brands paying at other schools in its state, not the ones already at it', fs1.state === 'AL' && fs1.brands.map((x) => x.brand).join(',') === '@cedarcoffeeco', fs1);
   ok('  a school with none of its own yet sees them all', (await PB.forSchool(P, 'Samford University')).brands.length === 3);

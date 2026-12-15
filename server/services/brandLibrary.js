@@ -53,11 +53,12 @@ async function candidates(pool, opts = {}) {
   const rows = (await pool.query(
     `SELECT DISTINCT ON (regexp_replace(lower(q.brand_name), '[^a-z0-9]', '', 'g'))
             q.brand_name, q.contact_name, q.contact_title, q.email, q.business_category, q.brand_size, q.lane, q.created_at,
-            q.signing_evidence
+            q.signing_evidence, q.instagram
        FROM outreach_queue q
       WHERE q.channel = 'email' AND q.email_verified IS TRUE
         AND COALESCE(q.contact_name, '') <> '' AND COALESCE(q.email, '') <> ''
         AND (q.lane IN ('national', 'social') OR q.brand_size IN ('national', 'regional'))
+        AND COALESCE(q.brand_size, '') <> 'local'
         AND q.created_at > NOW() - ($1 || ' days')::interval
         AND q.athlete_id <> $2
         -- this agent has not pitched or held this brand for any athlete
@@ -89,6 +90,23 @@ async function candidates(pool, opts = {}) {
         website: r.website });
     }
   }
+  // A LOCAL SPONSOR STAYS LOCAL (Dec 14 2026). A brand whose only proof of
+  // paying athletes is in one state (services/payingBrands) goes only to an
+  // athlete in that state: Inicio Coffee, a small California shop, was pitched
+  // for a New Mexico player and asked how that would even work.
+  try {
+    const local = await require('./payingBrands').singleStateBrands(pool, rows.flatMap((r) => [r.brand_name, r.instagram]).filter(Boolean));
+    if (local.size) {
+      let st = null;
+      try { st = opts.athlete ? ((await require('./compliance').stateCodeFor(pool, opts.athlete)) || {}).stateCode || null : null; } catch (_) { st = null; }
+      const n = (x) => String(x || '').toLowerCase().replace(/^@/, '').replace(/[^a-z0-9]/g, '');
+      for (let i = rows.length - 1; i >= 0; i--) {
+        const r = rows[i];
+        const home = local.get(n(r.brand_name)) || local.get(n(r.instagram));
+        if (home && (!st || String(st).toUpperCase() !== home)) rows.splice(i, 1);
+      }
+    }
+  } catch (e) { console.warn('[brand-library] local sponsors:', e.message); }
   const out = [];
   // The fill only places a brand card that states WHY this athlete fits, from
   // researched facts (services/fitReasons): the evidence that put the brand in

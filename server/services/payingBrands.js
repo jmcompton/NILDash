@@ -237,7 +237,7 @@ async function fromConnected(pool) {
 
 // ── WHO GETS THEM ───────────────────────────────────────────────────────────
 // Brands grouped with their proof. where: SQL on paying_brand_proof p.
-async function _grouped(pool, where, params, limit) {
+async function _grouped(pool, where, params, limit, having) {
   const r = await pool.query(
     `SELECT b.brand_key, b.brand, b.handle, COUNT(*)::int proofs, COUNT(DISTINCT COALESCE(p.athlete, p.source_url))::int athletes,
             COUNT(DISTINCT p.school_key)::int schools, MAX(p.found_at) last_seen,
@@ -245,21 +245,53 @@ async function _grouped(pool, where, params, limit) {
        FROM paying_brand_proof p JOIN paying_brands b ON b.brand_key = p.brand_key
       WHERE ${where}
       GROUP BY b.brand_key, b.brand, b.handle
+      ${having ? 'HAVING ' + having : ''}
       ORDER BY athletes DESC, schools DESC, last_seen DESC LIMIT $${params.length + 1}`, params.concat([limit]));
   return r.rows.map((x) => ({ brand: x.brand, handle: x.handle, athletes: x.athletes, schools: x.schools, lastSeen: x.last_seen, proof: x.proof }));
+}
+
+const MULTI_STATE = Math.max(2, parseInt(process.env.PAYING_BRANDS_MULTI_STATE, 10) || 2);
+// Brands whose only proof of paying athletes is in ONE state: a local sponsor.
+// names -> Map(normalized name -> that state). Read by services/brandLibrary
+// so a local sponsor never travels to an athlete in another state.
+const _norm = (s) => String(s || '').toLowerCase().replace(/^@/, '').replace(/[^a-z0-9]/g, '');
+async function singleStateBrands(pool, names) {
+  const out = new Map();
+  const want = [...new Set((names || []).map(_norm).filter(Boolean))];
+  if (!want.length) return out;
+  try {
+    await ensureTables(pool);
+    const r = await pool.query(
+      `SELECT regexp_replace(lower(regexp_replace(b.brand, '^@', '')), '[^a-z0-9]', '', 'g') AS n,
+              MIN(p.school_state) AS st, COUNT(DISTINCT p.school_state) FILTER (WHERE p.school_state IS NOT NULL) AS states
+         FROM paying_brand_proof p JOIN paying_brands b ON b.brand_key = p.brand_key
+        WHERE regexp_replace(lower(regexp_replace(b.brand, '^@', '')), '[^a-z0-9]', '', 'g') = ANY($1::text[])
+           OR regexp_replace(lower(COALESCE(b.handle, '')), '[^a-z0-9]', '', 'g') = ANY($1::text[])
+        GROUP BY 1`, [want]);
+    for (const x of r.rows) if (Number(x.states) === 1 && x.st) out.set(x.n, String(x.st).toUpperCase());
+  } catch (e) { console.warn('[paying-brands] single-state:', e.message); }
+  return out;
 }
 
 // For one athlete: same sport and state, then same sport anywhere. -> { state, sport, nearby, elsewhere }
 async function forAthlete(pool, athlete, { limit = 10 } = {}) {
   await ensureTables(pool);
-  const state = stateOf(athlete.school);
+  // A high school is not in the college list: the athlete's own state (from
+  // their city or hometown, services/compliance) stands in for it.
+  const state = stateOf(athlete.school) || (athlete.stateCode ? String(athlete.stateCode).toUpperCase() : null);
   const sport = sportOf(athlete.sport);
   const sk = keyOf(athlete.school);
   const sportOk = `(p.sport IS NULL OR $1::text IS NULL OR p.sport = $1)`;
   const nearby = state ? await _grouped(pool, `${sportOk} AND p.school_state = $2`, [sport, state], limit) : [];
   const seen = new Set(nearby.map((x) => x.brand));
+  // ELSEWHERE IS FOR BRANDS THAT PAY ACROSS STATES (Dec 14 2026). A coffee
+  // shop that paid one California athlete is a California sponsor, not a lead
+  // for a New Mexico player: Inicio Coffee answered Zane "we are a small
+  // business in California" and asked how it would work. Out of state, a
+  // brand counts only with proof in two or more states.
   const elsewhere = nearby.length < limit
-    ? (await _grouped(pool, `p.sport = $1 AND COALESCE(p.school_state, '') <> COALESCE($2, '')`, [sport, state], limit)).filter((x) => !seen.has(x.brand)).slice(0, limit - nearby.length)
+    ? (await _grouped(pool, `p.sport = $1 AND COALESCE(p.school_state, '') <> COALESCE($2, '')`, [sport, state], limit,
+        `COUNT(DISTINCT p.school_state) FILTER (WHERE p.school_state IS NOT NULL) >= ${MULTI_STATE}`)).filter((x) => !seen.has(x.brand)).slice(0, limit - nearby.length)
     : [];
   return { state, sport, school: athlete.school || null, schoolKey: sk, nearby, elsewhere };
 }
@@ -285,7 +317,9 @@ async function candidatesFor(pool, athlete, { limit = 6 } = {}) {
   if (String(process.env.PAYING_BRANDS_LANE || '').trim() === '0') return [];
   const a = athlete || {};
   if (!a.school && !a.sport) return [];
-  const m = await forAthlete(pool, { school: a.school, sport: a.sport }, { limit });
+  let stateCode = a.stateCode || null;
+  if (!stateCode) { try { stateCode = ((await require('./compliance').stateCodeFor(pool, a)) || {}).stateCode || null; } catch (_) { stateCode = null; } }
+  const m = await forAthlete(pool, { school: a.school, sport: a.sport, stateCode }, { limit });
   const out = [];
   for (const b of m.nearby.concat(m.elsewhere)) {
     const p = (b.proof || [])[0] || {};
@@ -394,4 +428,4 @@ function renderHtml(ov) {
 ${brands}<h2>Schools read</h2>${runs || '<p class="m">None yet.</p>'}</div></body></html>`;
 }
 
-module.exports = { candidatesFor, ensureTables, refresh, linesFrom, pickDeals, refused, brandsInCaption, fromConnected, forAthlete, forSchool, dueSchools, tick, start, overview, renderHtml, keyOf, sportOf, stateOf, queriesFor, REFRESH_DAYS, DAILY_SCHOOLS };
+module.exports = { singleStateBrands, MULTI_STATE, candidatesFor, ensureTables, refresh, linesFrom, pickDeals, refused, brandsInCaption, fromConnected, forAthlete, forSchool, dueSchools, tick, start, overview, renderHtml, keyOf, sportOf, stateOf, queriesFor, REFRESH_DAYS, DAILY_SCHOOLS };
