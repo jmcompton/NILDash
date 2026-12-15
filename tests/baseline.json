@@ -607,6 +607,11 @@
       "total": 88,
       "fault": null
     },
+    "geocodeserper.js": {
+      "failed": 0,
+      "total": 8,
+      "fault": null
+    },
     "gifteddeals.js": {
       "failed": 0,
       "total": 18,
@@ -1115,6 +1120,11 @@
     "payingbrands.js": {
       "failed": 0,
       "total": 28,
+      "fault": null
+    },
+    "paymentline.js": {
+      "failed": 0,
+      "total": 16,
       "fault": null
     },
     "pcsa.js": {

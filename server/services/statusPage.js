@@ -71,7 +71,10 @@ async function collect(pool) {
       consequence: PF.CONSEQUENCE[s] || null,
     };
   });
-  const payment = (live || []).filter((f) => f.kind === 'billing')
+  // A check that passed after the last 402 means it was paid (2026-12-15): the
+  // banner goes. Search providers share one check, so a pass proves nothing.
+  const paidSince = (f) => { const r = byService.get(f.service); return !!(r && r.ok && new Date(r.checked_at) > new Date(f.at)); };
+  const payment = (live || []).filter((f) => f.kind === 'billing' && !paidSince(f))
     .concat(services.filter((x) => x.state === 'failed' && x.kind === 'billing' && !(live || []).some((f) => f.kind === 'billing' && (CHECK_NAME[f.service] || f.service) === x.service))
       .map((x) => ({ service: x.service, kind: 'billing', reason: x.error, at: x.checkedAt, n: 1 })));
 
@@ -82,9 +85,9 @@ async function collect(pool) {
   const faults = await q('service_faults', `
     SELECT service, SUM(1 + COALESCE(suppressed, 0))::int AS n, MAX(at) AS last,
            (ARRAY_AGG(reason ORDER BY at DESC))[1] AS reason,
-           BOOL_OR(kind = 'billing') AS billing
+           COALESCE(BOOL_OR(kind IS NOT DISTINCT FROM 'billing'), false) AS billing
       FROM service_faults WHERE at > NOW() - ($1::int || ' days')::interval
-     GROUP BY service ORDER BY BOOL_OR(kind = 'billing') DESC, n DESC`, [DAYS]);
+     GROUP BY service ORDER BY COALESCE(BOOL_OR(kind IS NOT DISTINCT FROM 'billing'), false) DESC, n DESC`, [DAYS]);
 
   // Agents: one row per night. Cards filled, agents who ran, agents with
   // athletes who got nothing, and faults the queue recorded that night.
