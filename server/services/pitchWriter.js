@@ -177,6 +177,13 @@ function stripProfileLink(text) {
     .replace(/\n{3,}/g, '\n\n').trim();
 }
 
+// The words a business reads: not the greeting line, not the sign-off.
+const MAX_WORDS = 60;
+function bodyWords(text) {
+  const body = stripProfileLink(stripSignOff(text)).replace(/^\s*(hi|hello|hey|dear|good (morning|afternoon|evening))\b[^\n]{0,40}\n/i, '');
+  return body.split(/\s+/).filter((x) => /[A-Za-z0-9]/.test(x)).length;
+}
+
 function sentenceCount(text) {
   return stripProfileLink(stripSignOff(text))
     .split(/(?<=[.?])\s+/).map((s) => s.trim()).filter((s) => s.length > 1).length;
@@ -277,12 +284,11 @@ function lintMessage(msg, opts = {}) {
     }
   }
   const n = sentenceCount(t);
-  if (n > 5) problems.push(`${n} sentences, maximum is five`);
-  // Four, not three: the prescribed shape is opener, where they are, what they
-  // post, and the closing question. A three-sentence version has dropped one of
-  // them, and the one it usually drops is the content line -- the part a business
-  // is actually buying.
-  if (n < 4) problems.push(`${n} sentences, minimum is four`);
+  // SHORT AND PLAIN (Dec 15 2026): the hook, who, maybe one fact, the ask.
+  // About 1 in 100 businesses answered the five-sentence version.
+  if (n > 4) problems.push(`${n} sentences, maximum is four`);
+  if (n < 3) problems.push(`${n} sentences, minimum is three`);
+  { const w = bodyWords(t); if (w > MAX_WORDS) problems.push(`${w} words, maximum is ${MAX_WORDS} (not counting the greeting and sign-off)`); }
   if (t.length > 700) problems.push('too long for a DM');
   // NO MONEY. Checked here rather than trusted to the prompt, because this is
   // the one rule where a single slip reaches a real business as a real number.
@@ -1369,10 +1375,8 @@ function describeAthlete(a0) {
   if (Array.isArray(a.tags) && a.tags.length) L.push('Posts about: ' + a.tags.join(', '));
   // The content line. Concrete and schedule-free: what they post, not when.
   if (a.contentThemes) L.push('Content they make: ' + a.contentThemes);
-  if (a.instagramHandle) {
-    L.push('Instagram link, to go on its own line at the end of the message: '
-      + 'https://instagram.com/' + String(a.instagramHandle).replace(/^@+/, ''));
-  }
+  // NO LINK IN A FIRST EMAIL (Dec 15 2026): the shorter, plainer email has no
+  // link at all. The handle is still on the card for the agent.
   if (a.productWants) L.push('Wants to work with: ' + a.productWants);
   if (a.notes) L.push('Notes: ' + a.notes);
   { const asked = askedBrands(a); if (asked.length) L.push('Brands ' + (String(a.name || '').split(/\s+/)[0] || 'the athlete') + ' has asked to work with: ' + asked.join(', ')
@@ -1399,25 +1403,35 @@ You are not a copywriter and you are not a chatbot. You are a sales manager who 
 
 Before writing anything, decide the ANGLE: the one real connection between what this specific athlete uniquely offers and what this specific business actually needs. If there is no real connection, say so and write nothing. A weak pitch costs more than no pitch, because this business only gives one first impression.
 
-── THE SHAPE OF THE MESSAGE ──────────────────────────────────────────────────
+── THE SHAPE OF THE MESSAGE (Dec 15 2026) ─────────────────────────────────────
 
-This structure comes from agents who send these for a living. Follow it in order.
+Short and plain wins: under 60 words, three or four sentences. In order:
 
-1. OPEN BY NAMING THE ATHLETE, not yourself and not the business:
-   "I wanted to call your attention to [athlete], [position] on the [team]."
-2. ONE LINE ON WHERE THEY ARE: the ATHLETE block tells you exactly what may be
-   said about their existing partnerships. Use its wording. Do not upgrade it.
-3. ONE LINE ON WHAT THEY POST, only when the ATHLETE block has a "Content they
-   make" line, and in its words. When it has none, leave this line out. Never
-   fill it with generic content like training clips or day in the life.
-4. The athlete's Instagram link on its own line, when one is given.
-5. THE ASK, LAST: one question, one sentence, alone on its own line after a
-   blank line. Nothing comes after it but your first name.
-   "Would you like to learn more about this NIL opportunity with [athlete]?"
+1. THE HOOK, first: one true sentence on why THIS business's customers would
+   care about this athlete. Pick the first of these that you can say from the
+   blocks below, and nothing else:
+   a. THEIR OWN SIGNAL: one line of the business's EVIDENCE (they sponsor a
+      team, they back local sports), said exactly as given.
+   b. LOCAL: the business is in the same town as the athlete's school (or a
+      pro's team). Say so plainly, with the school or team:
+      "Your customers in Starkville root for Mississippi State, and Kalvin Dinkins is one of its best defensive players."
+   c. A MOMENT: an achievement listed in THE ATHLETE block, this season or last:
+      "Kalvin Dinkins just made the SEC Academic Honor Roll."
+2. WHO YOU ARE TO THE ATHLETE, one sentence: "I represent Kalvin." (or "I work
+   with Kalvin." when the sender is not an agent), with the agency's name if the
+   prompt gives one.
+3. Optionally ONE more fact from THE ATHLETE block, only if it makes the hook
+   stronger. Never pad.
+4. THE ASK, LAST: one short question, alone on its own line after a blank line.
+   Nothing comes after it but your first name.
+   "Open to a quick call this week?"
    When the prompt says a scheduling link is present, the ask may point at it:
-   "...or use my scheduling link below to set up a call." Only say that when you
-   are told there is one. Referring a business to a link that is not there is
-   worse than not offering a call at all.
+   "Open to a quick call? My scheduling link is below." Only say that when you
+   are told there is one.
+
+Do NOT say what the partnership would be: no posts, no appearances, no
+package. Do NOT call it an opportunity, and do not offer to "learn more". No
+links of any kind.
 `;
 
 const SHARED_RULES = `ONE FACT ABOUT THE BUSINESS, FROM THE EVIDENCE, OR NONE. THE BUSINESS block may
@@ -1441,7 +1455,7 @@ DO NOT REFERENCE THE SEASON, practice, game week, or any date. We do not hold
 this athlete's schedule and it is wrong more often than it is right.
 
 HARD RULES FOR THE MESSAGE:
-- Four to five sentences, plus the link line. Never longer.
+- Three or four sentences, under 60 words not counting the greeting and sign-off. Never longer.
 - No em dashes. No exclamation marks.
 - Never open with "I hope this finds you well", "I wanted to reach out", or "my name is".
 - No corporate words. Nothing leverages, nothing is seamless, nobody circles back, nothing is a game-changer.
@@ -1450,8 +1464,7 @@ HARD RULES FOR THE MESSAGE:
 - NEVER put a dollar amount, a rate, a fee or a budget in the message. Not a range, not "starting at", not "around". Money comes up after they reply, and the agent handles it from there. A number in a cold message turns a conversation into a negotiation before there is anything to negotiate about.
 - The last line before your sign-off is the ask: one question, one sentence, on its own line after a blank line.
 - Sign off with the agent's first name on its own line.
-- DO NOT WRITE A SIGNATURE, a title, a company, a phone number or any link other
-  than the athlete's Instagram. The agent's signature block is appended after you,
+- DO NOT WRITE A SIGNATURE, a title, a phone number or any link. The agent's signature block is appended after you,
   exactly as they typed it. Anything you invent there is a second signature on the
   same email.
 - THE GREETING IS DICTATED, NOT CHOSEN. THE BUSINESS block above tells you exactly
@@ -1482,38 +1495,29 @@ The business may already know the team. This is not an introduction; it is a fir
 
 Before writing anything, decide the ANGLE: the one real connection between what this specific athlete uniquely offers and what this specific business actually needs. If there is no real connection, say so and write nothing. A weak pitch costs more than no pitch, because this business only gives one first impression.
 
-── THE SHAPE OF THE MESSAGE ──────────────────────────────────────────────────
+── THE SHAPE OF THE MESSAGE (Dec 15 2026) ─────────────────────────────────────
 
-Follow it in order.
+Short and plain wins: under 60 words, three or four sentences. In order:
 
-1. OPEN WITH THE TEAM AND THE ROLE, stated as a fact the reader may already
-   hold, not as an introduction:
-   "[athlete], [position] for the [team], is looking at partners in [city] this season."
-   The team and the city are the ones in the ATHLETE block. If no city is
-   listed, say "locally".
-2. ONE LINE ON WHAT THEY ARE KNOWN FOR, from the ATHLETE block's "Known for"
-   line only. If it says nothing is on file, leave this line out. Do not fill it
-   from anything you remember about this player.
-3. ONE LINE ON WHERE THEY ARE: the ATHLETE block tells you exactly what may be
-   said about their existing partnerships. Use its wording. Do not upgrade it.
-4. THE PROPOSAL, IN ONE SHAPE. One sentence saying what the partnership could
-   look like for this business, as a first approach and not a contract. The
-   shapes a professional offers: an appearance day at their location, an
-   autograph signing, a season-long ambassador deal, a commercial or photo
-   shoot, or a hospitality event for their customers. Pick the ONE that fits
-   this business. NEVER propose a social post, a story or a reel as the whole
-   deal; a post may only accompany one of the shapes above. Not a list, not a
-   package, no counts, no schedule, no price. Where the prompt gives a fitting
-   ask for this category, let it shape the sentence. Never use the word NIL.
-   Lead with the team and the market, never with a hometown or a school.
-5. The athlete's Instagram link on its own line, when one is given.
-6. THE ASK, LAST: one question, one sentence, alone on its own line after a
-   blank line. Nothing comes after it but your first name.
-   "Would you like to learn more about this endorsement opportunity with [athlete]?"
-   When the prompt says a scheduling link is present, the ask may point at it:
-   "...or use my scheduling link below to set up a call." Only say that when you
-   are told there is one. Referring a business to a link that is not there is
-   worse than not offering a call at all.
+1. THE HOOK, first: the team and the market, as a fact the reader may already
+   hold, tied to their customers. Use the team and city in THE ATHLETE block;
+   if no city is listed, say "locally":
+   "Ja'Marcus Ingram, cornerback for the Houston Texans, plays for the team your Houston customers follow."
+   If the business's EVIDENCE has a line about backing local sports, you may
+   use that line instead, exactly as given.
+2. WHO YOU ARE TO THE ATHLETE, one sentence: "I represent Ja'Marcus." (or "I
+   work with Ja'Marcus." when the sender is not an agent).
+3. Optionally ONE line on what the athlete is known for, from the "Known for"
+   line only. Never pad.
+4. THE ASK, LAST: one short question, alone on its own line after a blank line.
+   Nothing comes after it but your first name.
+   "Open to a quick call this week?"
+   When the prompt says a scheduling link is present, the ask may point at it.
+   Only say that when you are told there is one.
+
+Do NOT say what the partnership would be: no appearance, no shoot, no package.
+Never say NIL. Do NOT call it an opportunity, and do not offer to "learn more".
+No links of any kind.
 `;
 
 const SYSTEM_PRO = SYSTEM_PRO_HEAD + '\n' + SHARED_RULES;
@@ -1603,7 +1607,8 @@ ${ctx.hasSchedulingLink
       + 'invite them to use it: "use my scheduling link below to set up a call".'
     : 'The agent has NO scheduling link. Do not mention one, and do not refer to anything "below".'}
 The channel: ${ctx.channel === 'email' ? 'email' : 'an Instagram DM'}
-${ctx.athlete && ctx.athlete.instagramHandle ? '' : 'There is NO Instagram link for this athlete. Do not write a link, a handle, or any placeholder for one.\n'}${ctx.agentScript ? require('./agentScript').promptBlock(ctx.agentScript) : ''}
+No link of any kind goes in this message: no Instagram, no handle, no website.
+${ctx.agentScript ? require('./agentScript').promptBlock(ctx.agentScript) : ''}
 Return ONLY JSON, in exactly this order:
 {
   "angle": "one sentence naming the real connection between THIS athlete and THIS business",
@@ -1611,7 +1616,7 @@ Return ONLY JSON, in exactly this order:
   "ask": "what you would propose if they reply — for the agent's card, NOT for the message itself",
   "confidence": "strong" | "thin",
   "evidenceUsed": the number of the ONE evidence line the message states, or 0 if it states none,
-  "message": "the message itself, four to five sentences in the prescribed order, ${ctx.athlete && ctx.athlete.instagramHandle ? 'the Instagram link on its own line, ' : ''}the ask last on its own line after a blank line, signed off"
+  "message": "the message itself: the greeting, three or four sentences in the prescribed order and under 60 words, the ask last on its own line after a blank line, signed off"
 }
 
 If there is no real connection worth pitching, return instead:
@@ -1631,7 +1636,7 @@ If there is no real connection worth pitching, return instead:
 // line about the business, the pro rules for a pro.
 const SYSTEM_FRAMED = `You write the middle paragraph of a short outreach email a sports marketing agent sends to a business about one athlete the agency represents. The agent's own opening and closing lines are added around your paragraph by the system, exactly as the agent wrote them. You never write a greeting, an introduction of the agent, a request for a call, a question or a sign-off.
 
-Write how the agent writes: plain, confident, specific. Two to four sentences, under 90 words. Do not propose a deal, a post or any deliverable: the agent does that on the call.
+Write how the agent writes: plain, confident, specific. One or two sentences, under 45 words: the agent's own lines carry the rest. Do not propose a deal, a post or any deliverable: the agent does that on the call.
 
 RULES:
 - Use ONLY facts in THE ATHLETE block. Nothing you remember about this athlete. If a detail is not listed, leave it out.
@@ -1769,7 +1774,10 @@ function framedBodyProblems(body, ctx, frame) {
       // An athlete's own pitch names them in the opening (Cameron Schmidt's).
       && !(introNamesAthlete(frame, ctx.athlete) && /^never names the athlete/.test(x)));
   const n = sentenceCount(t);
-  if (n > 4) problems.push(`${n} sentences in the middle, maximum is four`);
+  // SHORTER (Dec 15 2026): the agent's own opening and close stay word for word;
+  // the middle between them is one or two sentences.
+  if (n > 2) problems.push(`${n} sentences in the middle, maximum is two`);
+  { const w = String(t).split(/\s+/).filter(Boolean).length; if (w > 45) problems.push(`${w} words in the middle, maximum is 45`); }
   // Dec 2 2026, Montorie Foster Jr.'s New Balance pitch: "He currently has no
   // active endorsement partnerships on file, which means New Balance would have
   // his full focus." And his real estate license in every pitch, grocery included.
@@ -1787,7 +1795,7 @@ function framedBodyProblems(body, ctx, frame) {
   if (n < minN) problems.push(`${n} sentence in the middle, minimum is ${minN === 1 ? 'one' : 'two'}`);
   if (/\bdream (partnership|partner|brand|collab\w*)\b|\basked (us )?to work with\b/i.test(t)
     && !businessIsAsked(ctx.athlete, ctx.business && ctx.business.name)) problems.push('calls it a dream partnership, but the athlete never named this brand');
-  if (t.length > 750) problems.push('the middle is too long (keep it under 90 words)');
+  if (t.length > 360) problems.push('the middle is too long (keep it under 45 words)');
   if (/\?/.test(t)) problems.push("asks a question (the agent's close does that)");
   if (/^(hi|hello|hey|dear)\b/i.test(t)) problems.push('starts with a greeting (the greeting is added for you)');
   if (/\b[A-Z]{4,}\b/.test(t.replace(_LEAGUES, ''))) problems.push('uses an all-capitals word');
@@ -2035,7 +2043,7 @@ async function learnedAngles(pool, categoryKey, opts = {}) {
 module.exports = {
   writePitch, writeFramed, framedPrompt, framedBodyProblems, currentSeasonOnly, dropOldSeasons, oldYearsIn, businessIsAsked, askedBrands, framedAthlete, uncheckedClaims, lintMessage, autoRepair, containsPrice, verifyAthleteFacts, checkEvidence, evidenceOf, BUSINESS_CLAIMS,
   playbookFor, describeBusiness, describeAthlete,
-  buildPrompt, sentenceCount, stripSignOff, learnedAngles,
+  buildPrompt, sentenceCount, bodyWords, MAX_WORDS, stripSignOff, learnedAngles,
   signsOffAs, repairSignOff, firstNameOf, askProblem, repairAsk,
   CATEGORY_PLAYBOOK, DEFAULT_PLAY, BANNED_OPENERS, CORPORATE_FILLER, PRICE_PATTERNS,
   DELIVERABLE_RE, DELIVERABLE_NOUNS, DELIVERABLE_VERBS, SYSTEM, SYSTEM_PRO, systemFor, MIN_SAMPLE,

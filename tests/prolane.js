@@ -79,8 +79,9 @@ ok('for a college athlete the ranking is untouched: the owner first', base('Owne
 
   OUT.push('', '-- 3. the pitch: appearances, signings, ambassador deals, shoots, hospitality; team and market first; never NIL --');
   const sysPro = PW.systemFor(PRO), sysCol = PW.systemFor(COL);
-  ok('the pro system prompt proposes the pro shapes', /appearance day at their location/.test(sysPro) && /autograph signing/.test(sysPro) && /season-long ambassador deal/.test(sysPro) && /commercial or photo\s+shoot/.test(sysPro) && /hospitality event/.test(sysPro));
-  ok('  and never a post as the whole deal, never NIL, team and market first', /NEVER propose a social post, a story or a reel as the whole\s+deal/.test(sysPro) && /Never use the word NIL/.test(sysPro) && /Lead with the team and the market, never with a hometown or a school/.test(sysPro) && /OPEN WITH THE TEAM AND THE ROLE/.test(sysPro));
+  // Dec 15 2026: the first email proposes no package, pro or college (the agent does that on the call).
+  ok('the pro system prompt leads with the team and the market and proposes no package', /THE HOOK, first: the team and the market/.test(sysPro) && /no appearance, no shoot, no package/.test(sysPro));
+  ok('  never NIL', /Never say NIL/.test(sysPro));
   ok('the college system prompt is unchanged: none of the pro wording', sysCol !== sysPro && !/season-long ambassador/.test(sysCol) && !/Never use the word NIL/.test(sysCol) && !/PROFESSIONAL/.test(sysCol));
   const blockPro = PW.describeAthlete ? PW.describeAthlete(PRO) : PW.buildPrompt({ business: { name: 'X' }, athlete: PRO });
   const blockCol = PW.describeAthlete ? PW.describeAthlete(COL) : PW.buildPrompt({ business: { name: 'X' }, athlete: COL });

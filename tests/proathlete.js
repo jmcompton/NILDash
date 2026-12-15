@@ -267,11 +267,12 @@ async function main() {
   ok('  it pitches a professional athlete', /partnership between a professional athlete and a local business/.test(PW.SYSTEM_PRO) && !/partnering with a college athlete/.test(PW.SYSTEM_PRO));
   // A FIRST APPROACH, NOT AN INTRODUCTION. The business may already follow the team.
   ok('  it is a first approach, not an introduction', /This is not an introduction; it is a first approach/.test(PW.SYSTEM_PRO));
-  ok('  the open states the team and the role as a fact', /\[position\] for the \[team\], is looking at partners in \[city\] this season/.test(PW.SYSTEM_PRO));
-  ok('  known-for comes from the record only, and is left out when there is none', /leave this line out\. Do not fill it\s+from anything you remember/.test(PW.SYSTEM_PRO));
-  ok('  THE PROPOSAL IS ONE SHAPE, not a list', /THE PROPOSAL, IN ONE SHAPE/.test(PW.SYSTEM_PRO) && /Pick the ONE that fits\s+this business\. NEVER propose a social post, a story or a reel as the whole\s+deal/.test(PW.SYSTEM_PRO) && /Not a list, not a\s+package, no counts, no schedule, no price/.test(PW.SYSTEM_PRO));
-  ok('  and reads as a first approach, not a contract, in a pro shape: an appearance day, a signing, an ambassador deal, a shoot or a hospitality event (services/proLane)', /as a first approach and not a contract\. The\s+shapes a professional offers: an appearance day at their location, an\s+autograph signing, a season-long ambassador deal, a commercial or photo\s+shoot, or a hospitality event/.test(PW.SYSTEM_PRO));
-  ok('  the close is an endorsement opportunity', /endorsement opportunity with \[athlete\]/.test(PW.SYSTEM_PRO) && !/NIL opportunity/.test(PW.SYSTEM_PRO));
+  // Dec 15 2026: the short shape. A hook (the team and the market), who, the ask; no package.
+  ok('  the open is the team and the market, tied to their customers', /THE HOOK, first: the team and the market/.test(PW.SYSTEM_PRO) && /plays for the team your Houston customers follow/.test(PW.SYSTEM_PRO));
+  ok('  known-for comes from the record only', /from the "Known for"\s+line only/.test(PW.SYSTEM_PRO));
+  ok('  it proposes no package: no appearance, no shoot', /Do NOT say what the partnership would be: no appearance, no shoot, no package/.test(PW.SYSTEM_PRO));
+  ok('  never NIL, never "opportunity"', /Never say NIL/.test(PW.SYSTEM_PRO) && /Do NOT call it an opportunity/.test(PW.SYSTEM_PRO));
+  ok('  the close is a short call ask', /"Open to a quick call this week\?"/.test(PW.SYSTEM_PRO) && !/NIL opportunity/.test(PW.SYSTEM_PRO));
   ok('  and it forbids the college framing', /Never describe them as a college athlete/.test(PW.SYSTEM_PRO));
   ok('  every hard rule of the college prompt survives', /NEVER put a dollar amount/.test(PW.SYSTEM_PRO) && /No em dashes/.test(PW.SYSTEM_PRO) && /NEVER invent a fact/.test(PW.SYSTEM_PRO));
   ok('  because the rules are one shared block, not two copies',
@@ -281,7 +282,7 @@ async function main() {
   // after the Instagram link: tests/pitchask.js); the pro work still left it
   // a college prompt followed directly by the shared rules.
   ok('  the college prompt is still the college prompt, then the shared rules', /^You write short outreach messages for a sports agent pitching local businesses on partnering with a college athlete\./.test(PW.SYSTEM)
-    && /4\. The athlete's Instagram link on its own line, when one is given\.\n5\. THE ASK, LAST:[\s\S]*?worse than not offering a call at all\.\n\nONE FACT ABOUT THE BUSINESS, FROM THE EVIDENCE, OR NONE\./.test(PW.SYSTEM));
+    && /4\. THE ASK, LAST:[\s\S]*?No\nlinks of any kind\.\n\nONE FACT ABOUT THE BUSINESS, FROM THE EVIDENCE, OR NONE\./.test(PW.SYSTEM));
   ok('systemFor picks by type', PW.systemFor({ athleteType: 'pro' }) === PW.SYSTEM_PRO && PW.systemFor({}) === PW.SYSTEM && PW.systemFor(null) === PW.SYSTEM);
   // writePitch hands the pro prompt to the model.
   let seenSystem = null;

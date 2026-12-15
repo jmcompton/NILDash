@@ -45,10 +45,10 @@ async function main() {
 
   OUT.push('', '-- the cause: the prompt no longer asks for a link it does not have --');
   const PW = read('server/services/pitchWriter.js');
-  ok('the output format asks for the Instagram link only when there is one',
-    /\$\{ctx\.athlete && ctx\.athlete\.instagramHandle \? 'the Instagram link on its own line, ' : ''\}the ask last on its own line after a blank line, signed off/.test(PW)
-    && !/"four to five sentences in the prescribed order, the Instagram link on its own line, signed off"/.test(PW));
-  ok('  and with no handle it says so, and forbids a placeholder', /There is NO Instagram link for this athlete\. Do not write a link, a handle, or any placeholder/.test(PW));
+  // Dec 15 2026: the first email carries no link at all.
+  ok('the output format asks for no link of any kind', /No link of any kind goes in this message: no Instagram, no handle, no website/.test(PW)
+    && !/the Instagram link on its own line/.test(PW));
+  ok('  and the athlete block no longer hands the writer a link to place', !/Instagram link, to go on its own line at the end of the message/.test(PW));
 
   OUT.push('', '-- the backstops --');
   const JOB = read('server/jobs/outreachQueue.js');

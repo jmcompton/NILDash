@@ -44,10 +44,10 @@ const BIZ = {
   // (services/writerEvidence). "Nine years and 4.8 stars" was never evidence.
   evidence: ['Sponsors the Auburn High booster club'],
 };
+// THE SHORT SHAPE (Dec 15 2026): hook, who, one fact, the ask; under 60 words.
 const GOOD = 'Hi Dana,\n\nSaw you sponsor the Auburn High booster club. '
-  + 'I work with Jeremiah Wilkinson, a junior linebacker at Auburn who grew up in Opelika and has '
-  + '35,000 followers as of 14 Aug 2026, nearly all of them local. Two feed posts of a training session at your gym '
-  + 'with a signup code, so you can count what it brings in.\n\n'
+  + 'I work with Jeremiah Wilkinson, a junior linebacker at Auburn who grew up in Opelika. '
+  + 'He has 35,000 followers as of 14 Aug 2026, nearly all of them local.\n\n'
   // The ask, last, alone on its line (tests/pitchask.js).
   + 'Would that be worth a short call?\n\nJohnMark';
 
@@ -84,11 +84,11 @@ async function main() {
     ['leverage', 'We can leverage this. Second here. Third 5 here.\n\nJohnMark', /corporate filler/],
     ['seamless', 'It is seamless work. Second here. Third 5 here.\n\nJohnMark', /corporate filler/],
     ['circle back', 'Let me circle back. Second here. Third 5 here.\n\nJohnMark', /corporate filler/],
-    ['six sentences', 'One here. Two here. Three here. Four here. Five 5 here. Six here.\n\nJohnMark', /maximum is five/],
+    ['six sentences', 'One here. Two here. Three here. Four here. Five 5 here. Six here.\n\nJohnMark', /maximum is four/],
     // THE MINIMUM IS FOUR NOW. The prescribed shape is opener, where the athlete
     // is, what they post, and the closing question; a three-sentence version has
     // dropped one, and it is usually the content line.
-    ['two sentences', 'One thing here. Two 5 things here.\n\nJohnMark', /minimum is four/],
+    ['two sentences', 'One thing here. Two 5 things here.\n\nJohnMark', /minimum is three/],
 
     ['a dollar amount', 'One here. Two posts for $500. Third here.\n\nJohnMark', /names a price/],
     ['a spelled-out amount', 'One here. Two posts for 500 dollars. Third here.\n\nJohnMark', /names a price/],
@@ -123,9 +123,10 @@ async function main() {
   ok('a dollar figure IS a price', W.containsPrice('$500') !== null);
   ok('  as is "500 dollars"', W.containsPrice('500 dollars') !== null);
   ok('  and "2k"', W.containsPrice('two posts at 2k') !== null);
-  ok('the clean message names a deliverable without a price',
+  ok('the clean message passes, with no price',
     L(GOOD).ok && W.containsPrice(GOOD) === null, L(GOOD).problems);
-  ok('  and it does name what gets made', /Two feed posts/.test(GOOD));
+  // Dec 15 2026: the first email no longer says what the partnership would be.
+  ok('  and it proposes no package', !/feed posts?|appearance/i.test(GOOD));
 
   // autoRepair only touches what cannot change meaning.
   ok('autoRepair turns an em dash into a comma', /,/.test(W.autoRepair('a — b')) && !/—/.test(W.autoRepair('a — b')));

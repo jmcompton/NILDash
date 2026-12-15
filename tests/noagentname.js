@@ -55,7 +55,7 @@ async function main() {
   OUT.push('', '-- the pitch writer --');
   let calls = 0;
   const oneShot = async () => { calls++; return JSON.stringify({ angle: 'a', angleKey: 'a', ask: 'a', confidence: 'strong',
-    message: 'Hi Dana,\n\nI work with Jo Doe, who plays basketball at Alabama. She is building her following one game at a time. '
+    message: 'Hi Dana,\n\nI work with Jo Doe, who plays basketball at Alabama. '
       + 'Her feed is training days and game days. She would be a natural fit for a local shop like yours. '
       + 'Would you like to learn more about this NIL opportunity with Jo?\n\nSam' }); };
   const ctx = (agentFirstName) => ({

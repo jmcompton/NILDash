@@ -43,15 +43,16 @@ const lastLines = (t, n) => String(t).trim().split('\n').slice(-n);
   ok('the nightly card\'s subjectFor builds it', Q.subjectFor('Trak Shak') === 'NIL opportunity for Trak Shak' && Q.subjectFor('Trak Shak', { pro: true }) === 'Endorsement opportunity for Trak Shak');
   const ladder = { tiers: [{ tier: 1, rows: [{ name: 'Dana Cole', title: 'Owner', source: 'site', sources: ['site'], affiliationScope: 'this-location', email: 'dana@trakshak.com', emailKind: 'published' }] }] };
   const card = Q.buildCard({ brandKey: 'name:trak shak', brand: 'Trak Shak', athleteName: 'Jo Doe', pitch: { message: 'Hi Dana,\n\nx\n\nJohn' } }, ladder, null);
-  ok('  an email card carries it', card.channel === 'email' && card.subject === 'NIL opportunity for Trak Shak', { channel: card.channel, subject: card.subject });
+  // Dec 15 2026: the two names, plain, on every first email that knows its athlete.
+  ok('  an email card carries the two names', card.channel === 'email' && card.subject === 'Jo Doe and Trak Shak', { channel: card.channel, subject: card.subject });
   const proCard = Q.buildCard({ brandKey: 'name:trak shak', brand: 'Trak Shak', athleteName: 'Jo Doe', pro: true, pitch: { message: 'Hi Dana,\n\nx\n\nJohn' } }, ladder, null);
-  ok('  a pro\'s email card says Endorsement', proCard.subject === 'Endorsement opportunity for Trak Shak', proCard.subject);
+  ok('  a pro\'s card too, never NIL', proCard.subject === 'Jo Doe and Trak Shak', proCard.subject);
   ok('  the nightly job tells the card when the athlete is a pro', /athleteName, pitch, pro: proLane,/.test(read('server/jobs/outreachQueue.js')));
   ok('no "Quick idea for" left anywhere a subject is built', !/Quick idea for/.test(read('server/services/outreachQueue.js') + read('server/services/draftPrewarm.js') + read('server/services/pitchGeneration.js') + read('server/ai.js')));
   ok('follow-ups keep their reply subject', FU.subjectFor('NIL opportunity for Trak Shak', 2) === 'Re: NIL opportunity for Trak Shak'
     && FU.subjectFor('Quick idea for Trak Shak', 2) === 'Re: Quick idea for Trak Shak');
   const pw = read('server/services/draftPrewarm.js');
-  ok('a prewarmed draft is stored with the built subject, not the model\'s', /require\('\.\/pitchSubject'\)\.firstTouchSubject\(brand, \{ pro: require\('\.\/proLane'\)\.isPro\(athlete \|\| \{\}\) \}\), toHtml\(parsed\.body\)/.test(pw) && !/parsed\.subject, toHtml/.test(pw));
+  ok('a prewarmed draft is stored with the built subject, not the model\'s', /require\('\.\/pitchSubject'\)\.firstTouchSubject\(brand, \{ pro: require\('\.\/proLane'\)\.isPro\(athlete \|\| \{\}\), framedFor: \(athlete && athlete\.name\) \|\| null \}\), toHtml\(parsed\.body\)/.test(pw) && !/parsed\.subject, toHtml/.test(pw));
   const aiSrc = read('server/ai.js');
   ok('Write Outreach (generateOutreach): the first email\'s subject is built, the follow-up keeps "Re:"', (aiSrc.match(/return _firstTouchSubjectOn\(JSON\.parse\(match\[0\]\), athlete, targetBrand\);/g) || []).length === 2
     && /out\.sponsorshipEmail\.subject = require\('\.\/services\/pitchSubject'\)\.firstTouchSubject\(targetBrand/.test(aiSrc) && /"subject": "Re: \$\{athlete\.name\}/.test(aiSrc));
@@ -83,8 +84,8 @@ const lastLines = (t, n) => String(t).trim().split('\n').slice(-n);
   ok('a draft with no sign-off keeps none', W.repairAsk('Hi,\n\nJo posts clips. Worth a short call?') === 'Hi,\n\nJo posts clips.\n\nWorth a short call?');
 
   console.log('\n4. THE NIGHTLY WRITER');
-  ok('the prompt: the link before the ask, the ask last on its own line, college and pro', /4\. The athlete's Instagram link on its own line, when one is given\.\n5\. THE ASK, LAST: one question, one sentence, alone on its own line after a\s+blank line\./.test(W.SYSTEM)
-    && /5\. The athlete's Instagram link on its own line, when one is given\.\n6\. THE ASK, LAST/.test(W.SYSTEM_PRO)
+  ok('the prompt: the ask last on its own line, college and pro (no link since Dec 15 2026)', /4\. THE ASK, LAST: one short question, alone on its own line after a blank line\./.test(W.SYSTEM)
+    && /4\. THE ASK, LAST: one short question/.test(W.SYSTEM_PRO)
     && /The last line before your sign-off is the ask: one question, one sentence, on its own line after a blank line\./.test(W.SYSTEM));
   ok('  no em dash in what was added', !/—/.test(W.SYSTEM.slice(W.SYSTEM.indexOf('THE ASK, LAST'), W.SYSTEM.indexOf('THE ASK, LAST') + 500)));
   const ctx = { agentFirstName: 'John',

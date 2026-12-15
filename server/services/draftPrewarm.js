@@ -367,7 +367,7 @@ async function draftOne({ agentId, athleteId, athlete, card, agentName, lane }) 
        ON CONFLICT DO NOTHING`,
       // THE SUBJECT IS BUILT, NOT WRITTEN (services/pitchSubject): the same
       // "NIL opportunity for {Business}" as every other first email.
-      [id, agentId, athleteId, brand, brandKey, require('./pitchSubject').firstTouchSubject(brand, { pro: require('./proLane').isPro(athlete || {}) }), toHtml(parsed.body),
+      [id, agentId, athleteId, brand, brandKey, require('./pitchSubject').firstTouchSubject(brand, { pro: require('./proLane').isPro(athlete || {}), framedFor: (athlete && athlete.name) || null }), toHtml(parsed.body),
        addr ? addr.email : null, addr ? addr.kind : null]);
   } catch (e) {
     return { failed: 'store: ' + e.message };

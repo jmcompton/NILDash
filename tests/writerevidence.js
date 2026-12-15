@@ -92,7 +92,7 @@ async function main() {
   // ── 4. THE WRITER, END TO END ────────────────────────────────────────────
   OUT.push('', '-- writePitch --');
   const BODY = (biz) => 'Hi Dana,\n\n' + biz + 'I work with Jo Doe, who plays basketball at Alabama. '
-    + 'Her feed is training days and game days. She would be glad to talk about a partnership. '
+    + 'Her feed is training days and game days. '
     + 'Would you like to learn more about this NIL opportunity with Jo?\n\nSam';
   const stub = (msgs, used) => { let i = 0; const calls = { n: 0 };
     const f = async () => { calls.n++; const m = msgs[Math.min(i++, msgs.length - 1)];

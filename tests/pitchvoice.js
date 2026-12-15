@@ -91,7 +91,7 @@ function main() {
   ok('  and a message that drops a required line is still too short',
     lint('Hi Ronda,\n\nI wanted to call your attention to Amari Allen. '
       + 'Would you like to learn more?\n\nJohnMark').problems
-      .some((p) => /minimum is four/.test(p)), null);
+      .some((p) => /minimum is three/.test(p)), null);
 
   // ── THE RULES THAT MUST NOT HAVE BEEN LOOSENED ────────────────────────────
   ok('a price is still refused',
@@ -132,16 +132,17 @@ function main() {
     /ONE FACT ABOUT THE BUSINESS, FROM THE EVIDENCE, OR NONE/.test(pw), null);
   ok('  and with no evidence, nothing about the business at all',
     /When the block says no\s+evidence was supplied, the message says nothing about the business at all/.test(pw), null);
-  ok('the prompt dictates the opener, verbatim',
-    /I wanted to call your attention to \[athlete\], \[position\] on the \[team\]/.test(pw), null);
-  ok('  and the close, verbatim',
-    /Would you like to learn more about this NIL opportunity with \[athlete\]\?/.test(pw), null);
+  // Dec 15 2026: a hook first, then who, then a short ask; under 60 words.
+  ok('the prompt opens with a hook from what we hold (their evidence, local, a moment)',
+    /THE HOOK, first/.test(pw) && /THEIR OWN SIGNAL/.test(pw) && /LOCAL:/.test(pw) && /A MOMENT:/.test(pw), null);
+  ok('  and the close is a short call ask, never "learn more about this NIL opportunity"',
+    /"Open to a quick call this week\?"/.test(pw) && /do not offer to "learn more"/.test(pw), null);
   ok('  and asks for potential rather than a package',
     /SELL THE POTENTIAL, NOT A PACKAGE/.test(pw), null);
   ok('  and forbids the season outright, not only in the lint',
     /DO NOT REFERENCE THE SEASON/.test(pw), null);
-  ok('the Instagram link is handed to the model when we hold a handle',
-    /Instagram link, to go on its own line at the end/.test(pw), null);
+  ok('no link goes in the first email any more, Instagram included',
+    !/Instagram link, to go on its own line at the end/.test(pw) && /No link of any kind goes in this message/.test(pw), null);
   ok('the ask survives for the CARD but is not required in the message',
     /NOT for the message itself/.test(pw), null);
 
