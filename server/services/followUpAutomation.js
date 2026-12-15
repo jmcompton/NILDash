@@ -79,6 +79,14 @@ async function markReplied(outreachLogId, repliedAt, opts = {}) {
     // the next follow-up live: a business that answered could still be sent
     // "Re: ..." the following week. Every unsent touch on this thread stops.
     await require('./suppression').stopCadence(pool, log, 'they replied').catch(() => {});
+    // "PLEASE STOP": never again, from anyone at NILDash (services/suppression.optOut).
+    const _txt = opts.text || log.reply_text || '';
+    if (require('./suppression').isStopRequest(_txt)) {
+      const to = log.sent_to_email || log.to_email || opts.from || null;
+      const o = await require('./suppression').optOut(pool, to, { reason: 'asked us to stop: "' + String(_txt).trim().split('\n')[0].slice(0, 120) + '"',
+        agentId: log.agent_id, outreachId: log.id }).catch((e) => ({ ok: false, error: e.message }));
+      console.log(`[optout] ${log.brand_name || ''} asked to stop; suppressed ${o.address || to}${o.domain ? ' and ' + o.domain : ''} for every agent`);
+    }
     logEvent(null, log.agent_id, 'reply_received', {
       outreachId: outreachLogId, brand: log.brand_name, athleteId: log.athlete_id,
       // The angle that earned the reply. Without this the learning loop can only

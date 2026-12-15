@@ -13782,6 +13782,26 @@ app.post('/api/admin/portal/fill-emails', async (req, res) => {
     .finally(() => { _portalFill.running = false; });
   res.json({ started: true });
 });
+// Admin: a business asked us to stop (services/suppression.optOut). Its
+// address and its own domain are never emailed again by any agent, and every
+// unsent email to it stops now. { logId } of the email they answered.
+app.post('/api/admin/opt-out', async (req, res) => {
+  if (!(await _statusAdminOk(req))) return res.status(403).json({ error: 'Forbidden' });
+  try {
+    const SUP = require('./services/suppression');
+    const log = (await store.pool.query(`SELECT * FROM outreach_logs WHERE id = $1`, [String((req.body || {}).logId || '')])).rows[0];
+    if (!log) return res.status(404).json({ error: 'No such email' });
+    const to = log.sent_to_email || log.reply_from;
+    const o = await SUP.optOut(store.pool, to, { reason: String((req.body || {}).reason || 'asked us to stop'), agentId: log.agent_id, outreachId: log.id });
+    const keys = [SUP.normalize(to), o.domain].filter(Boolean);
+    const stopped = await store.pool.query(
+      `UPDATE outreach_logs SET cadence_stopped_at = NOW(), cadence_stop_reason = 'the business asked us to stop', updated_at = NOW()
+        WHERE sent_at IS NULL AND cadence_stopped_at IS NULL
+          AND (LOWER(COALESCE(sent_to_email, '')) = $1 OR ('@' || SPLIT_PART(LOWER(COALESCE(sent_to_email, '')), '@', 2)) = $2)`,
+      [keys[0], o.domain || keys[0]]).catch(() => ({ rowCount: 0 }));
+    res.json({ ...o, unsentStopped: stopped.rowCount || 0, brand: log.brand_name });
+  } catch (e) { res.status(500).json({ error: e.message }); }
+});
 app.get('/api/admin/portal/fill-emails', async (req, res) => {
   if (!(await _statusAdminOk(req))) return res.status(403).json({ error: 'Forbidden' });
   res.json(_portalFill);

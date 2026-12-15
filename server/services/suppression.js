@@ -27,6 +27,42 @@ function normalize(email) {
   return String(email || '').trim().toLowerCase() || null;
 }
 
+// ── "PLEASE STOP" IS A FACT ABOUT THE BUSINESS (Dec 15 2026) ─────────────────
+// Festivities Event Center answered one of Zane's follow-ups "please stop".
+// A reply stopped that one thread and nothing else: the same address could be
+// pitched again for another athlete, by another agent, or another person at the
+// business could be. A business that asks us to stop is now suppressed by
+// address AND by its own domain ('@festivitieseventcenter.com'), for every
+// agent, checked before every send. A free-mail domain (gmail, yahoo...) is
+// never suppressed whole: one person's "stop" is about them, not everyone there.
+const FREE_MAIL = new Set(['gmail.com', 'yahoo.com', 'hotmail.com', 'outlook.com', 'icloud.com', 'aol.com', 'me.com', 'live.com', 'msn.com',
+  'comcast.net', 'att.net', 'protonmail.com', 'proton.me', 'ymail.com', 'mail.com', 'gmx.com', 'sbcglobal.net', 'verizon.net', 'bellsouth.net', 'cox.net', 'charter.net']);
+function domainKey(email) {
+  const d = String(normalize(email) || '').split('@')[1] || '';
+  return d && !FREE_MAIL.has(d) ? '@' + d : null;
+}
+// What an "ask us to stop" looks like. Explicit only: "not interested" is a no
+// to this pitch, not a request never to hear from anyone again.
+const STOP_RE = /\b(unsubscribe|remove (me|us|my email|our email)|take (me|us) off|opt(ed)? out|stop (emailing|e-?mailing|contacting|sending|messaging|reaching out)|(do not|don'?t|never) (email|e-?mail|contact|message|reach out)|no more (emails|e-?mails|messages)|please stop|stop it)\b/i;
+function isStopRequest(text) {
+  const t = String(text || '').split(/\n\s*(?:on .{5,80} wrote:|>|-{2,}|from:)/i)[0].trim();
+  if (!t) return false;
+  if (STOP_RE.test(t)) return true;
+  // A bare "Stop." or "STOP" as the whole reply.
+  return /^\W*stop\W*$/i.test(t.split('\n')[0].trim());
+}
+
+// A business asked us to stop: its address and its domain, for every agent.
+async function optOut(pool, email, opts = {}) {
+  const addr = normalize(email);
+  if (!addr) return { ok: false };
+  const why = String(opts.reason || 'asked us to stop').slice(0, 300);
+  const a = await suppress(pool, addr, { reason: why, kind: 'opt-out', agentId: opts.agentId, outreachId: opts.outreachId });
+  const dk = domainKey(addr);
+  const d = dk ? await suppress(pool, dk, { reason: why, kind: 'opt-out', agentId: opts.agentId, outreachId: opts.outreachId }) : false;
+  return { ok: a, address: addr, domain: d ? dk : null };
+}
+
 async function suppress(pool, email, opts = {}) {
   const addr = normalize(email);
   if (!addr) return false;
@@ -52,8 +88,9 @@ async function isSuppressed(pool, email) {
   const addr = normalize(email);
   if (!addr) return { suppressed: true, reason: 'no address to send to' };
   try {
+    const dk = domainKey(addr);
     const r = await pool.query(
-      `SELECT reason, kind, first_seen_at FROM email_suppression WHERE email = $1`, [addr]);
+      `SELECT reason, kind, first_seen_at FROM email_suppression WHERE email = $1 OR email = $2 ORDER BY (email = $1) DESC LIMIT 1`, [addr, dk || addr]);
     const row = r.rows[0];
     if (!row) return { suppressed: false, reason: null };
     return { suppressed: true, reason: row.reason || 'previously bounced', kind: row.kind };
@@ -68,9 +105,12 @@ async function suppressedSet(pool, emails) {
   const list = [...new Set((emails || []).map(normalize).filter(Boolean))];
   if (!list.length) return new Set();
   try {
+    const doms = [...new Set(list.map(domainKey).filter(Boolean))];
     const r = await pool.query(
-      `SELECT email FROM email_suppression WHERE email = ANY($1::text[])`, [list]);
-    return new Set(r.rows.map((x) => x.email));
+      `SELECT email FROM email_suppression WHERE email = ANY($1::text[]) OR email = ANY($2::text[])`, [list, doms]);
+    const hit = new Set(r.rows.map((x) => x.email));
+    // An address is out when it is listed, or its business's domain is.
+    return new Set(list.filter((e) => hit.has(e) || (domainKey(e) && hit.has(domainKey(e)))));
   } catch (e) {
     console.error('[suppression] suppressedSet:', e.message);
     return new Set(list);   // fail closed
@@ -119,4 +159,4 @@ async function stopCadence(pool, logRow, reason) {
   }
 }
 
-module.exports = { suppress, isSuppressed, suppressedSet, onBounce, stopCadence, isHard, normalize };
+module.exports = { optOut, isStopRequest, domainKey, STOP_RE, suppress, isSuppressed, suppressedSet, onBounce, stopCadence, isHard, normalize };
