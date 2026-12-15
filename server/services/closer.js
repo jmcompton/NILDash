@@ -956,7 +956,29 @@ async function hold(pool, log, why, until) {
     console.error('[closer] could not record the hold on ' + log.id + ':', e.message));
 }
 
+async function _isAuto(pool, agentId, cache) {
+  if (cache.has(agentId)) return cache.get(agentId);
+  let on = false;
+  try {
+    const { ELIGIBLE } = require('./autoSend');
+    on = !!(await pool.query(`SELECT 1 FROM users WHERE id = $1 AND ${ELIGIBLE}`, [agentId])).rowCount;
+  } catch (_) { on = false; }
+  cache.set(agentId, on);
+  return on;
+}
+async function backToDraft(pool, log, why) {
+  await pool.query(
+    `UPDATE outreach_logs
+        SET status = 'draft', approved_at = NULL, approved_by = NULL, scheduled_send_at = NULL,
+            send_spread = FALSE, send_claimed_at = NULL, send_hold_at = NULL,
+            send_hold_reason = $2, updated_at = NOW()
+      WHERE id = $1 AND status = 'approved' AND sent_at IS NULL`,
+    [log.id, ('over the day\'s limit, back for the next morning: ' + String(why || '')).slice(0, 300)]).catch((e) =>
+    console.error('[closer] could not put ' + log.id + ' back:', e.message));
+}
+
 async function releaseDue(pool, opts = {}) {
+  const autoCache = new Map();
   const now = opts.now ? new Date(opts.now) : new Date();
   const nowMs = now.getTime();
   const limit = opts.limit || 200;
@@ -1179,6 +1201,16 @@ async function releaseDue(pool, opts = {}) {
     const res = await sendGuard.reserve(pool, log.agent_id, opts);
     if (!res.ok) {
       blockedAgents.add(log.agent_id);
+      // AN AUTOMATIC ACCOUNT OVER ITS DAY GOES BACK TO DRAFT (Dec 15 2026).
+      // Held, it would wait for the counter to reset at midnight and go out
+      // then, ahead of the next morning's spread. Back as a draft, the next
+      // morning's send takes it in order: pitches first, follow-ups after.
+      if (await _isAuto(pool, log.agent_id, autoCache)) {
+        await backToDraft(pool, log, res.reason);
+        out.held++;
+        out.detail.push({ id: log.id, result: 'back to draft', why: res.reason });
+        continue;
+      }
       await hold(pool, log, res.reason, new Date(nowMs + RECHECK_CEILING_MS));
       out.held++;
       out.detail.push({ id: log.id, result: 'held', why: res.reason });
@@ -1405,7 +1437,7 @@ async function editDraft(pool, agentId, id, body) {
   return { ok: true, changed, body: r.rows[0].body_html };
 }
 
-module.exports = {
+module.exports = { backToDraft,
   editDraft,
   buildBatch, laneLabel, cityOf, recipientOf, summariseDropped, approveBatch, skipDraft, SKIP_REASON, releaseDue, scheduleNextTouch, stop,
   complianceGate, hold, failBackoffMs, CLAIM_STALE_MINUTES, MIN_GAP_MS, MAX_GAP_MS,

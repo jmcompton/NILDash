@@ -489,6 +489,21 @@ async function followUpPass(pool, agentId, Closer, nowMs, deps = {}) {
     ok.push(r);
   }
   if (!ok.length) return out;
+  // ROOM LEFT TODAY (Dec 15 2026). approveBatch counts what was SENT today,
+  // and the pitches it just approved are spread over the morning, not sent: so
+  // the follow-ups were approved past the limit (Zane 104 for a limit of 60).
+  // Follow-ups get only the room the limit leaves after everything approved.
+  let room = ok.length;
+  if (deps.room != null) room = Number(deps.room);
+  else if (!deps.approveBatch) {
+    const st = await require('./sendGuard').status(pool, agentId);
+    const pending = Number((await pool.query(
+      `SELECT COUNT(*)::int AS n FROM outreach_logs WHERE agent_id = $1 AND status = 'approved' AND sent_at IS NULL`, [agentId])).rows[0].n) || 0;
+    room = Math.max(0, Number(st.remaining || 0) - pending);
+  }
+  ok.splice(Math.max(0, room));
+  out.left = rows.length - out.stops.length - ok.length;
+  if (!ok.length) return out;
   out.offered = ok.length;
   const ids = ok.map((r) => String(r.id));
   const res = deps.approveBatch ? await deps.approveBatch(agentId, ids) : await Closer.approveBatch(pool, agentId, { ids });

@@ -142,6 +142,25 @@ const FIRST = '<p>Hi Pat,</p><p>Evan Nanez is a receiver at Cleveland High and g
   const runRow = (await P.query(`SELECT detail FROM auto_send_runs WHERE agent_id = $1 AND run_date = $2`, [AUTO, date])).rows[0];
   ok('the run records the follow-ups with the pitches', runRow && runRow.detail.items.some((x) => x.id === 'fu1' && x.kind === 'follow-up'), runRow && runRow.detail);
 
+  // ── 4b. THE DAY'S LIMIT (Dec 15 2026) ─────────────────────────────────────
+  OUT.push('-- the day\'s limit --');
+  let asked2 = null;
+  const F2 = await AS.followUpPass(P, AUTO, null, Date.now(), {
+    room: 1, followUpStop: async () => null, dueFollowUps: async () => [{ id: 'x1', athlete_name: 'E', brand_name: 'A', touch_no: 2 }, { id: 'x2', athlete_name: 'E', brand_name: 'B', touch_no: 2 }],
+    approveBatch: async (ag, ids) => { asked2 = ids; return { approved: ids.length, when: ids.map((id) => ({ id })) }; },
+  });
+  ok('follow-ups take only the room the limit leaves after the pitches', JSON.stringify(asked2) === '["x1"]' && F2.approved === 1, [asked2, F2]);
+  const F3 = await AS.followUpPass(P, AUTO, null, Date.now(), { room: 0, followUpStop: async () => null,
+    dueFollowUps: async () => [{ id: 'x1', touch_no: 2 }], approveBatch: async () => { throw new Error('must not approve'); } });
+  ok('  none when there is no room', F3.approved === 0, F3);
+  await P.query(`INSERT INTO outreach_logs (id, agent_id, athlete_id, brand_name, subject, body_html, status, approved_at, scheduled_send_at, send_spread, touch_no)
+                 VALUES ('fa-over', $1, $2, 'Over Co', 'Re: x', '<p>x</p>', 'approved', NOW(), NOW(), TRUE, 2)`, [AUTO, ATH]);
+  await require(REPO + 'server/services/closer.js').backToDraft(P, { id: 'fa-over' }, 'daily limit reached');
+  const ov = (await P.query(`SELECT status, approved_at, scheduled_send_at, send_spread, send_hold_reason FROM outreach_logs WHERE id = 'fa-over'`)).rows[0];
+  ok('an email over the day\'s limit on an automatic account goes back to draft for the next morning', ov.status === 'draft' && !ov.approved_at && !ov.scheduled_send_at && ov.send_spread === false && /next morning/.test(ov.send_hold_reason), ov);
+  const csrc = require('fs').readFileSync(REPO + 'server/services/closer.js', 'utf8');
+  ok('  wired where the release meets the limit', /if \(await _isAuto\(pool, log\.agent_id, autoCache\)\) \{\s*await backToDraft/.test(csrc));
+
   // ── 5. THE NOTE ───────────────────────────────────────────────────────────
   OUT.push('-- the note --');
   const note = AS.noteFor({ name: 'Zane Hampton' }, [{ athleteName: 'Evan Nanez', brand: 'Pitch One' }, { athleteName: 'Evan Nanez', brand: 'FA Grill', kind: 'follow-up' }], 0, 0, {});
