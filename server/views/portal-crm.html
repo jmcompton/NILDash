@@ -112,6 +112,14 @@ td{padding:12px 14px;border-bottom:1px solid var(--soft);vertical-align:top}
 .modal .box{background:#fff;border-radius:12px;max-width:640px;width:100%;max-height:90vh;overflow:auto;padding:20px;display:flex;flex-direction:column;gap:12px}
 pre.mail{white-space:pre-wrap;background:var(--ground);border-radius:8px;padding:12px;margin:0;font:400 13px/1.5 Inter,sans-serif}
 .foot{font-size:12px;color:var(--muted)}
+/* contacts (portalRoom/directory): no client needed, so the client header steps aside */
+.contacts-mode #head,.contacts-mode #stats,.contacts-mode #noGroup,.contacts-mode #gate,.contacts-mode #addForm{display:none!important}
+.ctform{flex-direction:row;flex-wrap:wrap;align-items:flex-end;gap:10px}
+.ctmail{display:inline-flex;align-items:center;gap:6px;flex-wrap:wrap}
+.ctmail a{word-break:break-all}
+.tag{display:inline-block;font-size:11px;padding:1px 6px;border-radius:4px;background:var(--accent-soft);color:var(--accent-ink);font-weight:600}
+.tag.grey{background:var(--soft);color:var(--muted)}
+@media (max-width:640px){#tab-contacts table{min-width:0}#tab-contacts thead{display:none}#tab-contacts tr{display:block;border-bottom:1px solid var(--line);padding:10px 12px}#tab-contacts td{display:block;border:0;padding:2px 0}}
 @media (max-width:900px){
   .side{flex-basis:100%;padding:14px 16px;gap:12px}
   .brand .disp{font-size:22px}
@@ -131,6 +139,7 @@ pre.mail{white-space:pre-wrap;background:var(--ground);border-radius:8px;padding
     <div class="nav" id="nav">
       <button type="button" data-tab="pipeline">Pipeline<span class="n" id="nPipe"></span></button>
       <button type="button" data-tab="schools">Schools</button>
+      <button type="button" data-tab="contacts">Contacts</button>
       <button type="button" data-tab="offers">Offers<span class="n" id="nOff"></span></button>
       <button type="button" data-tab="player">Player</button>
     </div>
@@ -189,6 +198,26 @@ pre.mail{white-space:pre-wrap;background:var(--ground);border-radius:8px;padding
         <tbody id="boardBody"><tr><td colspan="6" class="sub">Loading…</td></tr></tbody>
       </table></div>
       <div class="foot" id="boardFoot"></div>
+    </section>
+
+    <!-- CONTACTS (services/portalRoom/directory) -->
+    <section id="tab-contacts" class="hidden" style="display:flex;flex-direction:column;gap:12px">
+      <div class="row"><h2 class="sec disp">Contacts</h2><span class="sub">Football staff at every FBS school, from each school's own staff page</span></div>
+      <form class="panel ctform" id="ctForm" autocomplete="off">
+        <label class="f" style="flex:2 1 200px">School<input class="inp" id="ctSchool" list="schoolList" placeholder="Any FBS school"></label>
+        <label class="f" style="flex:1 1 140px">Conference<select class="inp" id="ctConf"><option value="">All</option></select></label>
+        <label class="f" style="flex:1 1 170px">Role<select class="inp" id="ctRole"><option value="">The people you call</option></select></label>
+        <label class="f" style="flex:2 1 170px">Name or title<input class="inp" id="ctQ" placeholder="Like recruiting or Smith"></label>
+        <label class="check" style="flex:0 0 auto;min-height:40px"><input type="checkbox" id="ctEmail"> With an email</label>
+        <button class="btn primary" type="submit">Search</button>
+      </form>
+      <div id="ctSchoolCard"></div>
+      <div class="row"><span class="sub" id="ctCount"></span><button type="button" class="btn sm" id="ctCsv">Download this list</button></div>
+      <div class="tbox"><table>
+        <thead><tr><th scope="col">School</th><th scope="col">Name</th><th scope="col">Role</th><th scope="col">Email</th><th scope="col">Phone</th></tr></thead>
+        <tbody id="ctBody"><tr><td colspan="5" class="sub">Pick a school, or a role and conference.</td></tr></tbody>
+      </table></div>
+      <div class="foot">"Verified" means we checked the address is a real mailbox; the school's page does not print it. "Staff page" means the school printed it.</div>
     </section>
 
     <!-- OFFERS -->
@@ -384,12 +413,74 @@ pre.mail{white-space:pre-wrap;background:var(--ground);border-radius:8px;padding
   function setTab(t) {
     S.tab = t;
     for (const b of document.querySelectorAll('#nav button')) b.setAttribute('aria-current', b.dataset.tab === t ? 'page' : 'false');
-    for (const k of ['pipeline', 'schools', 'offers', 'player']) $('tab-' + k).classList.toggle('hidden', k !== t);
+    for (const k of ['pipeline', 'schools', 'offers', 'player', 'contacts']) $('tab-' + k).classList.toggle('hidden', k !== t);
+    document.body.classList.toggle('contacts-mode', t === 'contacts');
+    if (t === 'contacts') { loadContacts(); return; }
+    if (!S.aid) { if (!S.clients.length) firstPlayer(); return; }
     if (t === 'schools') loadBoard();
     if (t === 'player') loadPlayer();
     if (t === 'offers') renderOffers();
   }
   $('nav').addEventListener('click', (e) => { const b = e.target.closest('button[data-tab]'); if (b) setTab(b.dataset.tab); });
+
+  // ── CONTACTS: every FBS football staff, no client needed ──────────────────
+  const CT = { meta: null, last: null };
+  async function loadContacts() {
+    if (DEMO) { $('ctBody').innerHTML = '<tr><td colspan="5" class="sub">Contacts uses the real staff of every FBS school once you sign in. The sample has no contacts.</td></tr>'; return; }
+    if (!CT.meta) {
+      try {
+        CT.meta = await api('GET', '/api/portal/contacts/meta');
+        $('ctConf').innerHTML = '<option value="">All</option>' + CT.meta.conferences.map((c) => `<option>${esc(c)}</option>`).join('');
+        $('ctRole').innerHTML = '<option value="">The people you call</option>' + CT.meta.roles.map((r) => `<option value="${esc(r.key)}">${esc(r.label)}</option>`).join('');
+      } catch (err) { $('ctBody').innerHTML = `<tr><td colspan="5" class="err">${esc(err.message)}</td></tr>`; return; }
+    }
+    if (!CT.last) { $('ctConf').value = 'SEC'; $('ctRole').value = 'recruiting'; await runContacts(); }
+  }
+  async function runContacts() {
+    const qs = new URLSearchParams();
+    const school = $('ctSchool').value.trim(), conf = $('ctConf').value, role = $('ctRole').value, q = $('ctQ').value.trim();
+    if (school) qs.set('school', school);
+    if (conf && !school) qs.set('conference', conf);
+    if (role) qs.set('role', role);
+    if (q) qs.set('q', q);
+    if ($('ctEmail').checked) qs.set('emailOnly', '1');
+    $('ctCount').textContent = 'Loading…';
+    try {
+      const d = await api('GET', '/api/portal/contacts?' + qs.toString());
+      CT.last = d;
+      if (d.notFound) { $('ctCount').textContent = d.notFound; $('ctBody').innerHTML = ''; $('ctSchoolCard').innerHTML = ''; return; }
+      $('ctCount').textContent = `${d.total} ${d.total === 1 ? 'person' : 'people'} at ${d.schools} school${d.schools === 1 ? '' : 's'}, ${d.withEmail} with an email`
+        + (d.people.length < d.total ? `. Showing the first ${d.people.length}: pick a school or conference to narrow it.` : '');
+      $('ctSchoolCard').innerHTML = d.school ? `<div class="panel" style="gap:6px"><h3>${esc(d.school)}</h3>`
+        + (d.office ? `<div>${ICON.phone} Football office: <a href="tel:${esc(d.office)}">${esc(d.office)}</a></div>` : '')
+        + (d.recruitingEmail ? `<div>${ICON.mail} Recruiting inbox: <a href="mailto:${esc(d.recruitingEmail)}">${esc(d.recruitingEmail)}</a></div>` : '')
+        + (d.collective ? `<div>NIL collective: ${esc(d.collective.name || '')} ${d.collective.email ? `<a href="mailto:${esc(d.collective.email)}">${esc(d.collective.email)}</a>` : ''}</div>` : '')
+        + `<div class="sub" style="font-size:12px">${d.checkedAt ? 'Staff page last checked ' + esc(new Date(d.checkedAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })) : 'From the school\'s football staff page'}</div></div>` : '';
+      $('ctBody').innerHTML = d.people.length ? d.people.map((p) => `<tr>
+          <td>${esc(p.school)}<br><span class="sub" style="font-size:12px">${esc(p.conference || '')}</span></td>
+          <td><b>${esc(p.name)}</b></td>
+          <td>${esc(p.title || p.roleLabel)}<br><span class="sub" style="font-size:12px">${esc(p.roleLabel)}</span></td>
+          <td>${p.email ? `<span class="ctmail"><a href="mailto:${esc(p.email)}">${esc(p.email)}</a><button type="button" class="btn sm" data-copy="${esc(p.email)}" style="min-height:28px;padding:0 8px">Copy</button><span class="tag ${p.emailVia === 'verified' ? '' : 'grey'}">${p.emailVia === 'verified' ? 'Verified' : 'Staff page'}</span></span>${p.emailNote ? `<br><span class="sub" style="font-size:12px">${esc(p.emailNote)}</span>` : ''}` : '<span class="sub">Not printed. Call the football office.</span>'}</td>
+          <td>${p.phone ? `<a href="tel:${esc(p.phone)}">${esc(p.phone)}</a>` : '<span class="sub">-</span>'}</td></tr>`).join('')
+        : '<tr><td colspan="5" class="sub">No one matched. Try a different role or clear the name box.</td></tr>';
+    } catch (err) { $('ctCount').textContent = err.message; $('ctCount').classList.add('err'); }
+  }
+  $('ctForm').addEventListener('submit', (e) => { e.preventDefault(); $('ctCount').classList.remove('err'); runContacts(); });
+  $('ctSchool').addEventListener('change', () => { if ($('ctSchool').value.trim()) { $('ctRole').value = ''; runContacts(); } });
+  $('ctBody').addEventListener('click', async (e) => {
+    const b = e.target.closest('[data-copy]'); if (!b) return;
+    try { await navigator.clipboard.writeText(b.dataset.copy); b.textContent = 'Copied'; setTimeout(() => { b.textContent = 'Copy'; }, 1500); } catch (_) { b.textContent = 'Select it'; }
+  });
+  $('ctCsv').addEventListener('click', () => {
+    const d = CT.last; if (!d || !d.people || !d.people.length) return;
+    const cell = (v) => '"' + String(v == null ? '' : v).replace(/"/g, '""') + '"';
+    const lines = [['School', 'Conference', 'Name', 'Title', 'Role', 'Email', 'Email from', 'Phone'].map(cell).join(',')]
+      .concat(d.people.map((p) => [p.school, p.conference, p.name, p.title, p.roleLabel, p.email, p.email ? (p.emailVia === 'verified' ? 'verified' : 'staff page') : '', p.phone].map(cell).join(',')));
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([lines.join('\n')], { type: 'text/csv' }));
+    a.download = 'fbs-contacts' + (d.school ? '-' + d.school.replace(/[^A-Za-z0-9]+/g, '-') : '') + '.csv';
+    document.body.appendChild(a); a.click(); a.remove();
+  });
 
   function renderClients() {
     $('clients').innerHTML = S.clients.length ? S.clients.map((c) => `<button type="button" class="client" data-client="${esc(c.id)}" aria-current="${c.id === S.aid}"><span class="av">${esc(initials(c.name))}</span><span style="min-width:0"><b>${esc(c.name || 'Unnamed')}</b><span>${esc([c.position, c.committed ? 'Committed' : `${c.schools} school${c.schools === 1 ? '' : 's'}`].filter(Boolean).join(' · '))}</span></span></button>`).join('')
@@ -885,10 +976,12 @@ pre.mail{white-space:pre-wrap;background:var(--ground);border-radius:8px;padding
       S.clients = (await api('GET', '/api/portal/clients')).clients || [];
     } catch (err) { $('gate').textContent = err.message; $('gate').classList.remove('hidden'); $('head').classList.add('hidden'); return; }
     renderClients();
-    if (!S.clients.length) { firstPlayer(); return; }
+    // ?tab=contacts opens the contact directory straight away, client or not.
+    const wantCt = new URLSearchParams(location.search).get('tab') === 'contacts';
+    if (!S.clients.length) { if (wantCt) setTab('contacts'); else firstPlayer(); return; }
     const want = new URLSearchParams(location.search).get('a');
     const first = (want && S.clients.find((c) => c.id === want)) || S.clients[0];
-    setTab('pipeline');
+    setTab(wantCt ? 'contacts' : 'pipeline');
     await openClient(first.id);
   })();
 })();

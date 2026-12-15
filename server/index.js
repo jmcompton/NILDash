@@ -13755,6 +13755,37 @@ app.get('/api/portal/school/:school', requireAuth, requireAgentSubscription, asy
   try { res.json(await require('./services/portalRoom').school(store.pool, store, req.params.school, req.query.position)); }
   catch (e) { if (!e.status) console.error('[portal/school]', e.message); _portalErr(res, e); }
 });
+// ── CONTACTS: every FBS football staff, searchable (portalRoom/directory) ──
+// No client needed: a school's whole staff, or one role across a conference,
+// with emails (printed on the staff page, or verified) and phones.
+app.get('/api/portal/contacts/meta', requireAuth, requireAgentSubscription, (req, res) => {
+  res.json(require('./services/portalRoom/directory').meta());
+});
+app.get('/api/portal/contacts', requireAuth, requireAgentSubscription, async (req, res) => {
+  try { res.set('Cache-Control', 'no-store').json(await require('./services/portalRoom/directory').search(store.pool, store, req.query || {})); }
+  catch (e) { console.error('[portal/contacts]', e.message); _portalErr(res, e); }
+});
+// Admin: look up verified emails for the people an agent calls at schools whose
+// staff page prints few or none (Hunter, kept only when the verifier says valid).
+// Runs in the background; GET reads the last run.
+let _portalFill = { running: false, last: null };
+app.post('/api/admin/portal/fill-emails', async (req, res) => {
+  if (!(await _statusAdminOk(req))) return res.status(403).json({ error: 'Forbidden' });
+  if (_portalFill.running) return res.json({ started: false, running: true });
+  const b = req.body || {};
+  _portalFill.running = true;
+  require('./services/portalRoom/directory').fillEmails(store.pool, store, {
+    under: parseInt(b.under, 10) || 5, schools: Array.isArray(b.schools) && b.schools.length ? b.schools : null,
+    maxPeople: Math.min(parseInt(b.maxPeople, 10) || 300, 600),
+  }).then((r) => { _portalFill.last = { ...r, finishedAt: new Date().toISOString() }; console.log('[portal] email fill:', JSON.stringify(r).slice(0, 400)); })
+    .catch((e) => { _portalFill.last = { error: e.message, finishedAt: new Date().toISOString() }; console.error('[portal] email fill failed:', e.message); })
+    .finally(() => { _portalFill.running = false; });
+  res.json({ started: true });
+});
+app.get('/api/admin/portal/fill-emails', async (req, res) => {
+  if (!(await _statusAdminOk(req))) return res.status(403).json({ error: 'Forbidden' });
+  res.json(_portalFill);
+});
 app.get('/api/portal/wishlist/:athleteId', requireAuth, requireAgentSubscription, async (req, res) => {
   try {
     await _portalOwnAthlete(req, req.params.athleteId);
