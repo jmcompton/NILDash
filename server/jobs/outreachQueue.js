@@ -2649,7 +2649,8 @@ async function _fillAthlete(pool, ctx, nightFaults) {
         _sw.lap('writer');
         { const PR = require('../services/pitchReview');
           if (PR.ON() && ppitch && !ppitch.skipped && ppitch.message) {
-            const _rv = await PR.review({ athlete: _fitAthlete, business: { name: cand.brand_name, category: cand.businessCategory || cand.category || null }, message: ppitch.message, facts: _facts, judgment: _fitAthlete._lessons, senderName: ctx.agentName || null },
+            const _rv = await PR.review({ athlete: _fitAthlete, business: { name: cand.brand_name, category: cand.businessCategory || cand.category || null, lane: cand.lane || null },
+              message: ppitch.message, facts: _facts, judgment: _fitAthlete._lessons, senderName: ctx.agentName || null },
               { oneShot: (p2, sys, mt) => scanMeter.label({ site: 'pitch.review', agentId, athleteId, brand: cand.brand_name }, () => ai.oneShot(p2, sys, mt, ai.MODEL_FAST)) });
             if (!_rv.ok) { say(`${cand.brand_name}: the reviewer sent it back: ${_rv.why}`); ppitch = { skipped: true, reason: 'the reviewer sent it back: ' + _rv.why, reviewer: true }; }
           } }
@@ -3387,7 +3388,11 @@ async function _fillAthlete(pool, ctx, nightFaults) {
       _sw.lap('writer');
       { const PR = require('../services/pitchReview');
           if (PR.ON() && pitch && !pitch.skipped && pitch.message) {
-            const _rv = await PR.review({ athlete: _fitAthlete, business: { name: cand.brand_name, category: cand.businessCategory || cand.category || null }, message: pitch.message, facts: _facts, judgment: _fitAthlete._lessons, senderName: ctx.agentName || null },
+            const _gr = Q.greetRowOf(ladder) || Q.namedRows(ladder)[0] || {};
+            const _rv = await PR.review({ athlete: _fitAthlete, business: { name: cand.brand_name, category: cand.businessCategory || cand.category || (place && (place.primaryType || place.category)) || null,
+              address: (place && (place.address || place.formattedAddress)) || null, lane: cand.lane || null,
+              franchise: !!(out && out.siteEmail && out.siteEmail.corporate), contactName: _gr.name || null, contactTitle: _gr.title || null },
+              message: pitch.message, facts: _facts, judgment: _fitAthlete._lessons, senderName: ctx.agentName || null },
               { oneShot: (p2, sys, mt) => scanMeter.label({ site: 'pitch.review', agentId, athleteId, brand: cand.brand_name }, () => ai.oneShot(p2, sys, mt, ai.MODEL_FAST)) });
             if (!_rv.ok) { say(`${cand.brand_name}: the reviewer sent it back: ${_rv.why}`); pitch = { skipped: true, reason: 'the reviewer sent it back: ' + _rv.why, reviewer: true }; }
           } }

@@ -40,6 +40,9 @@ const NEVER = [
   // Dec 7 2026: "Midwest Spine & Sport" was placed for a pro. A spine, rehab, pain or injury practice is a clinic by another name.
   [/\b(spine|spinal|rehab(ilitation)?|pain (management|relief|center|clinic)|injury (center|clinic|care)|sports? (injury|rehab|therapy)|dermatolog\w*|dental|dentist\w*|orthodont\w*|pediatric\w*|surgery|surgical|clinic)\b/i, 'a clinic or medical practice is not a sponsor for an athlete'],
   [/\b(dmv|courthouse|city hall|county clerk|police|sheriff|fire department|post office|social security)\b/i, 'a government office is not a sponsor'],
+  // Dec 15 2026: a company's own offices are not where a sponsorship is
+  // decided for a local athlete (Philadelphia Insurance Companies' head office).
+  [/\b(corporate (office|offices|headquarters|hq)|headquarters|\bhq\b|regional office|district office|home office)\b/i, 'a corporate or regional office is not a sponsor'],
   // Zane Hampton, Dec 14 2026, on KinderCare for a college receiver: "not sure
   // that would be a great fit". Day care and preschool sell to parents of
   // small children, not to an athlete's following (Family Relief Nursery and

@@ -13802,6 +13802,31 @@ app.post('/api/admin/opt-out', async (req, res) => {
     res.json({ ...o, unsentStopped: stopped.rowCount || 0, brand: log.brand_name });
   } catch (e) { res.status(500).json({ error: e.message }); }
 });
+// Admin: WHAT THE BAD-FIT CHECKS HELD BACK (Dec 15 2026). Every business the
+// night turned away as a poor fit (the reviewer's seven reasons and the free
+// rules in services/poorFit), so JohnMark can see the check working and a
+// wrong call can become a rule. ?days=7 &text=1
+app.get('/api/admin/held-fits', async (req, res) => {
+  if (!(await _statusAdminOk(req))) return res.status(403).json({ error: 'Forbidden' });
+  try {
+    const days = Math.min(parseInt(req.query.days, 10) || 7, 31);
+    const r = await store.pool.query(
+      `SELECT r.agent_id, r.run_date, r.details, u.name AS agent FROM outreach_queue_runs r LEFT JOIN users u ON u.id = r.agent_id
+        WHERE r.run_date >= (CURRENT_DATE - $1::int) ORDER BY r.run_date DESC`, [days]);
+    const FIT = /reviewer sent it back|not a sponsor|not a fit|does not fit|is a business for women|is not offered/i;
+    const held = [];
+    for (const row of r.rows) {
+      let det = row.details; if (typeof det === 'string') { try { det = JSON.parse(det); } catch (_) { det = []; } }
+      for (const d of (Array.isArray(det) ? det : [])) {
+        for (const t of (d && Array.isArray(d.tried) ? d.tried : [])) {
+          if (t && FIT.test(String(t.reason || ''))) held.push({ date: String(row.run_date).slice(0, 10), agent: row.agent || row.agent_id, athlete: d.athleteName, business: t.brand, why: String(t.reason).replace(/^the reviewer sent it back: /, 'reviewer: ').slice(0, 200) });
+        }
+      }
+    }
+    if (req.query.text) return res.type('text/plain').send(held.length ? held.map((h) => `${h.date}  ${h.agent} / ${h.athlete}: ${h.business}  (${h.why})`).join('\n') : 'Nothing held in that window.');
+    res.json({ days, count: held.length, held });
+  } catch (e) { res.status(500).json({ error: e.message }); }
+});
 app.get('/api/admin/portal/fill-emails', async (req, res) => {
   if (!(await _statusAdminOk(req))) return res.status(403).json({ error: 'Forbidden' });
   res.json(_portalFill);

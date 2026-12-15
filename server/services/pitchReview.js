@@ -38,10 +38,12 @@ Send it back ONLY for a concrete problem from this list:
 3. WRONG ABOUT THE SENDER. Only this: the sender's title on file is NOT an agent, and the email calls the sender an agent. The sender's own name, company name and how they introduce themselves are their own words and are always right; never question them, even when they are not listed below.
 4. WRONG ABOUT THE ATHLETE. The email states a fact about the athlete (a team, a stat, an award, a hometown, a partner, something they use or love) that is not in the record below. Judge only against the record. Do not use anything you remember.
 5. WOULD EMBARRASS. A line the athlete's family or the business owner would find off, presumptuous or untrue.
+6. NOBODY THERE CAN SAY YES. The person written to plainly cannot approve marketing money (their title is kitchen, claims, HR, IT, accounting, billing, receptionist, sales associate, cashier, technician or similar), OR the business is a corporate or regional office of a large company, a bank's or insurer's headquarters, a government office, a school or district, a hospital system, or a franchise location whose marketing is run by head office. An owner, founder, president, general manager, store or location manager, or a marketing, brand, partnerships or sponsorship person CAN say yes.
+7. WRONG PLACE. A small local business (a shop, restaurant, gym, service or dealership that sells to people who walk in, not an online brand that ships everywhere) located in a different state from the athlete's school, team, market and hometown, or plainly far from all of them. Its customers would not know this athlete.
 
-Do NOT send it back for tone, length, wording, or because another business would be a better fit. If none of the five applies, it passes.
+Do NOT send it back for tone, length, wording, or because another business would be a better fit. If none of the seven applies, it passes. Judge 6 and 7 only from THE BUSINESS block: with no title, no address or no lane given, they pass.
 
-Return ONLY JSON: {"ok": true} or {"ok": false, "n": <1-5>, "why": "one plain sentence naming the exact problem"}`;
+Return ONLY JSON: {"ok": true} or {"ok": false, "n": <1-7>, "why": "one plain sentence naming the exact problem"}`;
 
 function parse(raw) {
   const s = String(raw || '');
@@ -71,7 +73,16 @@ function prompt({ athlete, business, message, facts, judgment, senderName } = {}
     L.push('', 'THE SENDER', _t ? `Title on file: ${_t} (not an agent)` : 'Nothing to check: however the sender introduces themselves is correct.'); }
   if (facts && facts.neverContact && facts.neverContact.length) L.push('The account already works with (never write to these): ' + facts.neverContact.slice(0, 80).join(', '));
   if (judgment) L.push('', String(judgment).slice(0, 5000));
-  L.push('', 'THE BUSINESS', (business && business.name) || '', (business && business.category) ? 'Type: ' + business.category : '');
+  // WHERE IT IS AND WHO READS IT (Dec 15 2026): Inicio Coffee in California
+  // for a New Mexico player, McGovern Auto Group in Boston for a Chicago one,
+  // a Director of Claims at a tire chain. The reviewer could not catch any of
+  // them: it was shown only the business's name and type.
+  const b = business || {};
+  L.push('', 'THE BUSINESS', b.name || '', b.category ? 'Type: ' + b.category : '');
+  if (b.address) L.push('Address: ' + String(b.address).slice(0, 200));
+  if (b.lane) L.push('Found as: ' + ({ local: 'a local business near the athlete', hometown: "a business in the athlete's hometown", social: 'an online brand', national: 'a national brand', library: 'a brand that has paid athletes before' }[b.lane] || b.lane));
+  if (b.franchise) L.push('This location is part of a franchise or chain.');
+  if (b.contactName || b.contactTitle) L.push('Written to: ' + [b.contactName, b.contactTitle].filter(Boolean).join(', '));
   L.push('', 'THE EMAIL', String(message || '').slice(0, 4000));
   return L.filter((x) => x !== undefined).join('\n');
 }
