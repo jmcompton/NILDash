@@ -215,12 +215,14 @@ function brand(html, sig, logo, src, opts) {
 }
 
 // The send paths call this: the agent's signature and logo, read here.
-async function brandForSend(pool, agentId, html) {
+// opts.sigUser: whose signature the email carries (a teammate sending for the
+// agency, services/teamSender); the logo is always the agency's.
+async function brandForSend(pool, agentId, html, opts = {}) {
   try {
     if (!agentId || !html) return html;
     const logo = await get(pool, agentId);
     if (!logo) return html;
-    const u = (await pool.query(`SELECT signature_text, scheduling_url FROM users WHERE id = $1`, [String(agentId)])).rows[0];
+    const u = (opts && opts.sigUser) || (await pool.query(`SELECT signature_text, scheduling_url FROM users WHERE id = $1`, [String(agentId)])).rows[0];
     if (!u) return html;
     const sig = require('./signature').signatureOf(u);
     return brand(html, sig, logo, logoUrl(agentId, logo));

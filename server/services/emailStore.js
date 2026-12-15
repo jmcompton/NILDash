@@ -13,15 +13,19 @@ const { encrypt, decrypt } = require('./crypto');
 // Every caller that has the answer passes it; IMAP and any caller that does not
 // leaves it null rather than guessing, because a guess here decides whether a
 // mailbox appears in the From picker.
-async function saveEmailAccount(id, userId, provider, emailAddress, displayName, accessToken, refreshToken, tokenExpiry, grantedScopes, canSend) {
+// opts.memberId: a teammate's own mailbox under the owner's account
+// (services/teamSender). Absent: the owner's.
+async function saveEmailAccount(id, userId, provider, emailAddress, displayName, accessToken, refreshToken, tokenExpiry, grantedScopes, canSend, opts = {}) {
+  const memberId = (opts && opts.memberId) ? String(opts.memberId) : null;
   const scopes = Array.isArray(grantedScopes) && grantedScopes.length ? grantedScopes : null;
   const send = (canSend === true || canSend === false) ? canSend : null;
   const r = await pool.query(`
     INSERT INTO email_accounts
       (id, user_id, provider, email_address, display_name, access_token_enc, refresh_token_enc, token_expiry, status,
-       granted_scopes, can_send, scopes_checked_at, updated_at)
-    VALUES ($1,$2,$3,$4,$5,$6,$7,$8,'active',$9,$10,CASE WHEN $9::text[] IS NULL THEN NULL ELSE NOW() END,NOW())
+       granted_scopes, can_send, scopes_checked_at, updated_at, member_id)
+    VALUES ($1,$2,$3,$4,$5,$6,$7,$8,'active',$9,$10,CASE WHEN $9::text[] IS NULL THEN NULL ELSE NOW() END,NOW(),$11)
     ON CONFLICT (user_id, email_address) DO UPDATE SET
+      member_id       = EXCLUDED.member_id,
       provider        = EXCLUDED.provider,
       display_name    = EXCLUDED.display_name,
       access_token_enc  = EXCLUDED.access_token_enc,
@@ -41,7 +45,7 @@ async function saveEmailAccount(id, userId, provider, emailAddress, displayName,
     encrypt(accessToken),
     encrypt(refreshToken),
     tokenExpiry || null,
-    scopes, send,
+    scopes, send, memberId,
   ]);
   // ── READ BACK THE ROW THAT WAS ACTUALLY WRITTEN ─────────────────────────
   // The conflict target is (user_id, email_address), not id. Every reconnect
@@ -56,8 +60,11 @@ async function saveEmailAccount(id, userId, provider, emailAddress, displayName,
   // is marked disconnected -- not deleted, so its threads and history stay --
   // which takes it out of the sending pick (pickSendingAccount), the preflight
   // and sync. Every connect path (Gmail, Outlook, IMAP) saves through here.
+  // ONE PER PERSON on a team account: a teammate's new mailbox retires only
+  // their own earlier one, never the owner's or another teammate's.
   await pool.query(`UPDATE email_accounts SET status = 'disconnected', updated_at = NOW()
-                     WHERE user_id = $1 AND id <> $2 AND COALESCE(status, 'active') <> 'disconnected'`, [userId, realId])
+                     WHERE user_id = $1 AND id <> $2 AND COALESCE(status, 'active') <> 'disconnected'
+                       AND member_id IS NOT DISTINCT FROM $3`, [userId, realId, memberId])
     .catch((e) => console.error('[emailStore] could not retire the previous mailbox: ' + e.message));
   return getEmailAccount(realId);
 }
@@ -194,12 +201,15 @@ function sanitizeAccount(row) {
 // The first mailbox that is not disconnected, else the first at all (the send
 // has always done exactly this). null when none is connected, and a caller
 // says so in words -- it never falls back to the login email.
-function pickSendingAccount(accounts) {
-  const list = accounts || [];
+// memberId: the teammate whose mailbox is wanted (services/teamSender). Absent
+// or null: the owner's own. A teammate's mailbox is never the owner's pick.
+function pickSendingAccount(accounts, memberId = null) {
+  const who = memberId ? String(memberId) : null;
+  const list = (accounts || []).filter((a) => (a.member_id ? String(a.member_id) : null) === who);
   return list.find((a) => a.status !== 'disconnected') || list[0] || null;
 }
-async function sendingMailbox(userId) {
-  const acct = pickSendingAccount(await getEmailAccountsByUser(userId));
+async function sendingMailbox(userId, memberId = null) {
+  const acct = pickSendingAccount(await getEmailAccountsByUser(userId), memberId);
   if (!acct) return { address: null, provider: null, connected: false, why: 'no mailbox is connected' };
   const disconnected = acct.status === 'disconnected';
   return {

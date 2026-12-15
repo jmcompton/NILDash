@@ -27,11 +27,18 @@ const { decrypt, encrypt } = require('../services/crypto');
  */
 router.get('/accounts', async (req, res) => {
   try {
-    const accounts = await emailStore.getEmailAccountsByUser(req.session.userId);
-    // Attach last sync log to each account
+    const all = await emailStore.getEmailAccountsByUser(req.session.userId);
+    // A TEAM ACCOUNT (services/teamSender): a teammate sees their own mailbox;
+    // the owner sees everyone's, each with whose it is.
+    const mine = req.session.memberId || null;
+    const accounts = mine ? all.filter((a) => String(a.member_id || '') === String(mine)) : all;
+    const { pool } = require('../store');
+    const names = new Map();
+    const ids = [...new Set(accounts.map((a) => a.member_id).filter(Boolean))];
+    if (ids.length) (await pool.query(`SELECT id, name, email FROM users WHERE id = ANY($1)`, [ids]).catch(() => ({ rows: [] }))).rows.forEach((u) => names.set(String(u.id), u.name || u.email));
     const enriched = await Promise.all(accounts.map(async acc => {
       const log = await emailStore.getLastSyncLog(acc.id);
-      return { ...acc, lastSyncLog: log };
+      return { ...acc, lastSyncLog: log, whose: acc.member_id ? (names.get(String(acc.member_id)) || 'A teammate') : null, mine: mine ? true : !acc.member_id };
     }));
     res.json(enriched);
   } catch (e) {
@@ -49,6 +56,10 @@ router.delete('/accounts/:id', async (req, res) => {
     const account = await emailStore.getEmailAccount(req.params.id);
     if (!account || account.user_id !== req.session.userId) {
       return res.status(404).json({ error: 'Account not found' });
+    }
+    // A teammate removes only their own mailbox.
+    if (req.session.memberId && String(account.member_id || '') !== String(req.session.memberId)) {
+      return res.status(403).json({ error: 'You can only disconnect your own email.' });
     }
     await emailStore.deleteEmailAccount(req.params.id, req.session.userId);
     res.json({ ok: true });
@@ -92,7 +103,7 @@ router.get('/oauth/gmail', (req, res) => {
   }
   try {
     const returnTo = safeReturnTo(req.query.returnTo);
-    const state = encodeState({ userId: req.session.userId, provider: 'gmail', returnTo: returnTo || undefined });
+    const state = encodeState({ userId: req.session.userId, memberId: req.session.memberId || undefined, provider: 'gmail', returnTo: returnTo || undefined });
     const url = gmail.getAuthUrl(state);
     res.redirect(url);
   } catch (e) {
@@ -133,7 +144,7 @@ router.get('/oauth/gmail/callback', async (req, res) => {
         : '/#settings?emailError=' + encodeURIComponent(error));
     }
 
-    const { userId } = decodeState(state);
+    const { userId, memberId } = decodeState(state);
     if (!userId) return res.status(400).send('Invalid state parameter');
 
     const tokens = await gmail.exchangeCode(code);
@@ -156,7 +167,7 @@ router.get('/oauth/gmail/callback', async (req, res) => {
       accountId, userId, 'gmail',
       tokens.email, tokens.displayName,
       tokens.accessToken, tokens.refreshToken, tokens.expiry,
-      tokens.grantedScopes, tokens.canSend
+      tokens.grantedScopes, tokens.canSend, { memberId: memberId || null }
     );
     if (tokens.canSend === false) {
       console.warn(`[gmail callback] user=${userId} ${tokens.email} granted `
@@ -167,7 +178,8 @@ router.get('/oauth/gmail/callback', async (req, res) => {
     // calendar.events + userinfo.email, so the SAME refresh token also powers the
     // agent's Google Calendar. Store it as the agent's gcal credential so
     // /api/agent/calendar/google/* is connected from this one grant.
-    if (tokens.refreshToken) {
+    // A teammate's grant is their mail only: the account's calendar stays the owner's.
+    if (tokens.refreshToken && !memberId) {
       await pool.query('UPDATE users SET gcal_refresh_token=$1 WHERE id=$2', [tokens.refreshToken, userId])
         .catch(e => console.error('[gmail callback] gcal token store failed:', e.message));
     }
@@ -246,7 +258,7 @@ router.get('/oauth/outlook', async (req, res) => {
       if (!sales) return res.status(403).json({ error: 'The sales mailbox is only for the admin login.' });
       calendar = true;
     }
-    const state = encodeState({ userId: req.session.userId, provider: 'outlook', returnTo: returnTo || undefined, read: (read || calendar) || undefined, calendar: calendar || undefined, sales: sales || undefined });
+    const state = encodeState({ userId: req.session.userId, memberId: req.session.memberId || undefined, provider: 'outlook', returnTo: returnTo || undefined, read: (read || calendar) || undefined, calendar: calendar || undefined, sales: sales || undefined });
     const url = await outlook.getAuthUrl(state, { read: read || calendar, calendar, sales,
       loginHint: sales ? _salesHint(req.query.hint) : calendar ? require('../services/mailboxProspects').mailboxAddress() : undefined });
     res.redirect(url);
@@ -310,7 +322,7 @@ router.get('/oauth/outlook/callback', async (req, res) => {
       accountId, userId, 'outlook',
       tokens.email, tokens.displayName,
       tokens.accessToken, tokens.refreshToken, tokens.expiry,
-      tokens.grantedScopes, tokens.canSend
+      tokens.grantedScopes, tokens.canSend, { memberId: st.memberId || null }
     );
 
     // The row that exists (a reconnect updates the original), not the new id.
@@ -383,7 +395,7 @@ router.post('/connect/imap', async (req, res) => {
       emailAddress, String(b.displayName || '').trim().slice(0, 120) || emailAddress,
       password,
       JSON.stringify({ smtpHost: smtp.smtpHost, smtpPort: smtp.smtpPort, secure: smtp.secure, kind: smtp.kind }),
-      null, ['smtp.send'], true
+      null, ['smtp.send'], true, { memberId: req.session.memberId || null }
     );
     console.log(`[email/connect/imap] user=${req.session.userId} connected ${emailAddress} via ${smtp.smtpHost}:${smtp.smtpPort}`);
     res.json({ ok: true, accountId, provider: smtp.label, emailAddress });

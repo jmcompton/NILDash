@@ -1101,6 +1101,17 @@ async function retireMisfits(pool, { agentId, athleteId, localOnly, allowNationa
 
 async function fillAthlete(pool, ctx) {
   const nightFaults = [];
+  // SIGNED BY WHOEVER SENDS IT (services/teamSender, Dec 15 2026). An athlete
+  // worked by a teammate with their own mailbox gets pitches signed with that
+  // teammate's name and signature, on every fill path.
+  if (ctx && ctx.agentId && ctx.athleteId) {
+    try {
+      const who = await require('../services/teamSender').sender(pool, ctx.agentId, ctx.athleteId, null);
+      if (who && who.memberId && who.user) {
+        ctx = { ...ctx, agentFirstName: require('../services/teamSender').firstOf(who.user), signature: SIG.signatureOf(who.user) };
+      }
+    } catch (e) { console.warn('[queue] could not read who sends for ' + ctx.athleteId + ': ' + e.message); }
+  }
   return applyFaultRule(await _fillAthlete(pool, ctx, nightFaults), nightFaults);
 }
 

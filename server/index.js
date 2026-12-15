@@ -1657,6 +1657,28 @@ app.post('/api/team/remove', requireAuth, async (req, res) => {
   res.json({ ok: true });
 });
 
+// ── WHO WORKS EACH ATHLETE (services/teamSender, Dec 15 2026) ─────────────
+// Everyone on the account with their sending mailbox and how many athletes
+// they work; and naming the teammate who works an athlete, whose name,
+// signature and mailbox that athlete's emails then go out with.
+app.get('/api/team/people', requireAuth, async (req, res) => {
+  try {
+    const TS = require('./services/teamSender');
+    await TS.ensureColumns(store.pool);
+    res.json({ people: await TS.people(store.pool, req.session.userId), me: req.session.memberId || null });
+  } catch (e) { console.error('[team/people]', e.message); res.status(500).json({ error: 'Could not load the team.' }); }
+});
+app.post('/api/athletes/:id/worked-by', requireAuth, async (req, res) => {
+  try {
+    const TS = require('./services/teamSender');
+    await TS.ensureColumns(store.pool);
+    const out = await TS.assign(store.pool, req.session.userId, req.params.id, (req.body || {}).memberId || null);
+    if (!out.ok) return res.status(out.status || 400).json({ error: out.error });
+    console.log(`[team] ${req.session.memberId || req.session.userId} set athlete ${req.params.id} worked by ${out.memberId || 'the owner'} (${out.resigned} unsent re-signed)`);
+    res.json(out);
+  } catch (e) { console.error('[athletes/worked-by]', e.message); res.status(500).json({ error: 'Could not save that.' }); }
+});
+
 function displayNameOf(user) {
   return require('./services/agentName').displayName(user) || (user && user.name) || null;
 }
@@ -2450,9 +2472,10 @@ app.get('/api/agent/home', requireAuth, require('./services/sendTimings').middle
     const Home = require('./services/homeQueue');
     const sendGuard = require('./services/sendGuard');
     const out = await Home.buildHome(store.pool, req.session.userId,
-      { athleteId: req.query.athlete || null });
+      { athleteId: req.query.athlete || null, memberId: req.session.memberId || null });
     if (req._T) req._T.mark('build');
-    const guard = await sendGuard.status(store.pool, req.session.userId).catch(() => null);
+    // A teammate's own mailbox has its own day's limit (services/teamSender).
+    const guard = await sendGuard.status(store.pool, req.session.memberId || req.session.userId).catch(() => null);
     out.cap = guard
       ? { left: Math.max(0, guard.remaining), cap: guard.cap, blocked: !!guard.blocked,
           line: guard.blocked
@@ -3030,10 +3053,13 @@ app.get('/api/agent/signature', requireAuth, async (req, res) => {
   try {
     const SIG = require('./services/signature');
     const r = await store.pool.query(
-      'SELECT name, signature_text, scheduling_url, sign_first_name FROM users WHERE id = $1', [req.session.userId]);
+      // YOUR OWN, on a team account (services/teamSender): a teammate's
+      // signature and sign-off name are theirs, on the pitches they send.
+      'SELECT name, signature_text, scheduling_url, sign_first_name FROM users WHERE id = $1', [req.session.memberId || req.session.userId]);
     const u = r.rows[0] || {};
     const sig = SIG.signatureOf(u);
     res.json({
+      yours: !!req.session.memberId,
       signatureText: sig.text, schedulingUrl: sig.url,
       hasSignature: sig.has, maxChars: SIG.MAX_SIGNATURE_CHARS,
       // What it will actually look like on a pitch, so Settings can show it
@@ -3063,7 +3089,7 @@ app.post('/api/agent/signature', requireAuth, async (req, res) => {
     }
     await store.pool.query(
       'UPDATE users SET signature_text = $2, scheduling_url = $3, updated_at = NOW() WHERE id = $1',
-      [req.session.userId, text || null, url || null]);
+      [req.session.memberId || req.session.userId, text || null, url || null]);
     const sig = SIG.signatureOf({ signature_text: text, scheduling_url: url });
     res.json({ ok: true, signatureText: sig.text, schedulingUrl: sig.url,
       previewText: SIG.renderText(sig), previewHtml: SIG.renderHtml(sig),
@@ -3206,7 +3232,7 @@ app.post('/api/agent/sign-first-name', requireAuth, async (req, res) => {
       return res.status(400).json({ error: 'Use letters only, written exactly the way you sign.' });
     }
     const v = require('./services/coldAgent').cleanSignName(raw);
-    await store.pool.query(`UPDATE users SET sign_first_name = $2, updated_at = NOW() WHERE id = $1`, [req.session.userId, v]);
+    await store.pool.query(`UPDATE users SET sign_first_name = $2, updated_at = NOW() WHERE id = $1`, [req.session.memberId || req.session.userId, v]);
     res.json({ ok: true, signFirstName: v });
   } catch (e) { res.status(500).json({ error: e.message }); }
 });

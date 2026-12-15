@@ -56,13 +56,18 @@ async function ensureTable(pool) {
 
 async function capFor(pool, agentId) {
   try {
+    // A TEAMMATE'S MAILBOX (services/teamSender) is counted on its own, under
+    // the teammate's id; with no limit of their own it takes the owner's.
     const r = await pool.query(
-      `SELECT daily_email_cap, report_tz FROM users WHERE id = $1`, [agentId]);
+      `SELECT u.daily_email_cap, u.report_tz, o.daily_email_cap AS owner_cap, o.report_tz AS owner_tz
+         FROM users u LEFT JOIN users o ON o.id = u.team_owner_id AND u.role = 'team_member'
+        WHERE u.id = $1`, [agentId]);
     const row = r.rows[0] || {};
-    const cap = Number(row.daily_email_cap);
+    const own = Number(row.daily_email_cap), theirs = Number(row.owner_cap);
+    const cap = Number.isFinite(own) && own > 0 ? own : (Number.isFinite(theirs) && theirs > 0 ? theirs : NaN);
     return {
       cap: Number.isFinite(cap) && cap > 0 ? cap : DEFAULT_DAILY_CAP,
-      tz: row.report_tz || DEFAULT_TZ,
+      tz: row.report_tz || row.owner_tz || DEFAULT_TZ,
     };
   } catch (_) {
     return { cap: DEFAULT_DAILY_CAP, tz: DEFAULT_TZ };

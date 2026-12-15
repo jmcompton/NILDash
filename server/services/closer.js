@@ -1035,8 +1035,13 @@ async function releaseDue(pool, opts = {}) {
   const attempts = new Map();          // agentId -> sends attempted in this call
   const readiness = new Map();         // agentId -> agentReady answer, asked once
 
+  // WHO SENDS IT (services/teamSender): the day's limit and a provider's
+  // refusal belong to that mailbox, so a teammate at their limit does not stop
+  // the owner's or another teammate's. Without senderKey, the agent's own.
+  const senderKey = typeof opts.senderKey === 'function' ? opts.senderKey : null;
   for (const log of due) {
-    if (blockedAgents.has(log.agent_id)) { out.held++; continue; }
+    const sk = senderKey ? String((await Promise.resolve(senderKey(log)).catch(() => null)) || log.agent_id) : log.agent_id;
+    if (blockedAgents.has(sk)) { out.held++; continue; }
     // NOT THIS AGENT'S TURN YET. Not a hold and nothing is written: the email
     // is simply next in line behind the one this agent just sent.
     if ((attempts.get(log.agent_id) || 0) >= perAgent) { out.waiting++; continue; }
@@ -1198,9 +1203,9 @@ async function releaseDue(pool, opts = {}) {
     if (!claimed.rowCount) { out.waiting++; continue; }
 
     // RESERVE BEFORE SENDING. The reservation is the ceiling.
-    const res = await sendGuard.reserve(pool, log.agent_id, opts);
+    const res = await sendGuard.reserve(pool, sk, opts);
     if (!res.ok) {
-      blockedAgents.add(log.agent_id);
+      blockedAgents.add(sk);
       // AN AUTOMATIC ACCOUNT OVER ITS DAY GOES BACK TO DRAFT (Dec 15 2026).
       // Held, it would wait for the counter to reset at midnight and go out
       // then, ahead of the next morning's spread. Back as a draft, the next
@@ -1224,9 +1229,9 @@ async function releaseDue(pool, opts = {}) {
         // The provider refused on quota. Stop this agent for the rest of the
         // day rather than walking the rest of their batch into the same wall --
         // retrying into a 403 is how a short refusal becomes a long one.
-        blockedAgents.add(log.agent_id);
+        blockedAgents.add(sk);
         out.stoppedAgents.push({ agentId: log.agent_id, why: c.detail });
-        await sendGuard.blockForDay(pool, log.agent_id, c.detail, opts);
+        await sendGuard.blockForDay(pool, sk, c.detail, opts);
       },
       onRetry: (r) => console.log(`[closer] ${log.id} rate-limited, waiting ${r.waitMs}ms (attempt ${r.attempt})`),
     });
@@ -1239,10 +1244,11 @@ async function releaseDue(pool, opts = {}) {
             SET status='sent', sent_at=NOW(), email_message_id=$2, message_id=$3,
                 reply_to=$4, sent_to_email=$5, send_attempts=$6, send_error=NULL,
                 send_hold_reason=NULL, send_hold_at=NULL, send_claimed_at=NULL, send_failures=0,
-                updated_at=NOW()
+                sender_member_id=$7, updated_at=NOW()
           WHERE id=$1`,
         [log.id, r.providerMessageId || null, r.messageId || null, r.replyTo || null,
-         suppression.normalize(log.sent_to_email || log.to_email), attempt.attempts]);
+         suppression.normalize(log.sent_to_email || log.to_email), attempt.attempts,
+         sk !== log.agent_id ? sk : null]);
       // ── AND ONTO THE PIPELINE BOARD, NOW THAT IT HAS GONE ─────────────────
       // Forward-only, so a follow-up to a brand already in Negotiating leaves
       // it there. Best-effort: the email has left, and a board write failing
@@ -1283,7 +1289,7 @@ async function releaseDue(pool, opts = {}) {
     } else {
       // THE RESERVATION GOES BACK. A failed send did not consume reputation and
       // must not consume the allowance either.
-      await sendGuard.release(pool, log.agent_id, opts);
+      await sendGuard.release(pool, sk, opts);
       out.failed++;
       const failures = (Number(log.send_failures) || 0) + 1;
       const detail = String(attempt.detail || attempt.kind);

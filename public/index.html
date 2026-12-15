@@ -4660,6 +4660,9 @@ tbody td{padding:11px 14px;vertical-align:middle}
         Your plan is priced by athletes, not people, so adding staff costs nothing extra.
       </div>
       <div id="team-list" style="margin-bottom:14px"></div>
+      <!-- WHO WORKS EACH ATHLETE (services/teamSender). Each person's pitches go
+           out from their own email, signed with their own name. -->
+      <div id="team-assign" style="display:none;margin:4px 0 16px"></div>
       <div id="team-invite" style="display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end">
         <div style="flex:1;min-width:150px"><label class="form-label-sm">Name</label><input id="team-name" class="input-sm" style="width:100%"></div>
         <div style="flex:1.4;min-width:190px"><label class="form-label-sm">Email</label><input id="team-email" type="email" class="input-sm" style="width:100%"></div>
@@ -20398,7 +20401,62 @@ async function loadTeam() {
         + (d.isOwner ? '<button class="run-btn" style="padding:4px 10px;font-size:11px;background:transparent;color:var(--muted);border:1px solid var(--border)" onclick="removeTeammate(\'' + _teamEsc(m.id) + '\', \'' + _teamEsc(m.name).replace(/'/g, '') + '\')">Remove</button>' : '')
         + '</span></div>';
     }).join('') : '<div style="font-size:12px;color:var(--muted)">Just you so far.</div>';
+    loadTeamAssign(rows.length > 0);
   } catch (e) {}
+}
+// ── WHO WORKS EACH ATHLETE (services/teamSender) ───────────────────────────
+// Each athlete's pitches and follow-ups go out from the email of the person
+// who works them, signed with their name. Anyone on the team can change it.
+async function loadTeamAssign(hasTeam) {
+  var box = document.getElementById('team-assign');
+  if (!box) return;
+  if (!hasTeam) { box.style.display = 'none'; return; }
+  try {
+    var pr = await fetch(API_BASE + '/api/team/people', { credentials: 'include' });
+    var ar = await fetch(API_BASE + '/api/athletes', { credentials: 'include' });
+    if (!pr.ok || !ar.ok) return;
+    var pd = await pr.json(), ath = await ar.json();
+    var people = pd.people || [];
+    var me = pd.me || null;
+    var who = people.map(function (p) {
+      var mail = p.mailbox ? '<span style="color:var(--accent)">sends from ' + _teamEsc(p.mailbox) + '</span>'
+        : '<span style="color:#f59e0b">' + (p.owner ? 'no email connected' : 'email not connected yet, so their athletes send from the owner\'s') + '</span>';
+      return '<div style="font-size:12px;padding:4px 0"><b style="color:var(--text)">' + _teamEsc(p.first) + (p.owner ? ' (owner)' : '') + '</b>'
+        + ' <span style="color:var(--muted)">· ' + p.athletes + ' athlete' + (p.athletes === 1 ? '' : 's') + ' · </span>' + mail + '</div>';
+    }).join('');
+    var opts = function (sel) {
+      return people.map(function (p) {
+        var v = p.id || '';
+        return '<option value="' + _teamEsc(v) + '"' + (String(sel || '') === String(v) ? ' selected' : '') + '>' + _teamEsc(p.first) + (p.owner ? ' (owner)' : '') + '</option>';
+      }).join('');
+    };
+    var list = (Array.isArray(ath) ? ath : (ath.athletes || [])).slice().sort(function (a, b) { return String(a.name || '').localeCompare(String(b.name || '')); });
+    box.style.display = '';
+    box.innerHTML = '<div style="font-size:12px;font-weight:700;color:var(--text);margin:6px 0 2px">Who works each athlete</div>'
+      + '<div style="font-size:11px;color:var(--muted);margin-bottom:8px">Each athlete\'s pitches and follow-ups go out from that person\'s email, signed with their name, and the replies come back to them. '
+      + (me ? 'Connect your own email under Email Integrations below so your athletes send from it.' : 'Each person connects their own email in their Settings.') + '</div>'
+      + '<div style="margin-bottom:10px">' + who + '</div>'
+      + list.map(function (a) {
+          return '<div style="display:flex;gap:10px;align-items:center;justify-content:space-between;padding:6px 0;border-bottom:1px solid var(--border);font-size:12px">'
+            + '<span style="color:var(--text)">' + _teamEsc(a.name || 'Athlete') + '</span>'
+            + '<select class="input-sm" style="min-width:150px" onchange="setWorkedBy(\'' + _teamEsc(a.id) + '\', this.value, this)">' + opts(a.workedBy) + '</select></div>';
+        }).join('')
+      + '<div id="team-assign-status" style="font-size:11px;color:var(--muted);margin-top:8px"></div>';
+  } catch (e) {}
+}
+async function setWorkedBy(athleteId, memberId, el) {
+  var st = document.getElementById('team-assign-status');
+  if (st) { st.style.color = 'var(--muted)'; st.textContent = 'Saving...'; }
+  try {
+    var r = await fetch(API_BASE + '/api/athletes/' + encodeURIComponent(athleteId) + '/worked-by', { method: 'POST', headers: { 'Content-Type': 'application/json' }, credentials: 'include', body: JSON.stringify({ memberId: memberId || null }) });
+    var d = await r.json();
+    if (!r.ok || d.error) throw new Error(d.error || 'Could not save that');
+    if (st) {
+      st.style.color = d.fellBack ? '#f59e0b' : 'var(--accent)';
+      st.textContent = d.fellBack ? ('Saved. ' + d.why + '.') : ('Saved. Their emails now go out signed ' + d.sendsAs + (d.resigned ? ', and ' + d.resigned + ' waiting email' + (d.resigned === 1 ? ' was' : 's were') + ' re-signed.' : '.'));
+    }
+    loadTeamAssign(true);
+  } catch (e) { if (st) { st.style.color = '#f87171'; st.textContent = e.message; } }
 }
 async function inviteTeammate() {
   var st = document.getElementById('team-status');

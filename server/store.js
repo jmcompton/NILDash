@@ -1393,6 +1393,13 @@ async function init() {
     `ALTER TABLE email_accounts ADD COLUMN IF NOT EXISTS scopes_checked_at TIMESTAMPTZ`
   ).catch(e => console.error('[init] email_accounts.scopes_checked_at:', e.message));
   console.log('[init] email_accounts scope columns ready');
+  // ── EACH TEAMMATE SENDS AS THEMSELVES (services/teamSender, Dec 15 2026) ──
+  // A teammate's mailbox is a row under the owner's account, marked with whose
+  // it is; an athlete names the teammate who works it; a sent email records
+  // which mailbox it left from.
+  await pool.query(`ALTER TABLE email_accounts ADD COLUMN IF NOT EXISTS member_id TEXT`).catch(e => console.error('[init] email_accounts.member_id:', e.message));
+  await pool.query(`ALTER TABLE athletes ADD COLUMN IF NOT EXISTS point_member_id TEXT`).catch(e => console.error('[init] athletes.point_member_id:', e.message));
+  await pool.query(`ALTER TABLE outreach_logs ADD COLUMN IF NOT EXISTS sender_member_id TEXT`).catch(e => console.error('[init] outreach_logs.sender_member_id:', e.message));
 
   // Email indexes for performance
   await pool.query(`CREATE INDEX IF NOT EXISTS idx_email_accounts_user ON email_accounts(user_id)`).catch(() => {});
@@ -2917,11 +2924,12 @@ async function getAthletesByAgent(agentId) {
     `SELECT * FROM athletes WHERE agent_id=$1`,
     [agentId]
   );
-  return r.rows.map(row => ({ id: row.id, agentId: row.agent_id, ...row.data }));
+  // workedBy: the teammate who works this athlete (services/teamSender), or null.
+  return r.rows.map(row => ({ id: row.id, agentId: row.agent_id, ...row.data, workedBy: row.point_member_id || null }));
 }
 async function saveAthlete(id, data) {
   // AGENT SIDE ONLY — do not use in university routes
-  const { agentId, ...rest } = data;
+  const { agentId, workedBy, ...rest } = data;   // workedBy is its own column (teamSender)
   await pool.query(`
     INSERT INTO athletes (id, agent_id, data, updated_at)
     VALUES ($1,$2,$3,NOW())

@@ -115,7 +115,7 @@ function renderEmailAccountsUI() {
           <span style="font-size:22px">${providerIcon}</span>
           <div>
             <div style="font-size:13px;font-weight:600;color:var(--text)">${acc.email_address}</div>
-            <div style="font-size:11px;color:var(--muted)">${providerLabel} &nbsp;·&nbsp; ${acc.status === 'disconnected' ? 'Not sending (replaced by your newer mailbox)' : 'Last sync: ' + lastSync}</div>
+            <div style="font-size:11px;color:var(--muted)">${providerLabel}${acc.whose ? ' &nbsp;·&nbsp; ' + escHtml(acc.whose) + '\'s, sends for the athletes they work' : ''} &nbsp;·&nbsp; ${acc.status === 'disconnected' ? 'Not sending (replaced by your newer mailbox)' : 'Last sync: ' + lastSync}</div>
             ${acc.provider === 'outlook' && acc.status !== 'disconnected' && Array.isArray(acc.granted_scopes) && acc.granted_scopes.length
               && !acc.granted_scopes.some((g) => /Mail\.Read/i.test(g))
               ? `<a href="/api/email/oauth/outlook?read=1" style="font-size:11px;color:var(--accent);font-weight:600;text-decoration:none" title="Replies to your pitches already come back to NILDash. This also brings in replies sent straight to your address.">Also read replies from this mailbox</a>` : ''}

@@ -56,8 +56,10 @@ async function main() {
   const res = await TS.resolve(P, (await P.query(`SELECT * FROM users WHERE id = $1`, [inv.member.id])).rows[0]);
   ok('sign-in resolves a member to the owner\'s account', res.ok && res.account.id === 'ts-owner' && res.member.id === inv.member.id);
   ok('  a normal agent resolves to themselves', (await TS.resolve(P, owner)).account.id === 'ts-owner');
-  ok('owner-only: billing, the team, the mailbox', TS.ownerOnly('POST', '/api/agent/create-checkout') && TS.ownerOnly('POST', '/api/team/invite') && TS.ownerOnly('GET', '/api/email/oauth/gmail')
-    && TS.ownerOnly('DELETE', '/api/email/accounts/9') && !TS.ownerOnly('GET', '/api/athletes') && !TS.ownerOnly('GET', '/api/team') && !TS.ownerOnly('POST', '/api/athletes'));
+  // Dec 15 2026: a member connects THEIR OWN mailbox (services/teamSender), so
+  // the email routes are no longer owner-only; they check whose a mailbox is.
+  ok('owner-only: billing and the team; a member connects their own mailbox', TS.ownerOnly('POST', '/api/agent/create-checkout') && TS.ownerOnly('POST', '/api/team/invite') && !TS.ownerOnly('GET', '/api/email/oauth/gmail')
+    && !TS.ownerOnly('DELETE', '/api/email/accounts/9') && !TS.ownerOnly('GET', '/api/athletes') && !TS.ownerOnly('GET', '/api/team') && !TS.ownerOnly('POST', '/api/athletes'));
 
   // ── THE REAL SERVER ────────────────────────────────────────────────────
   const port = await freePort();
@@ -92,9 +94,9 @@ async function main() {
     ok('  /me: the owner\'s account and plan, with who is signed in', me.id === 'ts-owner' && me.member.name === 'Dana Wolfe' && me.isTeamOwner === false && me.agentAccess === true, me);
     const aths = await (await M.call('GET', '/api/athletes')).json();
     ok('  they see the owner\'s athletes', JSON.stringify(aths).includes('Jordan Lake'));
-    ok('owner-only for a member: billing, the team, the mailbox', (await M.call('POST', '/api/agent/create-checkout', {})).status === 403
+    ok('owner-only for a member: billing and the team', (await M.call('POST', '/api/agent/create-checkout', {})).status === 403
       && (await M.call('POST', '/api/team/invite', { name: 'Z Z', email: 'z@z.test' })).status === 403 && (await M.call('POST', '/api/team/remove', { id: 'x' })).status === 403
-      && (await M.call('GET', '/api/email/oauth/gmail')).status === 403);
+      && (await M.call('GET', '/api/email/oauth/gmail')).status !== 403);
     const teamAsMember = await (await M.call('GET', '/api/team')).json();
     ok('  a member can see the team, not change it', teamAsMember.isOwner === false && teamAsMember.members.length === 3);
     const cp = await M.call('POST', '/api/auth/change-password', { currentPassword: MEMBER_PASS, newPassword: 'member-pass-2' });

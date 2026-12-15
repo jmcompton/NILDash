@@ -220,7 +220,9 @@ async function buildHome(pool, agentId, opts = {}) {
             -- A pro is an adult: the compliance gate already treats them so
             -- (compliance.ageFrom, pro). Dec 2 2026: Jamond Dubose's four NFL
             -- players were blocked here for "no age on file".
-            COALESCE(a.data->>'athleteType', a.athlete_type) AS athlete_type
+            COALESCE(a.data->>'athleteType', a.athlete_type) AS athlete_type,
+            -- The teammate who works the athlete (services/teamSender).
+            a.point_member_id AS worked_by
        FROM athletes a
       WHERE a.agent_id = $1
       ORDER BY a.created_at ASC`, [agentId]);
@@ -237,7 +239,11 @@ async function buildHome(pool, agentId, opts = {}) {
   for (const e of (roll.errors || [])) errs.push(e);
   const pendingOf = (id) => (roll.perAthlete.get(id) || {}).total || 0;
 
-  const athletes = roster.map((a) => ({ ...a, pending: pendingOf(a.id), followUps: (roll.perAthlete.get(a.id) || {}).followUps || 0 }));
+  // A TEAMMATE SEES THE ATHLETES THEY WORK FIRST (services/teamSender), and
+  // opens on one of theirs; everyone else's follow in the usual order.
+  const _me = opts.memberId ? String(opts.memberId) : null;
+  const athletes0 = roster.map((a) => ({ ...a, pending: pendingOf(a.id), followUps: (roll.perAthlete.get(a.id) || {}).followUps || 0 }));
+  const athletes = _me ? athletes0.filter((a) => String(a.worked_by || '') === _me).concat(athletes0.filter((a) => String(a.worked_by || '') !== _me)) : athletes0;
 
   const selected = opts.athleteId
     || (athletes.find((a) => a.pending > 0) || athletes[0] || {}).id
@@ -604,6 +610,7 @@ async function buildHome(pool, agentId, opts = {}) {
     // name rather than as a second number competing with the first.
     athletes: athletes.map((a) => ({
       id: a.id, name: a.name,
+      workedBy: a.worked_by || null, mine: !!_me && String(a.worked_by || '') === _me,
       count: Math.min(a.pending, SHOWN_MAX), pending: a.pending,
       // New businesses and follow-ups, apart: "1 new + 5 follow-ups".
       followUps: Math.min(a.followUps, a.pending), fresh: Math.max(0, a.pending - a.followUps),

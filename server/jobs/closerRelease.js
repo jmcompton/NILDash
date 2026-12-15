@@ -37,14 +37,20 @@ const gapMs = (rnd) => MIN_GAP_MS + Math.floor((typeof rnd === 'function' ? rnd(
 // The agent's connected mailbox, and the provider that goes with it. Built per
 // agent and cached for the tick: an agent with 40 messages should not cause 40
 // token lookups.
-async function senderFor(pool, agentId, cache) {
-  if (cache.has(agentId)) return cache.get(agentId);
+// WHO SENDS IT (services/teamSender, Dec 15 2026): the teammate who works the
+// athlete, from their own mailbox, when they have connected one; otherwise the
+// owner, as before. Cached per mailbox for the tick.
+function _whoCache(cache) { if (!cache.has('__who')) cache.set('__who', new Map()); return cache.get('__who'); }
+async function senderFor(pool, agentId, cache, athleteId) {
+  const TS = require('../services/teamSender');
+  const who = await TS.sender(pool, agentId, athleteId || null, _whoCache(cache)).catch(() => null);
+  const key = 'acct|' + agentId + '|' + ((who && who.memberId) || '');
+  if (cache.has(key)) return cache.get(key);
   let out = null;
   try {
     const emailStore = require('../services/emailStore');
-    const accounts = await emailStore.getEmailAccountsByUser(agentId);
     // The same choice every draft preview shows (emailStore.pickSendingAccount).
-    const acct = emailStore.pickSendingAccount(accounts);
+    const acct = who ? who.account : emailStore.pickSendingAccount(await emailStore.getEmailAccountsByUser(agentId));
     if (acct) {
       const full = await emailStore.getEmailAccountWithTokens(acct.id);
       if (full) {
@@ -64,7 +70,9 @@ async function senderFor(pool, agentId, cache) {
         }
         // Named in the CAN-SPAM footer's "why you got this" line. Absent is
         // fine: the line falls back to wording that names no one.
-        full.senderName = (u.rows[0] && u.rows[0].name) || null;
+        full.senderName = (who && who.user && who.user.name) || (u.rows[0] && u.rows[0].name) || null;
+        full.senderUser = (who && who.user) || null;
+        full.memberId = (who && who.memberId) || null;
         if (!full.replyLocalPart && replyCapture.ENABLED) {
           console.warn(`[closer] agent=${agentId} has no reply address, so replies to `
             + 'this mail will not be captured; sending anyway');
@@ -75,8 +83,14 @@ async function senderFor(pool, agentId, cache) {
   } catch (e) {
     console.error(`[closer] could not load a mailbox for agent=${agentId}: ${e.message}`);
   }
-  cache.set(agentId, out);
+  cache.set(key, out);
   return out;
+}
+
+// The send's budget key: the teammate's id for their mailbox, else the agent's.
+async function senderKeyFor(pool, log, cache) {
+  const who = await require('../services/teamSender').sender(pool, log.agent_id, log.athlete_id || null, _whoCache(cache)).catch(() => null);
+  return (who && who.memberId) || log.agent_id;
 }
 
 function providerFor(account) {
@@ -118,11 +132,24 @@ async function threadFor(pool, log, account) {
   };
 }
 
+// SIGNED BY WHOEVER SENDS IT. A draft written as the owner and sent by the
+// teammate who works the athlete (or the reverse) carries the sender's name
+// and signature. Unchanged when it already does.
+async function _signedBy(pool, log, account, cache) {
+  const html = String(log.body_html || '');
+  if (!account || !account.senderUser) return html;
+  const k = 'team|' + log.agent_id;
+  if (!cache.has(k)) cache.set(k, await require('../services/teamSender').teamUsers(pool, log.agent_id));
+  const team = cache.get(k);
+  if (team.length < 2) return html;
+  return require('../services/teamSender').toSender(html, team, account.senderUser);
+}
+
 // One send. Throws on provider failure so sendGuard.sendWithRetry can classify
 // it -- swallowing the error here is what would turn a 429 into a silent drop.
 function buildSend(pool, cache, { dry }) {
   return async function send(log) {
-    const account = await senderFor(pool, log.agent_id, cache);
+    const account = await senderFor(pool, log.agent_id, cache, log.athlete_id);
     if (!account) {
       const e = new Error('no connected mailbox for this agent');
       e.code = 401;
@@ -166,7 +193,7 @@ function buildSend(pool, cache, { dry }) {
     const args = {
       to: [to], subject: log.subject,
       // No figure leaves in a pitch, whatever the stored body says (services/priceOut).
-      bodyHtml: canSpam.appendHtml(await require('../services/signatureLogo').brandForSend(pool, log.agent_id, require('../services/priceOut').forSend(log.body_html))
+      bodyHtml: canSpam.appendHtml(await require('../services/signatureLogo').brandForSend(pool, log.agent_id, require('../services/priceOut').forSend(await _signedBy(pool, log, account, cache)), { sigUser: account.senderUser })
         + (thread ? thread.quoteHtml : ''), to, { senderName: account.senderName || null,
         address: log.footerAddress || (await canSpam.senderAddress(pool, log.agent_id)).address || null }),
       attachments: [], replyTo, messageId,
@@ -249,6 +276,7 @@ async function runOnce(opts = {}) {
     limit: opts.limit || 200,
     send: opts.send || buildSend(pool, cache, { dry: !!opts.dryRun }),
     sleep: opts.sleep,
+    senderKey: (log) => senderKeyFor(pool, log, cache),
     // ONE PER AGENT PER TICK, AND ONLY WHEN THEIR GAP HAS PASSED.
     perAgent: paced ? 1 : undefined,
     agentReady: paced ? (agentId, now) => agentReady(pool, agentId, now) : undefined,
@@ -329,4 +357,4 @@ if (require.main === module) {
 }
 
 module.exports = { threadFor, runOnce, buildSend, senderFor, providerFor, start, kick, stop, agentReady, afterAttempt,
-  holdAllFor, TICK_MS, MIN_GAP_MS, MAX_GAP_MS, _nextAt };
+  holdAllFor, TICK_MS, MIN_GAP_MS, MAX_GAP_MS, _nextAt, _senderFor: senderFor, _signedBy, senderKeyFor };

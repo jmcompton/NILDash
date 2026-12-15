@@ -160,7 +160,11 @@ async function materialFor(pool, root) {
        FROM outreach_queue WHERE outreach_log_id = $1 ORDER BY id DESC LIMIT 1`, [root.id]).catch(() => ({ rows: [] }))).rows[0] || {};
   const ath = (await pool.query(`SELECT data FROM athletes WHERE id = $1`, [root.athlete_id]).catch(() => ({ rows: [] }))).rows[0];
   const a = (ath && ath.data) || {};
-  const agent = (await pool.query(`SELECT name, email, signature_text, scheduling_url, sign_first_name FROM users WHERE id = $1`, [root.agent_id]).catch(() => ({ rows: [] }))).rows[0] || {};
+  // Signed by whoever sends it: the teammate who works the athlete, when they
+  // have their own mailbox (services/teamSender), else the agent.
+  const _who = await require('./teamSender').sender(pool, root.agent_id, root.athlete_id, null).catch(() => null);
+  const agent = (_who && _who.memberId && _who.user)
+    || (await pool.query(`SELECT name, email, signature_text, scheduling_url, sign_first_name FROM users WHERE id = $1`, [root.agent_id]).catch(() => ({ rows: [] }))).rows[0] || {};
   const category = card.business_category || card.category_key || root.category_key || null;
   const first = String(card.contact_name || '').trim().split(/\s+/)[0] || null;
   return {

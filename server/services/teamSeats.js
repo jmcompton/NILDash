@@ -17,10 +17,10 @@
 //   deals and plan with no change, and the plan's athlete cap applies to the
 //   whole team.
 //
-//   A few things stay with the owner (ownerOnly below): billing, the team
-//   itself, and connecting or removing the account's mailbox (a member
-//   connecting theirs would replace the owner's). A member's own password is
-//   theirs (the change-password route uses session.memberId).
+//   A few things stay with the owner (ownerOnly below): billing and the team
+//   itself. A member connects their own mailbox, which sends for the athletes
+//   they work (services/teamSender). A member's own password is theirs (the
+//   change-password route uses session.memberId).
 //
 //   Removing a member ends their sessions at once and stops their sign-in.
 //   Inviting the same address again brings them back with a new link.
@@ -179,9 +179,9 @@ async function stillActive(pool, memberId) {
 const OWNER_ONLY = [
   ['POST', '/api/agent/create-checkout'],
   ['POST', '/api/team/'],
-  ['GET', '/api/email/oauth/'],
-  ['POST', '/api/email/connect/'],
-  ['DELETE', '/api/email/accounts/'],
+  // A teammate connects and removes their OWN mailbox now (services/teamSender,
+  // Dec 15 2026): it is saved as theirs and never replaces the owner's. The
+  // email routes check whose a mailbox is before removing it.
   ['GET', '/api/agent/calendar/google/connect'],
 ];
 function ownerOnly(method, path) {
