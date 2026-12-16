@@ -1070,7 +1070,10 @@ async function retireMisfits(pool, { agentId, athleteId, localOnly, allowNationa
   for (const r of rows) {
     // A pro keeps a national brand reached by a named person's email.
     const brand = r.lane === 'social' || r.channel === 'program' || (r.lane === 'national' && !allowNational);
-    if ((localOnly && brand) || PF.reason({ name: r.brand_name, category: r.business_category, lane: r.lane, sport, gender })) {
+    // NO PROGRAM APPLICATIONS (Dec 16 2026). JohnMark: "program applications
+    // are not what we want to source, we are doing outreach to brands." A
+    // waiting application card is retired, so its slot goes to a real pitch.
+    if (r.channel === 'program' || (localOnly && brand) || PF.reason({ name: r.brand_name, category: r.business_category, lane: r.lane, sport, gender })) {
       let ok = false;
       if (r.outreach_log_id) {
         try { const s = await require('../services/closer').skipDraft(pool, agentId, r.outreach_log_id); ok = !!(s && s.ok); } catch (_) { ok = false; }
@@ -2399,8 +2402,10 @@ async function _fillAthlete(pool, ctx, nightFaults) {
         if (_mix) {
           const _off = DM.officialPageOf(cand);
           // A pro never applies to an ambassador program: a named contact or nothing.
-          _mixRoute = (_off.url && !_proAthlete && !cand.agentTarget) ? 'program' : 'email';
-          _mixRouteWhy = _off.url ? null : _off.why;
+          // Outreach to the brand's own person, always (Dec 16 2026: no
+          // program applications). The page is kept only as evidence.
+          _mixRoute = 'email';
+          _mixRouteWhy = _off.url ? 'a brand with an application page is still pitched to its own partnerships or marketing person' : _off.why;
           const _pk = Q.programBrandKey(cand.brand_name);
           if (_mixRoute === 'program' && Q.programCapReached(heldPrograms + programsPlaced)) {
             _mixRoute = 'email'; _mixRouteWhy = `already holding ${heldPrograms + programsPlaced} program application (the cap is ${Q.PROGRAM_SLOT_CAP})`;

@@ -896,12 +896,9 @@ function passesProgramBar(cand, ig) {
   // brand's website or a product page ("/collections/coconut-vanilla") went
   // out as the "application". A page that is not one is dropped here, so the
   // brand falls to its handle (a DM) or is skipped, never sent as a form.
-  if (c.programUrl) {
-    const v = require('./applyPacket').linkOk(c.programUrl, c.website || null);
-    if (v.ok) return { ok: true, reason: null, channel: 'program' };
-    c.programUrlRejected = `${c.programUrl}: ${v.why}`;
-    c.programUrl = null;
-  }
+  // NO PROGRAM APPLICATIONS (Dec 16 2026): an application page never makes a
+  // card. JohnMark: "we are doing outreach to brands."
+  if (c.programUrl) { c.programUrlRejected = `${c.programUrl}: program applications are not sourced`; c.programUrl = null; }
   if (handle) return { ok: true, reason: null, channel: 'dm' };
   return { ok: false, channel: null,
     reason: 'they spend on NIL but we hold no athlete-program page for them and could '

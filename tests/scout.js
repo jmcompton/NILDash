@@ -263,14 +263,9 @@ async function main() {
     Q.passesProgramBar(notInIndex).ok === false
       && /no athlete-program page/.test(Q.passesProgramBar(notInIndex).reason),
     Q.passesProgramBar(notInIndex));
-  ok('  while the indexed one passes', Q.passesProgramBar(inIndex).ok === true);
-
-  const pcard = Q.buildProgramCard(inIndex, { message: 'Two feed posts and a store visit.', angle: 'a', ask: 'x' }, 'Test Athlete');
-  ok('the program card is channel program, not dm or call', pcard.channel === 'program', pcard.channel);
-  ok('  it carries the page the agent actually opens', pcard.programUrl === 'https://scoutcorp.example/athletes', pcard);
-  ok('  it invents NO contact name or phone',
-    pcard.contactName === null && pcard.phone === null && pcard.instagram === null, pcard);
-  ok('  and it still carries the written pitch', /Two feed posts/.test(pcard.dmText), pcard.dmText);
+  // Dec 16 2026: no program applications. JohnMark: "we are doing outreach
+  // to brands." An indexed page no longer makes a card by itself.
+  ok('  and the indexed one is not a card by its page alone (no program applications)', Q.passesProgramBar({ ...inIndex }).channel !== 'program');
   await P.query(`DELETE FROM social_brands WHERE brand='Scoutcorp'`).catch(() => {});
 
   // ── A CANDIDATE THAT CANNOT SUCCEED DOES NOT GET A SLOT ───────────────────

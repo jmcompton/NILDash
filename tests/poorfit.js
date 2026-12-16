@@ -69,7 +69,8 @@ ok(Q.FIVE_TIME_CEILING_MS === 25 * 60 * 1000, '25 minutes per athlete');
   const c3 = [];
   const r3 = await retireMisfits({ query: async (sql, params) => { if (/^\s*SELECT/i.test(sql)) return { rows: two }; c3.push(params[0]); return { rows: [] }; } }, { agentId: 'a', athleteId: 'x', localOnly: true, noOffer: true, sport: 'Football' });
   ok(r3.retired === 1 && c3.join() === '9', 'the second realtor goes, the first stays');
-  ok(r2.retired === 1 && r2.offersCleared === 0, 'a self-serve college athlete keeps the brand card and the offer');
+  // Dec 16 2026: no program applications for anyone; the UPTIME form goes too.
+  ok(r2.retired === 2 && r2.offersCleared === 0, 'a self-serve college athlete keeps the offer; the program application is retired for everyone');
   const { isManagedAgent } = require('../server/jobs/outreachQueue');
   const mp = (row) => ({ query: async (sql) => (/SELECT managed_since/.test(sql) ? { rows: row ? [row] : [] } : { rows: [] }) });
   ok(await isManagedAgent(mp({ managed_since: new Date() }), 'a') === true, 'a done-for-you client is read as one');

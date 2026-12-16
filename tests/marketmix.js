@@ -193,10 +193,12 @@ async function main() {
   const r1 = await fill('mxm-rising', 'rising', null, { instagram: 8000 });
   const c1 = await cards('mxm-rising');
   const l1 = byLane(c1);
-  ok('five cards: three local, two social, no national', r1.filled === 5 && l1.local === 3 && l1.social === 2 && !l1.national, { filled: r1.filled, lanes: l1, note: r1.note, mix: r1.loop && r1.loop.mix });
+  // Dec 16 2026, no program applications: Mx Glow Bars (a page, no person) is no
+  // longer a card, so its seat is backfilled from local. Still five.
+  ok('five cards: four local, one social, no national (no program applications)', r1.filled === 5 && l1.local === 4 && l1.social === 1 && !l1.national, { filled: r1.filled, lanes: l1, note: r1.note, mix: r1.loop && r1.loop.mix });
   ok('  the national pool is never drawn for a Rising athlete', calls.national === 0);
   const glow = c1.find((c) => c.brand_name === 'Mx Glow Bars');
-  ok('an official ambassador page on the brand\'s own domain: a program card', glow && glow.channel === 'program' && glow.program_url === 'https://mxglowbars.com/pages/athlete-ambassadors', glow);
+  ok('an official ambassador page alone is no card: no program applications', !glow && !c1.some((c) => c.channel === 'program'), glow);
   const peak = c1.find((c) => c.brand_name === 'Mx Peak Hydrate');
   ok('no official page (its index page is the home page): the named partnerships contact\'s verified address', peak && peak.channel === 'email' && peak.email === 'casey.lane@mxpeakhydrate.com'
     && peak.email_verified === true && peak.contact_name === 'Casey Lane' && peak.contact_title === 'Partnerships Manager', peak);
@@ -208,14 +210,14 @@ async function main() {
   ok('a catch-all domain proves nothing: no guessed address', /no verified address for Sam Fox/.test(reasonFor(r1, 'Mx Catchall Gear') || '') && !c1.some((c) => c.brand_name === 'Mx Catchall Gear'), reasonFor(r1, 'Mx Catchall Gear'));
   ok('a pitch that says nothing about why the athlete fits the brand is refused (no filler)', /does not say why this athlete fits/.test(reasonFor(r1, 'Mx Silent Co') || ''), reasonFor(r1, 'Mx Silent Co'));
   ok('every brand card says why the athlete fits, from research, and records its tier and size',
-    [glow, peak].every((c) => c && /^Why they fit: /.test(c.why) && Array.isArray(c.fit_reasons) && c.fit_reasons.some((x) => /^(Audience|Past campaign|Sport|Region):/.test(x))
+    [peak].every((c) => c && /^Why they fit: /.test(c.why) && Array.isArray(c.fit_reasons) && c.fit_reasons.some((x) => /^(Audience|Past campaign|Sport|Region):/.test(x))
       && c.market_tier === 'rising' && c.brand_size === 'small'), [glow, peak]);
   ok('  local cards carry their fit too (the town)', c1.filter((c) => c.lane === 'local').every((c) => Array.isArray(c.fit_reasons) && /^Region: in /.test(c.fit_reasons[0]) && c.market_tier === 'rising'), c1.filter((c) => c.lane === 'local'));
   ok('no DM and no call card anywhere', !c1.some((c) => c.channel === 'dm' || c.channel === 'call'), c1.map((c) => c.channel));
   // Rising is 2 local + 3 social (Nov 2026); two social brands pass here, so
   // the third social seat is backfilled from local and said so.
-  ok('the run row carries the mix', r1.loop && r1.loop.mix && r1.loop.mix.tier === 'rising' && r1.loop.mix.seats.social === 3 && r1.loop.mix.placed.social === 2
-    && r1.loop.mix.backfilled.length === 1 && r1.loop.mix.backfilled[0].seat === 'social', r1.loop && r1.loop.mix);
+  ok('the run row carries the mix', r1.loop && r1.loop.mix && r1.loop.mix.tier === 'rising' && r1.loop.mix.seats.social === 3 && r1.loop.mix.placed.social === 1
+    && r1.loop.mix.backfilled.length === 2 && r1.loop.mix.backfilled.every((b) => b.seat === 'social'), r1.loop && r1.loop.mix);
 
   // ── 3. LOCAL STAR: 4 LOCAL, 1 SMALL SOCIAL ────────────────────────────────
   OUT.push('', '-- Local Star: 3 local + 2 small social brands, never a national brand --');
@@ -223,7 +225,7 @@ async function main() {
   const r2 = await fill('mxm-star', 'local_star', null, { instagram: 8000 });
   const c2 = await cards('mxm-star');
   const l2 = byLane(c2);
-  ok('three local and two social', r2.filled === 5 && l2.local === 3 && l2.social === 2 && !l2.national, { lanes: l2, mix: r2.loop && r2.loop.mix });
+  ok('five: four local and one social (the program-only brand is no card)', r2.filled === 5 && l2.local === 4 && l2.social === 1 && !l2.national, { lanes: l2, mix: r2.loop && r2.loop.mix });
   ok('  the social one is a small brand', c2.filter((c) => c.lane === 'social').every((c) => c.brand_size === 'small'), c2.filter((c) => c.lane === 'social'));
   ok('  no national brand anywhere: not the national-size social brand, not the chain in the local pool',
     !c2.some((c) => c.brand_name === 'Mx Giant Cola' || c.brand_name === 'Chick-fil-A') && !calls.names.includes('Mx Giant Cola') && calls.national === 0, c2.map((c) => c.brand_name));
@@ -234,10 +236,10 @@ async function main() {
   const r3 = await fill('mxm-national', 'national', null, { instagram: 150000, engagement: 4 });
   const c3 = await cards('mxm-national');
   const l3 = byLane(c3);
-  ok('one local, two social, two national', r3.filled === 5 && l3.local === 1 && l3.social === 2 && l3.national === 2, { lanes: l3, mix: r3.loop && r3.loop.mix, cards: c3.map((c) => `${c.lane}:${c.brand_name}:${c.channel}`) });
+  ok('five: two local, one social, two national (the program-only brand is no card)', r3.filled === 5 && l3.local === 2 && l3.social === 1 && l3.national === 2, { lanes: l3, mix: r3.loop && r3.loop.mix, cards: c3.map((c) => `${c.lane}:${c.brand_name}:${c.channel}`) });
   ok('  small social brands are not pitched to a National athlete', !c3.some((c) => ['Mx Glow Bars', 'Mx Peak Hydrate'].includes(c.brand_name)), c3.map((c) => c.brand_name));
   const cola = c3.find((c) => c.brand_name === 'Mx Giant Cola');
-  ok('  the national-size social brand by its official athlete page', cola && cola.channel === 'program' && cola.brand_size === 'national', cola);
+  ok('  the national-size social brand with only an athlete page is no card', !cola, cola);
   const vel = c3.find((c) => c.brand_name === 'Mx Velocity Wear');
   ok('  a national brand with no website on file: its domain found and confirmed, its partnerships lead\'s address verified',
     vel && vel.channel === 'email' && vel.email === 'jordan.miles@mxvelocitywear.com' && vel.email_verified && vel.brand_size === 'national', vel);

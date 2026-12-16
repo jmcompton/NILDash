@@ -137,7 +137,8 @@ async function main() {
   const bar2 = Q.passesProgramBar({ brand_name: 'Shop Co', programUrl: 'https://shopco.example/', website: 'https://shopco.example' }, null);
   ok('  and with no handle, no card', !bar2.ok, bar2);
   const bar3 = Q.passesProgramBar({ brand_name: 'Shop Co', programUrl: 'https://shopco.example/pages/ambassadors', website: 'https://shopco.example' }, null);
-  ok('  a real application page is still a program card', bar3.ok && bar3.channel === 'program', bar3);
+  // Dec 16 2026 (JohnMark: "we are doing outreach to brands"): no program card at all.
+  ok('  a real application page is not a card either: no program applications', !bar3.ok && bar3.channel !== 'program', bar3);
   const job = fs.readFileSync(REPO + 'server/jobs/outreachQueue.js', 'utf8');
   ok('each agent\'s nightly run closes bad links before placing cards', /expireBadLinks\(pool, \{ agentId: agent\.id \}\)[\s\S]{0,400}loadProgramBrandTally\(pool, agent\.id\)/.test(job));
 
