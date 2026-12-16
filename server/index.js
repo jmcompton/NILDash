@@ -15028,12 +15028,51 @@ app.get('/admin/weekly/:agentId', async (req, res) => {
   if (!(await _statusAdminOk(req))) return res.status(403).send('Forbidden');
   try {
     const WR = require('./services/weeklyReport');
-    const r = await WR.gather(store.pool, req.params.agentId, { days: req.query.days });
+    // ?w=YYYY-MM-DD shows the week a Monday email covered; otherwise the last 7 days.
+    const wk = req.query.w ? WR.windowForWeek(req.query.w) : null;
+    const r = await WR.gather(store.pool, req.params.agentId, wk ? { from: wk.from, to: wk.to } : { days: req.query.days });
     if (!r) return res.status(404).send('No such account');
     if (req.query.json) return res.json(r);
-    res.set('Cache-Control', 'no-store').type('html').send(WR.html(r, { admin: true }));
+    res.set('Cache-Control', 'no-store').type('html').send(WR.html(r, { admin: true, weekKey: req.query.w || require('./services/weeklyDigest').weekStartCentral(Date.now()) }));
   } catch (e) { console.error('[weekly]', e.message); res.status(500).send(e.message); }
 });
+// The founder sends one agent's report to himself (or every agent's, with no agentId).
+app.post('/api/admin/weekly-report/test', async (req, res) => {
+  if (!(await _statusAdminOk(req))) return res.status(403).json({ error: 'Forbidden' });
+  try {
+    const to = String(process.env.FOUNDER_EMAILS || '').split(',').map((x) => x.trim()).filter(Boolean)[0];
+    if (!to) return res.status(400).json({ error: 'FOUNDER_EMAILS is not set' });
+    const b = req.body || {};
+    res.json(await require('./jobs/weeklyReport').run({ to, onlyAgent: b.agentId || null, nowMs: b.week ? new Date(b.week + 'T18:00:00Z').getTime() : undefined }));
+  } catch (e) { res.status(500).json({ error: e.message }); }
+});
+app.get('/api/admin/weekly-report/preview', async (req, res) => {
+  if (!(await _statusAdminOk(req))) return res.status(403).json({ error: 'Forbidden' });
+  try { res.json(await require('./jobs/weeklyReport').run({ dryRun: true, nowMs: req.query.week ? new Date(req.query.week + 'T18:00:00Z').getTime() : undefined })); }
+  catch (e) { res.status(500).json({ error: e.message }); }
+});
+// One athlete's week, for the athlete or the family: a signed link, no login.
+app.get('/week/:agentId/:athleteId', async (req, res) => {
+  try {
+    const WR = require('./services/weeklyReport');
+    const { agentId, athleteId } = req.params;
+    if (!WR.checkLink(agentId, athleteId, String(req.query.w || ''), String(req.query.s || ''))) return res.status(404).send('This link is not valid.');
+    const wk = WR.windowForWeek(req.query.w);
+    const r = wk && await WR.gather(store.pool, agentId, { from: wk.from, to: wk.to });
+    const page = r && WR.athleteHtml(r, athleteId);
+    if (!page) return res.status(404).send('This week is not available.');
+    res.set('Cache-Control', 'no-store').set('X-Robots-Tag', 'noindex').type('html').send(page);
+  } catch (e) { console.error('[week]', e.message); res.status(500).send('Something went wrong.'); }
+});
+// The Monday email (jobs/weeklyReport): ticks every 15 minutes, sends Monday
+// from 7am Central, once per agent per week. Off unless services/agentEmail.
+try {
+  if (require('./services/agentEmail').enabled('weeklyReport')) {
+    const tick = () => require('./jobs/weeklyReport').run({}).catch((e) => console.error('[weekly-report] tick:', e.message));
+    setTimeout(tick, 3 * 60 * 1000); setInterval(tick, 15 * 60 * 1000);
+    console.log('[weekly-report] Monday report scheduler started');
+  } else console.log('[weekly-report] Monday report is OFF (services/agentEmail)');
+} catch (e) { console.warn('[weekly-report] scheduler failed to start:', e.message); }
 
 // ── TEACHING THE NIGHT TO JUDGE (services/judgment) ─────────────────────────
 // The founder rules on recent picks, yes or no with one line of why, and

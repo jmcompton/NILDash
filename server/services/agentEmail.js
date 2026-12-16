@@ -23,6 +23,9 @@ const SENDS = Object.freeze({
   weeklyDigest: false,        // off
   deliverableDigest: false,   // off; the pinned overdue block on Home carries this
   mediaKitOpened: false,      // off; the open shows on the media kit page
+  // The Monday report of the agent's week (Dec 15 2026): JohnMark called it
+  // crucial. Only to agents who sent at least one email that week (jobs/weeklyReport).
+  weeklyReport: false,
 });
 
 function enabled(kind) { return SENDS[kind] === true; }
