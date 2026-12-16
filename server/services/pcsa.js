@@ -46,7 +46,7 @@ const ASSOCIATED = new Set(['collective', 'booster', 'conference', 'school_emplo
 const STATUS = () => (String(process.env.PCSA_STATUS || 'pending').trim().toLowerCase() === 'law' ? 'law' : 'pending');
 const SOURCE = 'Protect College Sports Act of 2026 (S. 4668)';
 function source() {
-  return STATUS() === 'law' ? SOURCE : `${SOURCE}, passed the Senate Sept 28, 2026, pending in the House`;
+  return STATUS() === 'law' ? SOURCE : `${SOURCE}, passed the Senate Sept 28, 2026; an amended version passed the House Dec 15, 2026 and goes back to the Senate`;
 }
 
 const num = (v) => {
@@ -229,7 +229,7 @@ function checkDeal(deal = {}, athlete = {}, opts = {}) {
     status: STATUS(), source: source(), findings, eligibility: elig,
     summary: flags ? `${flags} issue${flags === 1 ? '' : 's'} to fix${STATUS() === 'pending' ? ' if the bill becomes law' : ''}` : warns ? `${warns} thing${warns === 1 ? '' : 's'} to check` : 'Clean under the PCSA rules',
     flags, warns,
-    disclaimer: 'Educational information, not legal advice. The Protect College Sports Act is not law until the House passes it and the President signs it.',
+    disclaimer: 'Educational information, not legal advice. The Protect College Sports Act is not law until the Senate agrees to the House version and the President signs it.',
   };
 }
 

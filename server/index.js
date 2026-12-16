@@ -1612,6 +1612,12 @@ app.get('/api/nilgo', requireAuth, async (req, res) => {
   try {
     const NG = require('./services/nilGo');
     const deals = await NG.list(store.pool, req.session.userId);
+    // Each deal's disclosure file, in one line: ready, or what is left.
+    const DF = require('./services/disclosureFile');
+    for (const d of deals) {
+      const f = await DF.build(store.pool, req.session.userId, d.id).catch(() => null);
+      if (f) d.file = { ready: f.ready, summary: f.summary, flags: f.checks.filter((c) => c.level === 'flag').length, missing: f.missing.length };
+    }
     res.set('Cache-Control', 'no-store').json({ deals, summary: NG.summary(deals), threshold: NG.THRESHOLD });
   } catch (e) { console.error('[nilgo]', e.message); res.status(500).json({ error: 'Could not load NIL Go deals.' }); }
 });
@@ -1621,6 +1627,28 @@ app.post('/api/nilgo/:dealId', requireAuth, async (req, res) => {
     if (!out.ok) return res.status(out.status || 400).json({ error: out.error });
     res.json(out);
   } catch (e) { console.error('[nilgo/update]', e.message); res.status(500).json({ error: 'Could not save that.' }); }
+});
+
+// ── THE NIL GO DISCLOSURE FILE (services/disclosureFile) ────────────────────
+// One deal in NIL Go's order: Sponsor, Facilitator, obligations, time period,
+// compensation, business purpose; what NIL Go will check; proof delivered.
+app.get('/nilgo/:dealId/file', (req, res) => {
+  if (!(req.session && req.session.userId)) return res.redirect('/');
+  res.set('Cache-Control', 'no-store').sendFile(path.join(__dirname, 'views', 'disclosure-file.html'));
+});
+app.get('/api/nilgo/:dealId/file', requireAuth, async (req, res) => {
+  try {
+    const file = await require('./services/disclosureFile').build(store.pool, req.session.userId, req.params.dealId);
+    if (!file) return res.status(404).json({ error: 'Deal not found.' });
+    res.set('Cache-Control', 'no-store').json({ file });
+  } catch (e) { console.error('[nilgo/file]', e.message); res.status(500).json({ error: 'Could not build the file.' }); }
+});
+app.post('/api/nilgo/:dealId/file', requireAuth, async (req, res) => {
+  try {
+    const out = await require('./services/disclosureFile').save(store.pool, req.session.userId, req.params.dealId, req.body || {});
+    if (!out.ok) return res.status(out.status || 400).json({ error: out.error });
+    res.json(out);
+  } catch (e) { console.error('[nilgo/file/save]', e.message); res.status(500).json({ error: 'Could not save that.' }); }
 });
 
 // ── YOUR TEAM (services/teamSeats) ──────────────────────────────────────────

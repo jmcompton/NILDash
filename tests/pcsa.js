@@ -95,7 +95,7 @@ async function main() {
     { birthDate: '2005-01-05', firstEnrollment: '2023-08-20', transfers: [{}, {}] }, { now: NOW });
   ok('every rule runs: fee, contract, report, purpose, pay', ['agentFee', 'contractTerm', 'disclosure', 'nilPurpose', 'commensurate'].every((k) => r.findings.some((f) => f.rule === k)), r.findings.map((f) => f.rule));
   ok('the eligibility comes along, with the lost year', r.eligibility.lostYear === true);
-  ok('pending: the summary and the source say so', r.status === 'pending' && /if the bill becomes law/.test(r.summary) && /pending in the House/.test(r.findings[0].source));
+  ok('pending: the summary and the source say so', r.status === 'pending' && /if the bill becomes law/.test(r.summary) && /goes back to the Senate/.test(r.findings[0].source));
   process.env.PCSA_STATUS = 'law';
   ok('once it is law, the source drops the pending line', !/pending/.test(S.checkDeal({ value: 1000 }, {}).source));
   delete process.env.PCSA_STATUS;

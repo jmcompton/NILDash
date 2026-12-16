@@ -1,0 +1,157 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>NIL Go disclosure file · NILDash</title>
+<style>
+:root{--bg:#f5f7f6;--card:#fff;--ink:#14201a;--mute:#5c6b62;--line:#dfe6e2;--g:#1a7f4b;--warn:#b45309;--bad:#b42318}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 -apple-system,Segoe UI,Roboto,Arial,sans-serif}
+.w{max-width:860px;margin:0 auto;padding:20px max(4vw,16px) 80px}
+a{color:var(--g)}
+.top{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:6px}
+.top a.back{font-size:14px;text-decoration:none}
+h1{font-size:24px;line-height:1.2;margin:4px 0 2px}
+.m{color:var(--mute);font-size:13.5px}
+.pill{display:inline-block;font-size:12px;font-weight:700;padding:3px 10px;border-radius:999px;border:1px solid currentColor}
+.ready{color:var(--g)}.todo{color:var(--warn)}.bad{color:var(--bad)}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px 18px;margin-top:14px}
+h2{font-size:16px;margin:0 0 10px}
+.chk{display:flex;gap:10px;padding:8px 0;border-top:1px solid #edf1ef;font-size:14px}
+.chk:first-of-type{border-top:0}
+.dot{flex:none;width:10px;height:10px;border-radius:50%;margin-top:6px}
+.dot.ok{background:var(--g)}.dot.warn{background:#d97706}.dot.flag{background:var(--bad)}
+.f{display:grid;grid-template-columns:220px minmax(0,1fr) auto;gap:4px 12px;padding:9px 0;border-top:1px solid #edf1ef;align-items:start;font-size:14px}
+.f:first-of-type{border-top:0}
+.f .l{color:var(--mute)}.f .v{white-space:pre-wrap;overflow-wrap:anywhere}.f .v.no{color:var(--bad)}
+.f .h{grid-column:2/4;color:var(--mute);font-size:12.5px}
+button,.btn{font:inherit;font-size:13px;font-weight:600;padding:7px 12px;border-radius:8px;border:1px solid var(--line);background:#fff;color:var(--ink);cursor:pointer;min-height:36px}
+button.pri{background:var(--g);border-color:var(--g);color:#fff}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+label{display:block;font-size:13px;color:var(--mute);margin:12px 0 4px}
+input,select,textarea{font:inherit;font-size:16px;width:100%;padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:#fff;color:var(--ink)}
+textarea{min-height:90px}
+.two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:0 14px}
+.dl{border:1px solid var(--line);border-radius:10px;padding:10px;margin-top:8px}
+.dl .two{gap:0 10px}
+.msg{font-size:13px;margin-top:10px}
+.foot{color:var(--mute);font-size:12.5px;margin-top:18px}
+@media(max-width:620px){.f{grid-template-columns:minmax(0,1fr) auto}.f .l{grid-column:1/3}.f .h{grid-column:1/3}.two{grid-template-columns:minmax(0,1fr)}}
+@media print{body{background:#fff}.noprint{display:none!important}.card{border:0;padding:0}.w{padding:0}}
+</style></head><body><div class="w">
+<div class="top noprint"><a class="back" href="/">← Back to NILDash</a></div>
+<div id="app"><div class="m">Loading…</div></div>
+</div>
+<script>
+{
+const id = location.pathname.split('/')[2];
+const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+let F = null, draft = [];
+const day = (s) => s ? new Date(s).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }) : '';
+
+async function load() {
+  try {
+    const r = await fetch('/api/nilgo/' + encodeURIComponent(id) + '/file', { credentials: 'same-origin' });
+    const d = await r.json();
+    if (!r.ok) throw new Error(d.error || 'Could not load the file.');
+    F = d.file; draft = (F.edit.deliverables || []).map((x) => ({ ...x }));
+    render();
+  } catch (e) { document.getElementById('app').innerHTML = '<div class="card bad">' + esc(e.message) + ' <button onclick="location.reload()">Try again</button></div>'; }
+}
+
+function render() {
+  const s = F.ready ? 'ready' : F.checks.some((c) => c.level === 'flag') ? 'bad' : 'todo';
+  const checks = F.checks.map((c) => `<div class="chk"><span class="dot ${c.level}"></span><div>${esc(c.text)}</div></div>`).join('');
+  const fields = F.fields.map((f, i) => `<div class="f"><div class="l">${esc(f.label)}</div><div class="v ${f.ok ? '' : 'no'}">${esc(f.value || (f.need === 'required' ? 'Missing' : 'Not on file'))}</div>`
+    + `<div class="noprint">${f.value ? `<button data-copy="${i}">Copy</button>` : ''}</div>${!f.ok && f.hint ? `<div class="h noprint">${esc(f.hint)}</div>` : ''}</div>`).join('');
+  const E = F.edit;
+  const opt = (obj, cur) => '<option value="">Choose…</option>' + Object.entries(obj).map(([k, v]) => `<option value="${k}" ${cur === k ? 'selected' : ''}>${esc(v)}</option>`).join('');
+  document.getElementById('app').innerHTML = `
+<div class="m">NIL Go disclosure file</div>
+<h1>${esc(F.athlete)} · ${esc(F.brand)}</h1>
+<div class="row"><span class="pill ${s}">${esc(F.summary)}</span>${F.value != null ? `<span class="m">$${Number(F.value).toLocaleString('en-US')}</span>` : ''}${F.statusLabel ? `<span class="m">· ${esc(F.statusLabel)}</span>` : ''}${F.deadline && ['to_file', 'returned'].includes(F.status) ? `<span class="m">· Due ${esc(day(F.deadline))}</span>` : ''}</div>
+
+<div class="card"><h2>What NIL Go will look at</h2>${checks || '<div class="m">Nothing to check yet.</div>'}</div>
+
+<div class="card"><div class="row" style="justify-content:space-between"><h2 style="margin:0">The file</h2>
+<div class="row noprint"><button id="copyall">Copy all</button><button onclick="window.print()">Print or save as PDF</button><a class="btn" href="https://nilgo.com" target="_blank" rel="noopener">Open NIL Go</a></div></div>
+<div style="margin-top:8px">${fields}</div>
+<div class="foot">${esc(F.disclaimer)}</div></div>
+
+<form class="card noprint" id="ed" autocomplete="off">
+<h2>Fill in the file</h2>
+<div class="two">
+ <div><label for="sponsorType">Who is the Sponsor</label><select id="sponsorType">${opt(F.sponsorTypes, E.sponsorType)}</select></div>
+ <div><label for="value">Total amount, bonuses and royalties included</label><input id="value" inputmode="decimal" value="${E.value != null ? esc(E.value) : ''}" placeholder="$"></div>
+</div>
+<label for="sponsorSells">What the Sponsor sells to the public</label><input id="sponsorSells" value="${esc(E.sponsorSells || '')}" placeholder="Coffee and pastries">
+<div class="two">
+ <div><label for="sponsorSite">Sponsor website</label><input id="sponsorSite" value="${esc(E.sponsorSite || '')}" placeholder="example.com"></div>
+ <div><label for="facilitator">Facilitator, if someone else pays the athlete</label><input id="facilitator" value="${esc(E.facilitator || '')}" placeholder="A collective or agency, or leave blank"></div>
+</div>
+<label>Is the business tied to the school, a booster or a collective?</label>
+<div class="row">${[['no', 'No'], ['yes', 'Yes'], ['unsure', 'Not sure']].map(([k, v]) => `<label style="margin:0;color:var(--ink);display:flex;gap:6px;align-items:center"><input type="radio" name="assoc" value="${k}" style="width:auto" ${F.associated === k ? 'checked' : ''}>${v}</label>`).join('')}</div>
+<div class="two">
+ <div><label for="startDate">Start date</label><input id="startDate" type="date" value="${esc(E.startDate || '')}"></div>
+ <div><label for="endDate">End date</label><input id="endDate" type="date" value="${esc(E.endDate || '')}"></div>
+</div>
+<div class="two">
+ <div><label for="paymentSchedule">Payment schedule</label><input id="paymentSchedule" value="${esc(E.paymentSchedule || '')}" placeholder="$500 on signing, $500 after the second post"></div>
+ <div><label for="paidAt">First payment received</label><input id="paidAt" type="date" value="${esc(E.paidAt || '')}"></div>
+</div>
+<label>Obligations: what the athlete does</label>
+<div id="dls"></div>
+<button type="button" id="adddl" style="margin-top:8px">Add an obligation</button>
+<label for="purpose">Business purpose</label>
+<textarea id="purpose" placeholder="Leave blank and NILDash writes it from the Sponsor, what it sells and the obligations.">${esc(E.purpose || '')}</textarea>
+<div class="two">
+ <div><label for="feePct">Your fee, percent of the deal</label><input id="feePct" inputmode="decimal" value="${E.feePct != null ? esc(E.feePct) : ''}" placeholder="5"></div>
+ <div><label for="feeAmount">Or your fee in dollars</label><input id="feeAmount" inputmode="decimal" value="${E.feeAmount != null ? esc(E.feeAmount) : ''}" placeholder="$"></div>
+</div>
+<label style="display:flex;gap:8px;align-items:center;color:var(--ink);margin-top:16px"><input type="checkbox" id="contractSigned" style="width:auto" ${E.contractSigned ? 'checked' : ''}>I have the signed contract or written agreement</label>
+<div class="row" style="margin-top:16px"><button class="pri" type="submit">Save</button><span class="msg" id="msg"></span></div>
+</form>`;
+  drawDl();
+  document.querySelectorAll('[data-copy]').forEach((b) => b.onclick = () => copy(F.fields[+b.dataset.copy].value, b));
+  document.getElementById('copyall').onclick = (e) => copy(F.copyAll, e.target);
+  document.getElementById('adddl').onclick = () => { readDl(); draft.push({ type: 'Instagram post', count: 1 }); drawDl(); };
+  document.getElementById('ed').onsubmit = save;
+}
+
+function drawDl() {
+  const el = document.getElementById('dls');
+  el.innerHTML = draft.length ? draft.map((d, i) => `<div class="dl">
+  <div class="two"><div><label for="t${i}">What</label><select id="t${i}">${F.deliverableTypes.map((t) => `<option ${d.type === t ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select></div>
+  <div class="two"><div><label for="c${i}">How many</label><input id="c${i}" type="number" min="1" max="100" value="${esc(d.count || 1)}"></div><div><label for="p${i}">Where</label><input id="p${i}" value="${esc(d.platform || '')}" placeholder="Instagram, the store"></div></div></div>
+  <div class="two"><div><label for="u${i}">Due</label><input id="u${i}" type="date" value="${esc(d.due || '')}"></div><div><label for="x${i}">Details</label><input id="x${i}" value="${esc(d.detail || '')}" placeholder="Tag the business, use #ad"></div></div>
+  <div class="two"><div><label for="o${i}">Done on</label><input id="o${i}" type="date" value="${esc(d.doneAt || '')}"></div><div><label for="l${i}">Proof link</label><input id="l${i}" value="${esc(d.proofUrl || '')}" placeholder="https://instagram.com/p/..."></div></div>
+  <button type="button" data-rm="${i}" style="margin-top:8px">Remove</button></div>`).join('') : '<div class="m">None yet.</div>';
+  el.querySelectorAll('[data-rm]').forEach((b) => b.onclick = () => { readDl(); draft.splice(+b.dataset.rm, 1); drawDl(); });
+}
+function readDl() {
+  draft = draft.map((d, i) => ({ type: val('t' + i), count: +val('c' + i) || 1, platform: val('p' + i), due: val('u' + i), detail: val('x' + i), doneAt: val('o' + i), proofUrl: val('l' + i) }));
+}
+const val = (k) => { const e = document.getElementById(k); return e ? e.value.trim() : ''; };
+
+async function save(e) {
+  e.preventDefault(); readDl();
+  const msg = document.getElementById('msg'); msg.textContent = 'Saving…'; msg.className = 'msg';
+  const a = document.querySelector('input[name=assoc]:checked');
+  const body = { sponsorType: val('sponsorType'), sponsorSells: val('sponsorSells'), sponsorSite: val('sponsorSite'), facilitator: val('facilitator'),
+    startDate: val('startDate'), endDate: val('endDate'), paymentSchedule: val('paymentSchedule'), paidAt: val('paidAt'), purpose: val('purpose'),
+    deliverables: draft, feePct: val('feePct'), feeAmount: val('feeAmount'), contractSigned: document.getElementById('contractSigned').checked };
+  if (a) body.associated = a.value;
+  if (val('value')) body.value = val('value');
+  try {
+    const r = await fetch('/api/nilgo/' + encodeURIComponent(id) + '/file', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+    const d = await r.json();
+    if (!r.ok) throw new Error(d.error || 'Not saved.');
+    F = d.file; draft = (F.edit.deliverables || []).map((x) => ({ ...x })); render();
+    const m2 = document.getElementById('msg'); m2.textContent = 'Saved'; m2.className = 'msg ready';
+  } catch (err) { msg.textContent = err.message; msg.className = 'msg bad'; }
+}
+function copy(text, btn) {
+  if (!text) return;
+  navigator.clipboard.writeText(text).then(() => { const t = btn.textContent; btn.textContent = 'Copied'; setTimeout(() => { btn.textContent = t; }, 1200); }, () => { btn.textContent = 'Copy failed'; });
+}
+load();
+}
+</script></body></html>

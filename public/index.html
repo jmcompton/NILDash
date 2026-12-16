@@ -8904,6 +8904,9 @@ function ngRender() {
       + (d.value != null ? '<div style="color:#D1D5DB;font-size:14px">$' + Number(d.value).toLocaleString('en-US') + '</div>' : '')
       + '<span style="margin-left:auto;font-size:11px;font-weight:700;padding:3px 9px;border-radius:999px;background:' + pillColor + '22;color:' + pillColor + '">' + ngEsc(d.statusLabel) + '</span></div>'
       + '<div style="font-size:13px;margin-top:4px">' + ngDue(d) + '</div>'
+      + (d.file ? '<div style="margin-top:12px;padding:10px 12px;border-radius:8px;border:1px solid ' + (d.file.ready ? '#22C55E' : d.file.flags ? '#EF4444' : '#d97706') + ';display:flex;gap:10px;align-items:center;flex-wrap:wrap">'
+        + '<span style="font-size:13px;font-weight:700;color:' + (d.file.ready ? '#22C55E' : d.file.flags ? '#F87171' : '#FBBF24') + '">Disclosure file: ' + ngEsc(d.file.summary) + '</span>'
+        + '<a href="/nilgo/' + d.id + '/file" style="margin-left:auto;padding:6px 12px;border-radius:7px;font-size:12.5px;font-weight:700;background:#84CC16;color:#0b1220;text-decoration:none">Open the file</a></div>' : '')
       + amount + assoc + fields
       + '<div style="margin-top:12px">' + acts + '</div>' + help
       + '</div>';
