@@ -41,6 +41,7 @@
 const suppression = require('./suppression');
 
 const WINDOW_DAYS = 4;
+const OTHER_AGENCY_DAYS = parseInt(process.env.OTHER_AGENCY_DAYS, 10) || 14;
 
 // The systems, as the admin page names them. Keep these in words a founder
 // reads, not table names.
@@ -266,6 +267,24 @@ async function check(pool, { email, subject, system, now, agentId, refId } = {})
       if (rested.rows.length) {
         const until = new Date(new Date(rested.rows[0].sent_at).getTime() + 90 * 86400000);
         return { ok: false, kind: 'rest', reason: `${addr} had three emails and no reply; it rests until ${until.toISOString().slice(0, 10)}` };
+      }
+    }
+    // ── ONE INBOX, ONE AGENCY AT A TIME (Dec 16 2026) ─────────────────────
+    // A first pitch to a person another agency pitched in the last 14 days
+    // is stopped, not held: holding it would park the athlete's slot for two
+    // weeks. The slot goes to the next business instead.
+    if (system === 'closer' && agentId) {
+      const other = await pool.query(
+        `SELECT sent_at FROM (
+           SELECT sent_at FROM outreach_logs WHERE status IN ('sent','replied') AND LOWER(BTRIM(sent_to_email)) = $1
+              AND COALESCE(agent_id, '') <> $2 AND sent_at > $3::timestamptz - ($4 || ' days')::interval AND sent_at <= $3::timestamptz
+           UNION ALL
+           SELECT sent_at FROM email_sends WHERE email = $1 AND system IN ('closer','follow-up')
+              AND COALESCE(agent_id, '') <> $2 AND sent_at > $3::timestamptz - ($4 || ' days')::interval AND sent_at <= $3::timestamptz
+         ) x ORDER BY sent_at DESC LIMIT 1`, [addr, String(agentId), at, String(OTHER_AGENCY_DAYS)]);
+      if (other.rows.length) {
+        return { ok: false, kind: 'other-agency',
+          reason: `another agency pitched ${addr} on ${new Date(other.rows[0].sent_at).toISOString().slice(0, 10)}; one agency per inbox every ${OTHER_AGENCY_DAYS} days` };
       }
     }
     const recent = await lastSend(pool, addr, { now: at, refId, agentId: scope });

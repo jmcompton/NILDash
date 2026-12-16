@@ -687,6 +687,30 @@ async function contactTaken(pool, { email, athleteId, brandName, agentId }) {
     : `you already have a pitch to ${r.brand_name || 'this brand'} waiting${r.athlete ? ' for ' + r.athlete : ''} (written ${when})`;
 }
 
+// ── ONE INBOX, ONE AGENCY AT A TIME (Dec 16 2026) ─────────────────────────
+// JiMMYBAR!'s marketing lead got Zane's pitch for Cameron and Jamond's pitch
+// for Catherine three minutes apart. Different agencies may pitch the same
+// brand (the founder's rule), but the same person does not get a second
+// agency's pitch inside 14 days: it reads as a mass mailer and costs both.
+// Counted: another agent's pitch to this address sent in the last 14 days,
+// or written and still waiting to send.
+const OTHER_AGENCY_DAYS = parseInt(process.env.OTHER_AGENCY_DAYS, 10) || 14;
+async function otherAgencyTaken(pool, { email, agentId }) {
+  const addr = String(email || '').trim().toLowerCase();
+  if (!addr || !agentId) return null;
+  const r = (await pool.query(
+    `SELECT l.brand_name, l.sent_at, l.created_at FROM outreach_logs l
+      WHERE COALESCE(l.agent_id, '') <> $2 AND LOWER(BTRIM(l.sent_to_email)) = $1
+        AND ( l.sent_at > NOW() - ($3 || ' days')::interval
+              OR (l.sent_at IS NULL AND l.status IN ('draft', 'approved', 'founder_review') AND l.cadence_stopped_at IS NULL
+                  AND l.created_at > NOW() - ($3 || ' days')::interval) )
+      ORDER BY COALESCE(l.sent_at, l.created_at) DESC LIMIT 1`, [addr, String(agentId), String(OTHER_AGENCY_DAYS)])).rows[0];
+  if (!r) return null;
+  return r.sent_at
+    ? `another agency pitched this person on ${new Date(r.sent_at).toISOString().slice(0, 10)}; one agency per inbox every ${OTHER_AGENCY_DAYS} days`
+    : `another agency already has a pitch waiting for this person; one agency per inbox every ${OTHER_AGENCY_DAYS} days`;
+}
+
 async function insertCard(pool, { agentId, athleteId, slot, card, marketKey, reserve }) {
   // ── A MISSING VALUE DROPS THE LINE (services/placeholders) ────────────────
   // Every path that saves a card comes through here, so this is the backstop
@@ -737,7 +761,8 @@ async function insertCard(pool, { agentId, athleteId, slot, card, marketKey, res
   // must not have had, or be waiting on, another NILDash pitch in the last
   // 30 days, from any agent, for any athlete.
   if (card && card.channel === 'email' && card.email && !card._requested) {
-    const taken = await contactTaken(pool, { email: card.email, athleteId, brandName: card.brandName, agentId }).catch(() => null);
+    const taken = (await contactTaken(pool, { email: card.email, athleteId, brandName: card.brandName, agentId }).catch(() => null))
+      || (await otherAgencyTaken(pool, { email: card.email, agentId }).catch(() => null));
     if (taken) {
       card._contactTaken = taken;
       console.log(`[queue] athlete=${athleteId} "${card.brandName}": not written, ${taken}`);
@@ -4516,7 +4541,8 @@ async function status(pool) {
   return r.rows;
 }
 
-module.exports = { contactTaken, NEVER_PITCH, NEVER_BRANDS, finalNameFor,
+module.exports = {
+  otherAgencyTaken, contactTaken, NEVER_PITCH, NEVER_BRANDS, finalNameFor,
   run, fillAgent, fillAthlete, fillOnDemand, regionForAthlete, claimNight, candidatesFor, applyFaultRule,
   athleteState, recordAttempt, releasePause, expireStaleCards,
   insertCard, slotStillOpen, SLOT_TAKEN_REASON, NAME_REQUIRED, textToParagraphs, inactiveSkip, INACTIVE_AFTER_DAYS, unworkedSkip, UNWORKED_DAYS,
