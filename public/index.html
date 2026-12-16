@@ -3819,8 +3819,9 @@ tbody td{padding:11px 14px;vertical-align:middle}
           </div>
           <div class="form-group-sm">
             <label class="form-label-sm">Brands this athlete wants to work with</label>
-            <div style="font-size:10px;color:var(--muted);margin-bottom:6px">Pitched first. Separate with commas.</div>
+            <div style="font-size:10px;color:var(--muted);margin-bottom:6px">Pitched first. Separate with commas. Or <a href="#" onclick="askAthleteBrands(event)" style="color:#84CC16;font-weight:700">ask the athlete</a>: a one-minute page you text them.</div>
             <input class="input-sm" id="a_athletebrands" placeholder="e.g. 7 Brew, Chipotle, Nike">
+            <div id="a_ask_box" style="display:none;margin-top:8px;padding:10px;border:1px solid var(--border,#2a3441);border-radius:8px;font-size:12.5px;line-height:1.5"></div>
           </div>
           <div class="form-group-sm">
             <label class="form-label-sm">Other brands you want pitched</label>
@@ -7507,6 +7508,28 @@ function apfCollect() {
     marketable: ['a_mk1', 'a_mk2', 'a_mk3'].map(function (id) { return document.getElementById(id).value.trim(); }).filter(Boolean),
     rateCard: rates,
   };
+}
+
+// Ask the athlete (services/athleteAsk): a one-minute page, no login, that
+// puts the brands they want on this record. The agent copies the text and sends it.
+async function askAthleteBrands(e) {
+  if (e) e.preventDefault();
+  const box = document.getElementById('a_ask_box');
+  const id = (typeof _editingAthleteId !== 'undefined' && _editingAthleteId) || null;
+  if (!box) return;
+  if (!id) { box.style.display = 'block'; box.textContent = 'Save the athlete first, then ask them.'; return; }
+  box.style.display = 'block'; box.textContent = 'Making the link…';
+  try {
+    const r = await fetch('/api/athletes/' + encodeURIComponent(id) + '/ask-link', { credentials: 'same-origin' });
+    const d = await r.json();
+    if (!r.ok) throw new Error(d.error || 'Could not make the link.');
+    box.innerHTML = '';
+    const t = document.createElement('div'); t.textContent = d.text; t.style.marginBottom = '8px';
+    const b = document.createElement('button'); b.type = 'button'; b.className = 'btn btn-sm'; b.textContent = 'Copy the text';
+    b.onclick = () => navigator.clipboard.writeText(d.text).then(() => { b.textContent = 'Copied. Text it to them.'; }, () => { b.textContent = 'Copy failed: select the text above'; });
+    box.appendChild(t); box.appendChild(b);
+    if (d.answeredAt) { const a = document.createElement('div'); a.style.marginTop = '6px'; a.style.color = 'var(--muted)'; a.textContent = 'They answered on ' + new Date(d.answeredAt).toLocaleDateString(); box.appendChild(a); }
+  } catch (err) { box.textContent = err.message; }
 }
 
 // This athlete's brand lists and own pitch (Zane Hampton, Dec 1 2026).

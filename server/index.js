@@ -1629,6 +1629,39 @@ app.post('/api/nilgo/:dealId', requireAuth, async (req, res) => {
   } catch (e) { console.error('[nilgo/update]', e.message); res.status(500).json({ error: 'Could not save that.' }); }
 });
 
+// ── THE ATHLETE TELLS US WHAT THEY WANT (services/athleteAsk) ───────────────
+// A signed link the agent texts the athlete; no login.
+app.get('/my-brands/:athleteId', (req, res) => {
+  if (!require('./services/athleteAsk').check(req.params.athleteId, String(req.query.a || ''), String(req.query.s || ''))) return res.status(404).send('This link is not valid.');
+  res.set('Cache-Control', 'no-store').set('X-Robots-Tag', 'noindex').sendFile(path.join(__dirname, 'views', 'my-brands.html'));
+});
+app.get('/api/my-brands/:athleteId', async (req, res) => {
+  const A = require('./services/athleteAsk');
+  if (!A.check(req.params.athleteId, String(req.query.a || ''), String(req.query.s || ''))) return res.status(404).json({ error: 'This link is not valid.' });
+  try { const v = await A.view(store.pool, req.params.athleteId, req.query.a); if (!v) return res.status(404).json({ error: 'This link is not valid.' }); res.set('Cache-Control', 'no-store').json(v); }
+  catch (e) { console.error('[my-brands]', e.message); res.status(500).json({ error: 'Something went wrong.' }); }
+});
+app.post('/api/my-brands/:athleteId', async (req, res) => {
+  const A = require('./services/athleteAsk');
+  if (!A.check(req.params.athleteId, String(req.query.a || ''), String(req.query.s || ''))) return res.status(404).json({ error: 'This link is not valid.' });
+  try { const out = await A.save(store.pool, req.params.athleteId, req.query.a, req.body || {}); if (!out.ok) return res.status(out.status || 400).json({ error: out.error }); res.json(out); }
+  catch (e) { console.error('[my-brands/save]', e.message); res.status(500).json({ error: 'Something went wrong.' }); }
+});
+// The agent's copy of the link, and a text to send with it.
+app.get('/api/athletes/:id/ask-link', requireAuth, async (req, res) => {
+  try {
+    const existing = await store.getAthlete(req.params.id);
+    if (!existing) return res.status(404).json({ error: 'Not found' });
+    const user = await store.getUser(req.session.userId);
+    if (existing.agentId !== req.session.userId && user.email !== ADMIN_EMAIL) return res.status(403).json({ error: 'Forbidden' });
+    const A = require('./services/athleteAsk');
+    const owner = await store.getUser(existing.agentId);
+    const url = A.link(existing.id, existing.agentId);
+    res.json({ url, text: A.textFor(String(existing.name || '').split(/\s+/)[0] || 'there', url, (owner && (owner.agencyName || owner.agency_name || owner.name)) || 'your agent'),
+      answeredAt: existing.athleteAnsweredAt || null });
+  } catch (e) { console.error('[ask-link]', e.message); res.status(500).json({ error: 'Could not make the link.' }); }
+});
+
 // ── THE NIL GO DISCLOSURE FILE (services/disclosureFile) ────────────────────
 // One deal in NIL Go's order: Sponsor, Facilitator, obligations, time period,
 // compensation, business purpose; what NIL Go will check; proof delivered.
