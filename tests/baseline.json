@@ -577,6 +577,11 @@
       "total": 30,
       "fault": null
     },
+    "followuproom.js": {
+      "failed": 0,
+      "total": 3,
+      "fault": null
+    },
     "followups.js": {
       "failed": 0,
       "total": 45,
