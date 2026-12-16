@@ -687,7 +687,7 @@ async function contactTaken(pool, { email, athleteId, brandName, agentId }) {
     : `you already have a pitch to ${r.brand_name || 'this brand'} waiting${r.athlete ? ' for ' + r.athlete : ''} (written ${when})`;
 }
 
-async function insertCard(pool, { agentId, athleteId, slot, card, marketKey }) {
+async function insertCard(pool, { agentId, athleteId, slot, card, marketKey, reserve }) {
   // ── A MISSING VALUE DROPS THE LINE (services/placeholders) ────────────────
   // Every path that saves a card comes through here, so this is the backstop
   // for any writer: a line holding "[athlete_handle]" or "{{first_name}}" is
@@ -804,6 +804,16 @@ async function insertCard(pool, { agentId, athleteId, slot, card, marketKey }) {
   // draftPrewarm's one-draft-per-brand index among them -- get the improvement
   // for free.
   const identity = BI.keyOf(card.identity || card);
+
+  // ── INTO THE STOCK, NOT THE QUEUE (services/cardReserve) ─────────────────
+  // A card built ahead of time has passed every gate above and is kept with
+  // no draft and no queue row: nothing that can send. It is written for real,
+  // through these same gates, when a slot opens.
+  if (reserve) {
+    if (card.channel !== 'email' || !card.email) return false;
+    return require('../services/cardReserve').stash(pool, { agentId, athleteId, card: { ...card, identity: card.identity || null }, marketKey })
+      .catch((e) => { console.error(`[queue] athlete=${athleteId} "${card.brandName}": not stocked (${e.message})`); return false; });
+  }
 
   // ── AN EMAIL CARD WRITES A DRAFT, NOT A SECOND SEND PATH ──────────────────
   //
@@ -1329,7 +1339,31 @@ async function _fillAthlete(pool, ctx, nightFaults) {
     catch (e) { console.error('[queue/misfits]', e.message); }
   }
 
-  const heldRows = (await pool.query(HELD_SQL, [athleteId])).rows;
+  // ── THE STOCK FIRST (services/cardReserve, Dec 16 2026) ─────────────────
+  // Open slots take cards found ahead of time, oldest first, each written
+  // through insertCard's gates. Only what the stock cannot cover is searched.
+  const CR = require('../services/cardReserve');
+  if (!dry && !ctx.reserve && !ctx.retryCands) {
+    try {
+      const _free = openSlotsFor((await pool.query(HELD_SQL, [athleteId])).rows);
+      if (_free.length) {
+        const pr = await CR.promote(pool, { agentId, athleteId, slots: _free,
+          place: (slot, card) => insertCard(pool, { agentId, athleteId, slot, card }) });
+        if (pr.placed.length) say(`${athleteName}: ${pr.placed.length} card(s) from the stock found ahead of time (${pr.placed.map((x) => x.brand).join(', ')})`);
+        if (pr.dropped.length) say(`${athleteName}: ${pr.dropped.length} stocked card(s) dropped: ${pr.dropped.map((x) => x.brand + ' (' + x.why + ')').join('; ')}`);
+      }
+    } catch (e) { console.error('[queue/stock]', e.message); }
+  }
+  // Business names in the stock are never researched again.
+  const _stockNames = await CR.names(pool, athleteId).catch(() => new Set());
+  // A STOCK PASS (ctx.reserve): the athlete's five are full; build up to
+  // CR.TARGET() cards ahead, under the athlete's normal mix, into the stock.
+  let _stockNeed = 0;
+  if (ctx.reserve) {
+    _stockNeed = Math.max(0, CR.TARGET() - await CR.count(pool, athleteId).catch(() => CR.TARGET()));
+    if (!_stockNeed) return { filled: 0, open: 0, tried, note: 'the stock is full', reserve: true };
+  }
+  const heldRows = ctx.reserve ? [] : (await pool.query(HELD_SQL, [athleteId])).rows;
   const heldPrograms = heldRows.filter((r) => r && r.channel === 'program').length;
   let programsPlaced = 0;
   // ── HOW MANY PROGRAM CARDS EACH BRAND ALREADY HAS TONIGHT ────────────────
@@ -1347,7 +1381,7 @@ async function _fillAthlete(pool, ctx, nightFaults) {
   // hands its own (ctx.marketScore).
   let _mix = null;
   if (DM.ON()) {
-    const mixRows = (await pool.query(HELD_MIX_SQL, [athleteId])).rows;
+    const mixRows = ctx.reserve ? [] : (await pool.query(HELD_MIX_SQL, [athleteId])).rows;
     open = Q.slotsToFill(mixRows, { holds: (r) => DM.holdsUnderMix(r, { five: FINDER.five() }) });
     let ms = ctx.marketScore || null;
     if (!ms) {
@@ -1392,6 +1426,8 @@ async function _fillAthlete(pool, ctx, nightFaults) {
     if (_mix) { _mix.quota = { local: 0, social: 0, national: 1 }; _mix.seats = { ..._mix.quota }; }
     say(`${athleteName}: ${ctx.requestBrand} was asked for by name; it gets its own seat (slot ${_s})`);
   }
+  // A stock pass writes to pretend slots no queue row can hold.
+  if (ctx.reserve) open = open.slice(0, _stockNeed).map((x, i) => 900 + i);
   if (!open.length) {
     // Says the real number. It said "three" while SLOTS_PER_ATHLETE was five,
     // which made a full athlete look like a bug in the slot count.
@@ -2244,6 +2280,10 @@ async function _fillAthlete(pool, ctx, nightFaults) {
         cands.push(...(await smartReorder(added)));
       }
       const cand = cands[ci++];
+      if (_stockNames.size && _stockNames.has(CR.norm(cand.brand_name))) {
+        tried.push({ brand: cand.brand_name, result: 'skipped', stage: 'stock', reason: 'already in the stock found ahead of time', lane: cand.lane || null, places: { found: false }, risk: 'normal' });
+        continue;
+      }
       _sw.start(cand);
       // BEFORE the money, priced at the CEILING. A lookup that would breach the
       // cap is never started, so the cap cannot be overshot by one business.
@@ -2760,7 +2800,7 @@ async function _fillAthlete(pool, ctx, nightFaults) {
           loseSlot(cand.brand_name, slot, cand.lane, ppitch);
           slotLost = true; break;
         }
-        const pins = await insertCard(pool, { agentId, athleteId, slot, card: pcard, marketKey: profile && profile.marketKey });
+        const pins = await insertCard(pool, { agentId, athleteId, slot, card: pcard, marketKey: profile && profile.marketKey, reserve: !!ctx.reserve });
         if (!pins && pcard._insertFault) faultOf('database', 'card not saved: ' + pcard._insertFault, 'insertCard');
         if (pins) {
           // Counted only when the row actually landed, so a card lost to the
@@ -3538,7 +3578,7 @@ async function _fillAthlete(pool, ctx, nightFaults) {
         slotLost = true; break;
       }
       if (_request && card) card._requested = true;   // the agent asked for this brand by name
-      if (await insertCard(pool, { agentId, athleteId, slot, card, marketKey: cand.hometown ? null : (profile && profile.marketKey) })) {
+      if (await insertCard(pool, { agentId, athleteId, slot, card, marketKey: cand.hometown ? null : (profile && profile.marketKey), reserve: !!ctx.reserve })) {
         placed = true; filled++; channels.push(card.channel);
         if (_mix) mixPlacedLocal(card, slot);
         if (card.businessCategory) typeCount.set(card.businessCategory, (typeCount.get(card.businessCategory) || 0) + 1);

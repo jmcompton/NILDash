@@ -146,7 +146,30 @@ async function tick(pool, opts = {}) {
         if ((_counts.get(ck) || 0) >= MAX_PER_DAY) { if (!out.rounds) out.rested++; continue; }
         pick.push(x);
       }
-      if (!pick.length) break;
+      if (!pick.length) {
+        // EVERYONE WHO CAN BE FILLED IS FILLED: BUILD THE STOCK (services/
+        // cardReserve, Dec 16 2026). What is left of tonight's credits goes to
+        // cards found ahead of time for athletes whose five are full, fewest
+        // in stock first, STOCK_PASSES per athlete per night.
+        const stock = (opts.noStock || (opts.fill && !opts.stockFill)) ? [] : await stockPicks(pool, day, conc, opts);
+        if (!stock.length) break;
+        out.rounds++;
+        if (paced) require('./hunterPace').setSweep(stock.length);
+        await Promise.all(stock.map(async (x) => {
+          const sk = 'stock|' + x.athleteId + '|' + day;
+          _counts.set(sk, (_counts.get(sk) || 0) + 1);
+          let filled = 0;
+          try {
+            const run = opts.stockFill || ((p, a, b) => require('./skipReplace').defaultFill(p, a, b, { paidCap: KEEPER_PAID_CAP, reserve: true }));
+            const r = await require('./hunterPace').forAthlete(paced ? x.athleteId : null, () => run(pool, x.agentId, x.athleteId), { sweep: true });
+            filled = Number(r && r.filled) || 0;
+          } catch (e) { console.error(`[five-keeper] stock ${x.name}: ${e.message}`); }
+          _last.set('stock|' + x.athleteId, { day, filled });
+          out.ran.push({ athlete: x.name, had: x.stock, added: filled, stock: true });
+          console.log(`[five-keeper] night: ${x.name} stock had ${x.stock}, added ${filled}`);
+        }));
+        continue;
+      }
       out.rounds++;
       if (paced) require('./hunterPace').setSweep(pick.length);
       await Promise.all(pick.map(async (x) => {
@@ -165,6 +188,22 @@ async function tick(pool, opts = {}) {
     _busy = false;
     if (paced) await require('./hunterPace').endNight(pool, { check: false }).catch((e) => console.error('[five-keeper] Hunter pace end: ' + e.message));
   }
+}
+
+// Athletes to stock this round: five full, stock under target, not stocked
+// STOCK_PASSES times tonight, and not one whose last stock pass tonight found nothing.
+const STOCK_PASSES = parseInt(process.env.FIVE_KEEPER_STOCK_PASSES, 10) || 2;
+async function stockPicks(pool, day, conc, opts = {}) {
+  const list = opts.stockList ? await opts.stockList() : await require('./cardReserve').underTarget(pool).catch((e) => { console.error('[five-keeper] stock list: ' + e.message); return []; });
+  const pick = [];
+  for (const x of list) {
+    if (pick.length >= conc) break;
+    if ((_counts.get('stock|' + x.athleteId + '|' + day) || 0) >= STOCK_PASSES) continue;
+    const last = _last.get('stock|' + x.athleteId);
+    if (last && last.day === day && last.filled === 0) continue;
+    pick.push(x);
+  }
+  return pick;
 }
 
 // AI and web-search spend (services/aiLedger) since FROM_HOUR Central today.

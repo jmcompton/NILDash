@@ -79,6 +79,8 @@ async function defaultFill(pool, agentId, athleteId, opts = {}) {
     budget: OQ.newBudget(job.CAP_USD), region: lc.region || job.regionForAthlete(qRow), regionFault: lc.fault || null,
     athleteProfile: lc.profile || undefined,
     paidCap: opts.paidCap || undefined,
+    // A stock pass (services/cardReserve): cards go to the stock, not the queue.
+    reserve: !!opts.reserve,
     onProgress: (m) => console.log('[skip-replace] ' + m),
   });
 }
