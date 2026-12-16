@@ -192,6 +192,72 @@ function unitsSpent(pool, spent) {
   return (spent.search || 0) * (pool.charges.search || 0) + (spent.verify || 0) * (pool.charges.verify || 0);
 }
 
+// ── EACH ATHLETE'S SHARE OF THE NIGHT (Dec 16 2026) ─────────────────────────
+// Dec 16: the night's 963 credits were gone halfway through. Elijah's market
+// had 505 businesses tried and none passed; Greydon, Kalvin and Evan, reached
+// after the allowance was spent, got nothing at all, with 24,571 credits left
+// in the plan. One allowance for the whole night let whoever came first spend
+// it. JohnMark: "this is not what is suppose to happen at all."
+//
+// Now each athlete's pass runs inside forAthlete(): the athlete gets
+//     what is left tonight / athletes still to start (at least MIN_SHARE)
+// and past that share Hunter is not called for that athlete again this pass:
+// cacheOnly() is true for them alone, so their fill goes on with addresses
+// already verified, the brand library and online brands. Whatever one athlete
+// does not use stays in the night for the athletes after, and the 2:15am
+// sweep (services/fiveKeeper) splits what is left among those still short,
+// fewest pitches first. The global allowance still holds over all of it.
+const { AsyncLocalStorage } = require('async_hooks');
+const _als = new AsyncLocalStorage();
+const MIN_SHARE = () => num(process.env.HUNTER_MIN_SHARE, 8);
+let _ath = new Map();          // athleteId -> { share, spent, passes }
+let _roster = 0, _started = 0; // the first pass: athletes expected, athletes begun
+let _ahead = null;             // a sweep round: athletes in it not yet begun
+// (_roundShare: the round's equal share, set by setSweep below)
+
+// What tonight can still spend, in the pool that limits it. Infinity: unpaced.
+function leftTonight() {
+  const n = _night;
+  if (!ON() || !n || !n.plan || !Array.isArray(n.plan.pools) || !n.plan.pools.length) return Infinity;
+  return Math.min(...n.plan.pools.map((p) => Math.max(0, p.allowance - unitsSpent(p, n.spent))));
+}
+// The first pass: how many athletes the night expects to fill.
+function setRoster(n) { _roster = Math.max(0, parseInt(n, 10) || 0); _started = 0; _ahead = null; }
+// A sweep round: the athletes it is about to run share what is left equally,
+// fixed before any of them spends (they start side by side), and at most
+// SWEEP_MAX each per round: a market that finds nothing stops after one round
+// (services/fiveKeeper), so the next round's athletes still have credits.
+const SWEEP_MAX = () => num(process.env.HUNTER_SWEEP_MAX_SHARE, 60);
+let _roundShare = null;
+function setSweep(n) {
+  _ahead = Math.max(0, parseInt(n, 10) || 0);
+  const left = leftTonight();
+  _roundShare = Number.isFinite(left) ? Math.max(MIN_SHARE(), Math.min(SWEEP_MAX(), Math.floor(left / Math.max(1, _ahead)))) : Infinity;
+}
+// Run fn as this athlete's pass, on this athlete's share.
+// opts.sweep: a sweep round's athlete (setSweep), not a first-pass one; the
+// two can overlap near 2:15am.
+async function forAthlete(athleteId, fn, opts = {}) {
+  if (!ON() || !_night || athleteId == null) return fn();
+  const id = String(athleteId);
+  const left = leftTonight();
+  let share;
+  if (opts.sweep && _roundShare != null) { share = _roundShare; _ahead = Math.max(0, (_ahead || 0) - 1); }
+  else {
+    const ahead = Math.max(1, _roster - _started); _started++;
+    share = Number.isFinite(left) ? Math.max(MIN_SHARE(), Math.floor(left / ahead)) : Infinity;
+  }
+  // Never more than the night has left.
+  if (Number.isFinite(left)) share = Math.min(share, Math.max(left, 0) + 0);
+  const st = _ath.get(id) || { spent: 0, passes: 0 };
+  // Each pass adds a share on top of what the athlete already spent.
+  st.share = st.spent + share; st.passes++;
+  _ath.set(id, st);
+  return _als.run({ athleteId: id }, fn);
+}
+function _current() { const s = _als.getStore(); return s ? _ath.get(s.athleteId) || null : null; }
+function athleteShares() { return [..._ath.entries()].map(([id, s]) => ({ athleteId: id, ...s })); }
+
 // Read from our own records since the night began, so a restart mid-night
 // starts from what was really spent, not from zero.
 async function spentSince(pool, since) {
@@ -213,6 +279,7 @@ async function beginNight(pool, opts = {}) {
   const runDate = opts.runDate || centralDate(opts.now);
   if (_night && _night.runDate === runDate) { _refs++; return _night; }
   _refs = 1;
+  _ath = new Map(); _roster = 0; _started = 0; _ahead = null; _roundShare = null;
   const row = (await pool.query(`SELECT * FROM hunter_nights WHERE run_date = $1`, [runDate])).rows[0];
   if (row && row.plan) {
     const spent = await spentSince(pool, row.started_at);
@@ -290,7 +357,14 @@ function take(kind) {
       return { ok: false, why, pace: true };
     }
   }
+  // This athlete's share (forAthlete): refused for them, never for the night.
+  const st = _current();
+  const cost = Math.max(...n.plan.pools.map((p) => p.charges[kind] || 0), 0);
+  if (st && cost && st.spent + cost > st.share + 1e-9) {
+    return { ok: false, why: `this athlete's share of tonight's Hunter credits is spent (${fmt(st.spent)} of ${fmt(st.share)})`, pace: true, share: true };
+  }
   n.spent[kind] = (n.spent[kind] || 0) + 1;
+  if (st) st.spent += cost;
   checkAllowance();
   return { ok: true };
 }
@@ -300,6 +374,8 @@ function refund(kind) {
   const n = _night;
   if (!n || !n.spent || !(n.spent[kind] > 0)) return;
   n.spent[kind] -= 1;
+  const st = _current();
+  if (st && n.plan && Array.isArray(n.plan.pools)) st.spent = Math.max(0, st.spent - Math.max(...n.plan.pools.map((p) => p.charges[kind] || 0), 0));
 }
 // Would `take` refuse? No count. For a caller that writes its own credit
 // log row first (emailFinder.liveDeps).
@@ -310,6 +386,9 @@ function blocked(kind) {
     const cost = p.charges[kind] || 0;
     if (cost && unitsSpent(p, n.spent) + cost > p.allowance + 1e-9) return `tonight's Hunter allowance is spent (${p.allowance} ${p.unit})`;
   }
+  const st = _current();
+  const cost = Math.max(...n.plan.pools.map((p) => p.charges[kind] || 0), 0);
+  if (st && cost && st.spent + cost > st.share + 1e-9) return `this athlete's share of tonight's Hunter credits is spent (${fmt(st.spent)} of ${fmt(st.share)})`;
   return null;
 }
 
@@ -321,7 +400,17 @@ function markExhausted(why) {
   n.cacheOnly = true; n.cacheWhy = String(why || 'Hunter credits exhausted').slice(0, 300); n.cacheAt = new Date();
   console.warn(`[hunter-pace] ${n.runDate}: cache mode from now: ${n.cacheWhy}`);
 }
-function cacheOnly() { return !!(ON() && _night && _night.cacheOnly); }
+// Cache mode: for the whole night once the allowance is spent, or for the
+// athlete whose share is spent (a verification is the smallest thing left).
+function cacheOnly() {
+  if (!(ON() && _night)) return false;
+  if (_night.cacheOnly) return true;
+  const st = _current();
+  if (!st || !Number.isFinite(st.share)) return false;
+  const least = Math.min(...(_night.plan && Array.isArray(_night.plan.pools) && _night.plan.pools.length
+    ? _night.plan.pools.map((p) => Math.min(...Object.values(p.charges).filter((c) => c > 0))) : [1]));
+  return st.spent + least > st.share + 1e-9;
+}
 function night() { return _night; }
 
 // ── CACHE MODE: WHICH BUSINESSES CAN STILL BECOME A VERIFIED EMAIL CARD ─────
@@ -438,8 +527,8 @@ function renderMorning(row, runDate) {
   return { lines: L, warn: low.length > 0, cacheOnly: !!row.cache_only };
 }
 
-module.exports = { refund,
+module.exports = { refund, forAthlete, setRoster, setSweep, leftTonight, athleteShares, MIN_SHARE,
   ON, ensureTable, readAccount, parseAccount, estimateAccount, nightsUntil, poolsOf, planFor, projection,
   beginNight, endNight, take, blocked, markExhausted, cacheOnly, night, alertIfRunningOut, tick, morningLines, renderMorning,
-  centralDate, COST, RESERVE_PCT, WARN_BELOW, CACHE_DAYS, cachedBrands, _reset: () => { _night = null; _refs = 0; },
+  centralDate, COST, RESERVE_PCT, WARN_BELOW, CACHE_DAYS, cachedBrands, _reset: () => { _night = null; _refs = 0; _ath = new Map(); _roster = 0; _started = 0; _ahead = null; _roundShare = null; },
 };

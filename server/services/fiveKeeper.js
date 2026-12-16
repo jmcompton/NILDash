@@ -107,6 +107,7 @@ async function tick(pool, opts = {}) {
   if (!opts.force && !windowOpen(opts.now)) return { skipped: 'outside the night window' };
   if (_busy) return { skipped: 'previous tick still running' };
   _busy = true;
+  let paced = null;
   const out = { looked: 0, ran: [], rested: 0, rounds: 0 };
   try {
     const nowOf = () => (opts.now == null ? Date.now() : opts.now);
@@ -121,6 +122,12 @@ async function tick(pool, opts = {}) {
     // A night top-up spends less per run than the first pass: KEEPER_PAID_CAP.
     const fill = opts.fill || ((p, agentId, athleteId) => require('./skipReplace').runNow(p, agentId, athleteId, { paidCap: KEEPER_PAID_CAP }));
     const conc = Math.max(1, opts.conc || NIGHT_CONC);
+    // TONIGHT'S HUNTER CREDITS (Dec 16 2026): the sweep spends from the same
+    // night as the first pass, what is left of it, split among the athletes in
+    // each round (services/hunterPace). Before this the sweep ran outside the
+    // night and Hunter was not paced at all.
+    const HP = require('./hunterPace');
+    paced = HP.ON() && !opts.fill ? await HP.beginNight(pool, { runDate: day }).catch((e) => { console.error('[five-keeper] Hunter pace: ' + e.message); return null; }) : null;
     const maxRounds = opts.maxRounds || 1000;
     const limit = opts.perTick || PER_TICK;
     // Round after round: everyone still short and still finding, a few at a time.
@@ -141,11 +148,12 @@ async function tick(pool, opts = {}) {
       }
       if (!pick.length) break;
       out.rounds++;
+      if (paced) require('./hunterPace').setSweep(pick.length);
       await Promise.all(pick.map(async (x) => {
         const ck = x.athleteId + '|' + day;
         _counts.set(ck, (_counts.get(ck) || 0) + 1);
         let filled = 0;
-        try { const r = await fill(pool, x.agentId, x.athleteId); filled = Number(r && r.filled) || 0; }
+        try { const r = await require('./hunterPace').forAthlete(paced ? x.athleteId : null, () => fill(pool, x.agentId, x.athleteId), { sweep: true }); filled = Number(r && r.filled) || 0; }
         catch (e) { console.error(`[five-keeper] ${x.name}: ${e.message}`); }
         _last.set(x.athleteId, { at: Date.now(), filled, day });
         out.ran.push({ athlete: x.name, had: x.ready, added: filled });
@@ -153,7 +161,10 @@ async function tick(pool, opts = {}) {
       }));
     }
     return out;
-  } finally { _busy = false; }
+  } finally {
+    _busy = false;
+    if (paced) await require('./hunterPace').endNight(pool, { check: false }).catch((e) => console.error('[five-keeper] Hunter pace end: ' + e.message));
+  }
 }
 
 // AI and web-search spend (services/aiLedger) since FROM_HOUR Central today.

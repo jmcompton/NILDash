@@ -3719,7 +3719,10 @@ async function fillAgent(pool, agent, opts) {
   const roster = (await pool.query(
     `SELECT id, data, data->>'name' AS name, data->>'hometown' AS hometown,
             data->>'school' AS school
-       FROM athletes WHERE agent_id = $1 ORDER BY created_at ASC`,
+       FROM athletes a WHERE agent_id = $1
+       -- Fewest pitches waiting first (Dec 16 2026): an athlete at 0 starts
+       -- ahead of one at 4, on a fresh share of the night's Hunter credits.
+       ORDER BY (SELECT COUNT(*) FROM outreach_queue q WHERE q.athlete_id = a.id AND q.state = 'queued') ASC, created_at ASC`,
     [agent.id])).rows;
   // NIGHTLY_SKIP_ON: a test athlete is left off the roster and its budget.
   const testAthletes = NIGHT_SKIP.on() ? roster.filter((a) => NIGHT_SKIP.testAthlete(a.name)) : [];
@@ -3833,7 +3836,8 @@ async function fillAgent(pool, agent, opts) {
     ctxBy.set(ath.id, _ctx);
     let r = null;
     try {
-      r = await _fillAthlete(pool, ctxFor(ath, _ctx, { budget: b }));
+      // On this athlete's share of tonight's Hunter credits (services/hunterPace).
+      r = await HP.forAthlete(ath.id, () => _fillAthlete(pool, ctxFor(ath, _ctx, { budget: b })));
     } catch (e) {
       console.error(`[queue] agent=${agent.id} athlete=${ath.id} (${ath.name}) failed: ${e.message}`);
       details.push({
@@ -3865,6 +3869,8 @@ async function fillAgent(pool, agent, opts) {
       // OUR failures tonight, with the service and the provider's words
       // (services/ourFault). Read by the morning alert and the status page.
       nightFaults: r.nightFaults || [],
+      // This athlete's Hunter credits tonight and the share it had (services/hunterPace).
+      hunter: (() => { const x = HP.athleteShares().find((y) => y.athleteId === String(ath.id)); return x ? { spent: x.spent, share: Number.isFinite(x.share) ? x.share : null } : null; })(),
       // Pitches written and then found no slot (slotStillOpen). Not tried
       // businesses; listed so spend-breakdown can count the writer calls.
       slotTaken: r.slotTaken || [],
@@ -3977,7 +3983,7 @@ async function fillAgent(pool, agent, opts) {
       const before = budget.spent();
       let r2 = null;
       try {
-        r2 = await _fillAthlete(pool, ctxFor(ath, ctxBy.get(athId), { retryCands: cands, noWiden: true, keepStale: true }));
+        r2 = await HP.forAthlete(athId, () => _fillAthlete(pool, ctxFor(ath, ctxBy.get(athId), { retryCands: cands, noWiden: true, keepStale: true })));
       } catch (e) {
         console.error(`[queue] agent=${agent.id} athlete=${athId} retry pass ${pass} failed: ${e.message}`);
         d.retryErrors = (d.retryErrors || []).concat(e.message);
@@ -4174,8 +4180,32 @@ async function run(opts = {}) {
   const paced = !opts.dryRun && HP.ON()
     ? await HP.beginNight(pool, { runDate: opts.runDate || today(), now: opts.now }).catch((e) => { console.error('[queue] Hunter pace: ' + e.message); return null; })
     : null;
+  // Each athlete's share is what is left over the athletes still to start, so
+  // the night counts them first (services/hunterPace forAthlete).
+  if (paced && !opts.agentId) {
+    const n = await rosterTonight(pool).catch((e) => { console.error('[queue] roster count: ' + e.message); return 0; });
+    HP.setRoster(n);
+    console.log(`[queue] Hunter shares: ${n} athlete(s) to fill tonight`);
+  }
   try { return await runAgents(opts); }
   finally { if (paced) await HP.endNight(pool).catch((e) => console.error('[queue] Hunter pace end: ' + e.message)); }
+}
+
+// Athletes the night will try to fill: not on hold, a mailbox to send from,
+// under five verified, on an account the night fills (one we run, or one
+// that got cards in the last eight nights). An estimate: an athlete counted
+// and not reached leaves its share for the 2:15am sweep.
+async function rosterTonight(pool) {
+  const r = await pool.query(
+    `SELECT COUNT(*)::int AS n FROM athletes a JOIN users u ON u.id = a.agent_id
+      WHERE u.role IN ('agent','admin') AND u.archived IS NOT TRUE
+        AND COALESCE(a.data->>'outreachHold', 'false') <> 'true'
+        AND EXISTS (SELECT 1 FROM email_accounts e WHERE e.user_id = a.agent_id AND COALESCE(e.status, 'active') = 'active')
+        AND (SELECT COUNT(*) FROM outreach_queue q WHERE q.athlete_id = a.id AND q.state = 'queued'
+               AND ((q.channel = 'email' AND q.email_verified) OR q.channel = 'program')) < 5
+        AND (u.managed_since IS NOT NULL OR EXISTS (SELECT 1 FROM outreach_queue_runs n
+               WHERE n.agent_id = a.agent_id AND n.run_date > CURRENT_DATE - 8 AND n.filled > 0))`);
+  return r.rows[0].n;
 }
 
 async function runAgents(opts = {}) {
@@ -4434,7 +4464,7 @@ module.exports = { contactTaken, NEVER_PITCH, NEVER_BRANDS, finalNameFor,
   DORMANT_EVERY_DAYS, dormantCadence, restartCardClock,
   loadAthletesForQueue, resumeAgent, localContextFor, athleteProfile,
   ENABLED, CAP_USD, LOOKUP_CEILING_USD, ONDEMAND_CAP_USD, FIRST_FILL_USD,
-  retireMisfits, isManagedAgent, today, nightlyWindowOpen, WINDOW_START_HOUR, WINDOW_END_HOUR, CENTRAL_TZ,
+  retireMisfits, isManagedAgent, today, nightlyWindowOpen, rosterTonight, WINDOW_START_HOUR, WINDOW_END_HOUR, CENTRAL_TZ,
 };
 
 if (require.main === module) {
