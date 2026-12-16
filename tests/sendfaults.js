@@ -71,6 +71,13 @@ async function main() {
                  VALUES ('sf-line-sent',$1,'sf-ath2','Sent One','Hi','x','sent','a@a.test',NOW() - INTERVAL '3 hours',NOW() - INTERVAL '3 hours',NOW() - INTERVAL '1 minute',1),
                         ('sf-in-line',$1,'sf-ath2','In Line','Hi','x','approved','b@b.test',NOW() - INTERVAL '3 hours',NOW() - INTERVAL '3 hours',NULL,1)`, [AG2]);
 
+  // Automatic sending: approved three hours ago, spread over the day, the mailbox quiet.
+  await P.query(`ALTER TABLE outreach_logs ADD COLUMN IF NOT EXISTS send_spread BOOLEAN NOT NULL DEFAULT FALSE`);
+  await row('sf-spread-later', 'Later Bakery');
+  await row('sf-spread-stuck', 'Stuck Bakery', { agoH: 6 });
+  await P.query(`UPDATE outreach_logs SET send_spread = TRUE, scheduled_send_at = NOW() + INTERVAL '1 hour' WHERE id = 'sf-spread-later'`);
+  await P.query(`UPDATE outreach_logs SET send_spread = TRUE, scheduled_send_at = NOW() - INTERVAL '3 hours' WHERE id = 'sf-spread-stuck'`);
+
   // ── DETECT ────────────────────────────────────────────────────────────────
   OUT.push('-- every way an approval can end without a send is a fault --');
   const s = await SF.sweep(P);
@@ -80,6 +87,11 @@ async function main() {
   ok('  approved 30 minutes ago and still moving: not yet', !f['sf-fresh']);
   ok('  STILL IN LINE IS NOT STUCK: a bulk approve the queue is still sending (the agent\'s mailbox sent a minute ago) is not a fault',
     !(await P.query(`SELECT 1 FROM approval_faults WHERE log_id = 'sf-in-line'`)).rows.length);
+  ok('  A SPREAD EMAIL WHOSE TIME HAS NOT COME is not a fault, even with the mailbox quiet', !f['sf-spread-later'], f['sf-spread-later']);
+  ok('  one three hours past its own time still is', f['sf-spread-stuck'] && f['sf-spread-stuck'].kind === 'ours', f['sf-spread-stuck']);
+  // Detection is proven; the counts below are about the other rows.
+  await P.query(`DELETE FROM approval_faults WHERE log_id LIKE 'sf-spread-%'`);
+  await P.query(`DELETE FROM outreach_logs WHERE id LIKE 'sf-spread-%'`);
   ok('  our missing footer address: our fault, said as ours', f['sf-canspam'] && f['sf-canspam'].kind === 'ours' && /Our footer settings were missing/.test(f['sf-canspam'].why), f['sf-canspam']);
   ok('  sent: never a fault', !f['sf-sent']);
   ok('NEVER PICKED UP, NOTHING RECORDED: said as OUR fault, and recorded as one', f['sf-silent'].kind === 'ours' && f['sf-silent'].ours === true && /our send queue never picked it up/.test(f['sf-silent'].why)

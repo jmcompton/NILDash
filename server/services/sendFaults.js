@@ -32,6 +32,7 @@ async function ensureTable(pool) {
     kind TEXT NOT NULL, why TEXT NOT NULL, fix TEXT NOT NULL, ours BOOLEAN NOT NULL DEFAULT FALSE,
     approved_at TIMESTAMPTZ, detected_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     emailed_at TIMESTAMPTZ, acknowledged_at TIMESTAMPTZ, resolved_at TIMESTAMPTZ, resolution TEXT)`);
+  await pool.query(`ALTER TABLE outreach_logs ADD COLUMN IF NOT EXISTS send_spread BOOLEAN NOT NULL DEFAULT FALSE`).catch(() => {});
   await pool.query(`CREATE INDEX IF NOT EXISTS approval_faults_agent_idx ON approval_faults (agent_id) WHERE resolved_at IS NULL`).catch(() => {});
 }
 
@@ -83,7 +84,15 @@ async function sweep(pool, opts = {}) {
         -- with no hold, no error and no stop, whose agent's mailbox sent in the
         -- last 15 minutes, is moving and is not a fault yet.
         AND NOT (l.cadence_stopped_at IS NULL AND COALESCE(l.send_hold_reason, '') = '' AND COALESCE(l.send_error, '') = ''
-                 AND EXISTS (SELECT 1 FROM outreach_logs s WHERE s.agent_id = l.agent_id AND s.sent_at > $2))`,
+                 AND EXISTS (SELECT 1 FROM outreach_logs s WHERE s.agent_id = l.agent_id AND s.sent_at > $2))
+        -- A SPREAD EMAIL HAS ITS OWN TIME (Dec 16 2026). Automatic sending
+        -- approves the whole morning at once and spreads it over hours
+        -- (services/autoSend stagger). Once the day's limit was reached the
+        -- mailbox went quiet, and 66 emails whose time had not come were
+        -- called "our send queue never picked it up". Its two hours start at
+        -- its own time, so one that really is stuck is still caught.
+        AND NOT (l.cadence_stopped_at IS NULL AND COALESCE(l.send_hold_reason, '') = '' AND COALESCE(l.send_error, '') = ''
+                 AND l.send_spread AND l.scheduled_send_at IS NOT NULL AND l.scheduled_send_at >= $1)`,
     [cutoff, new Date(now.getTime() - 15 * 60 * 1000)])).rows;
   const fresh = [];
   for (const r of rows) {
