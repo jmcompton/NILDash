@@ -41,7 +41,8 @@ const FRI = Date.parse('2026-09-18T14:00:00Z');
     && ['shiftReport', 'weeklyDigest', 'deliverableDigest', 'mediaKitOpened'].every((k) => AE.enabled(k) === false), AE.SENDS);
   ok('  an unknown kind is off', AE.enabled('anythingElse') === false);
   ok('  the switch is frozen: not an env flag, not flippable at runtime', Object.isFrozen(AE.SENDS));
-  ok('  and it says what still sends and why', AE.STILL_SENDS.length === 1 && AE.STILL_SENDS[0].kind === 'nightlyDigest' && /placed at least one new card/.test(AE.STILL_SENDS[0].trigger));
+  ok('  and it says what still sends and why', AE.STILL_SENDS.length === 2 && AE.STILL_SENDS[0].kind === 'nightlyDigest' && /placed at least one new card/.test(AE.STILL_SENDS[0].trigger)
+    && AE.STILL_SENDS[1].kind === 'weeklyReport' && AE.enabled('weeklyReport') === true);
 
   // ── THE DAILY REPORT IS OFF FOR EVERYONE ─────────────────────────────────
   const shiftFn = idx.slice(idx.indexOf('async function _sendDueShiftReports'), idx.indexOf('async function _sendDueShiftReports') + 700);

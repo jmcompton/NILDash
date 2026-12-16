@@ -89,8 +89,10 @@ async function main() {
   OUT.push('', '-- the Monday send --');
   ok('the window opens Monday 7am Central', JOB.windowOpen(MON) && !JOB.windowOpen(Date.parse('2026-12-21T12:00:00Z')));
   ok('  and never on a Tuesday', !JOB.windowOpen(Date.parse('2026-12-22T16:00:00Z')));
+  const real0 = AE.enabled; AE.enabled = (k) => k === 'weeklyReport' ? false : real0(k);
   const off = await JOB.run({ nowMs: MON, pool: P() });
-  ok('off unless agentEmail says weeklyReport', off.off === true, off);
+  AE.enabled = real0;
+  ok('off when agentEmail says weeklyReport is off', off.off === true, off);
   const sent = [];
   const send = async (m) => { sent.push(m); return 'pid-' + sent.length; };
   const real = AE.enabled; AE.enabled = (k) => k === 'weeklyReport' ? true : real(k);

@@ -25,7 +25,8 @@ const SENDS = Object.freeze({
   mediaKitOpened: false,      // off; the open shows on the media kit page
   // The Monday report of the agent's week (Dec 15 2026): JohnMark called it
   // crucial. Only to agents who sent at least one email that week (jobs/weeklyReport).
-  weeklyReport: false,
+  // On Dec 15 2026, after he read Zane's preview: "give both the ok".
+  weeklyReport: true,
 });
 
 function enabled(kind) { return SENDS[kind] === true; }
@@ -33,6 +34,7 @@ function enabled(kind) { return SENDS[kind] === true; }
 // For the settings page and the admin: what still sends and why.
 const STILL_SENDS = [
   { kind: 'nightlyDigest', label: 'Nightly digest', trigger: 'the overnight fill placed at least one new card for one of your athletes; one email per night, never on an empty night' },
+  { kind: 'weeklyReport', label: 'Your week', trigger: 'Monday morning, when NILDash sent at least one email for you the week before: what went out, who wrote back, and a link per athlete to forward' },
 ];
 
 module.exports = { SENDS, enabled, STILL_SENDS };
