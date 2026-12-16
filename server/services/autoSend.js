@@ -498,12 +498,14 @@ async function followUpPass(pool, agentId, Closer, nowMs, deps = {}) {
   else if (!deps.approveBatch) {
     const st = await require('./sendGuard').status(pool, agentId);
     const pending = Number((await pool.query(
-      // Only what will actually go out today counts against the room. An
-      // approved row parked by a hold (athlete on hold, pulled back, a 4-day
-      // wait) is not sending today, and counting it starved the follow-ups:
+      // Only what the send loop will actually pick up today counts against
+      // the room (closer.releaseDue: scheduled, not stopped, due within the
+      // day). A row pulled back, stopped or parked days out is not sending
+      // today, and counting it starved the follow-ups:
       // Zane had 16 approved, 7 of them parked, and 0 follow-ups went (Dec 16).
       `SELECT COUNT(*)::int AS n FROM outreach_logs WHERE agent_id = $1 AND status = 'approved' AND sent_at IS NULL
-          AND send_hold_reason IS NULL AND COALESCE(scheduled_send_at, NOW()) < NOW() + INTERVAL '18 hours'`, [agentId])).rows[0].n) || 0;
+          AND cadence_stopped_at IS NULL AND scheduled_send_at IS NOT NULL
+          AND scheduled_send_at < NOW() + INTERVAL '18 hours'`, [agentId])).rows[0].n) || 0;
     room = Math.max(0, Number(st.remaining || 0) - pending);
   }
   ok.splice(Math.max(0, room));
