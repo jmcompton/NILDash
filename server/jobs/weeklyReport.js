@@ -40,7 +40,8 @@ async function recipients(pool, w) {
       ORDER BY u.id`, [w.from, w.to])).rows;
 }
 
-const founders = () => String(process.env.FOUNDER_EMAILS || '').split(',').map((s) => s.trim().toLowerCase()).filter(Boolean);
+// The founder: FOUNDER_EMAILS when set, else the admin address the app already uses.
+const founders = () => String(process.env.FOUNDER_EMAILS || process.env.ADMIN_EMAIL || 'johnmarkcompton@gmail.com').split(',').map((s) => s.trim().toLowerCase()).filter(Boolean);
 function mailer(deps) {
   if (deps && deps.send) return deps.send;
   if (!process.env.RESEND_API_KEY) throw new Error('RESEND_API_KEY is not set');
@@ -105,4 +106,4 @@ async function run(opts = {}) {
   return out;
 }
 
-module.exports = { run, windowOpen, recipients, ensureTable };
+module.exports = { run, windowOpen, recipients, ensureTable, founders };

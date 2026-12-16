@@ -15040,8 +15040,7 @@ app.get('/admin/weekly/:agentId', async (req, res) => {
 app.post('/api/admin/weekly-report/test', async (req, res) => {
   if (!(await _statusAdminOk(req))) return res.status(403).json({ error: 'Forbidden' });
   try {
-    const to = String(process.env.FOUNDER_EMAILS || '').split(',').map((x) => x.trim()).filter(Boolean)[0];
-    if (!to) return res.status(400).json({ error: 'FOUNDER_EMAILS is not set' });
+    const to = require('./jobs/weeklyReport').founders()[0];
     const b = req.body || {};
     res.json(await require('./jobs/weeklyReport').run({ to, onlyAgent: b.agentId || null, nowMs: b.week ? new Date(b.week + 'T18:00:00Z').getTime() : undefined }));
   } catch (e) { res.status(500).json({ error: e.message }); }
