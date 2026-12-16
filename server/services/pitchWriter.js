@@ -1693,7 +1693,7 @@ Return ONLY JSON:
   "body": "the middle paragraph only"
 }
 
-${senderTitleLine(ctx)}${ctx.business && ctx.business.agentNamed ? `The agent chose ${ctx.business.name || 'this business'} for this athlete themselves. Do not skip it for lack of a connection: write the plain line, "we think <first name> would be a great fit to represent <business>", with the athlete's facts.` : `If nothing real connects this athlete and this business, return instead:
+${senderTitleLine(ctx)}${ctx.business && (ctx.business.athleteListed || businessIsAsked(ctx.athlete, ctx.business.name)) ? `The athlete named ${ctx.business.name || 'this business'} on their own list of brands they want to work with. That is the connection: say it plainly in one short line, in the form "<first name> told us <business> is one of the brands they most want to work with", with the athlete's real first name. Never say they already use it or are paid by it.\n` : ''}${ctx.business && ctx.business.agentNamed ? `The agent chose ${ctx.business.name || 'this business'} for this athlete themselves. Do not skip it for lack of a connection: write the plain line, "we think <first name> would be a great fit to represent <business>", with the athlete's facts.` : `If nothing real connects this athlete and this business, return instead:
 { "skip": true, "reason": "one short sentence" }`}`;
 }
 

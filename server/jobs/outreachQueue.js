@@ -1558,12 +1558,25 @@ async function _fillAthlete(pool, ctx, nightFaults) {
       // Every brand this athlete has ever had a card for: held, sent, skipped.
       const _held = (await pool.query(`SELECT DISTINCT brand_name FROM outreach_queue WHERE athlete_id = $1`, [athleteId]).catch(() => ({ rows: [] }))).rows.map((r) => r.brand_name).filter(Boolean);
       _proHeld = _held;
-      const _targets = await require('../services/proBrands').targetsFor(_fitAthlete, { skip: _held, tried: await _triedAll(), reachable: await _reachableBrands(),
+      // THE ATHLETE'S OWN LIST, LOCAL ONES TO THE LOCAL OWNER (services/
+      // athleteList, Dec 16 2026): a listed business in the athlete's own
+      // market is pitched to its owner first in the local lane, never emailed
+      // at a head office; the rest of the list stays national.
+      let _listedLocal = [];
+      if (!_proAthlete && profile.hasLocalMarket) {
+        const _heldK = new Set(_held.map((x) => String(x).toLowerCase()));
+        _listedLocal = (await require('../services/athleteList').localMatches(pool, { row: ctx.athleteRow || {}, marketKey: profile.marketKey, region })
+          .catch((e) => { console.error('[queue/athlete-list]', e.message); return []; }))
+          .filter((c) => !_heldK.has(String(c.brand_name).toLowerCase()) && !_heldK.has(String(c.listedAs).toLowerCase()));
+        if (_listedLocal.length) say(`${athleteName}: ${_listedLocal.length} business(es) from the athlete's own list are in town, pitched to the local owner first (${_listedLocal.map((c) => c.brand_name).join(', ')})`);
+      }
+      const _targets = await require('../services/proBrands').targetsFor(_fitAthlete, { skip: _held.concat(_listedLocal.map((c) => c.listedAs), _listedLocal.map((c) => c.brand_name)), tried: await _triedAll(), reachable: await _reachableBrands(),
         // A college athlete gets only the brands the agent named.
         oneShot: _proOneShot });
-      if (_targets.length) {
-        say(`${athleteName}: ${_targets.length} national brands to try (${_targets.slice(0, 6).map((t) => t.brand_name).join(', ')}${_targets.length > 6 ? ', …' : ''})`);
-        slate = { ...slate, picks: _targets.concat((slate.picks || []).filter((c) => !c.lane || c.lane === 'local' || c.lane === 'hometown')) };
+      if (_targets.length || _listedLocal.length) {
+        if (_targets.length) say(`${athleteName}: ${_targets.length} national brands to try (${_targets.slice(0, 6).map((t) => t.brand_name).join(', ')}${_targets.length > 6 ? ', …' : ''})`);
+        slate = { ...slate, picks: _listedLocal.concat(_targets, (slate.picks || []).filter((c) => (!c.lane || c.lane === 'local' || c.lane === 'hometown')
+          && !_listedLocal.some((l) => String(l.brand_name).toLowerCase() === String(c.brand_name).toLowerCase()))) };
       } else say(`${athleteName}: no national brand named or chosen; the national seats go to local`);
     } catch (e) { console.error('[queue/pro-brands]', e.message); }
   }
@@ -2623,6 +2636,7 @@ async function _fillAthlete(pool, ctx, nightFaults) {
               isFranchise: false,
               isLocal: false,   // a brand programme: no verified-Instagram local line
               agentNamed: !!cand.agentTarget,
+              athleteListed: !!(cand.athleteListed || (cand.agentTarget && cand.targetSource === 'athlete')),
             },
             athlete: { ...(ctx.athleteProfile || { name: athleteName }), partnershipCount,
             partnerships: (ctx.athleteRow && ctx.athleteRow.partnerships) || null,
@@ -3346,6 +3360,7 @@ async function _fillAthlete(pool, ctx, nightFaults) {
             // The verified-Instagram line (pitchWriter.igVerifiedLine) is for local businesses only.
             isLocal: !cand.lane || cand.lane === 'local' || cand.lane === 'hometown',
             agentNamed: !!cand.agentTarget,
+            athleteListed: !!cand.athleteListed,
           },
           athlete: { ...(ctx.athleteProfile || { name: athleteName }), partnershipCount,
             partnerships: (ctx.athleteRow && ctx.athleteRow.partnerships) || null,
