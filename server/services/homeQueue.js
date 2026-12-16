@@ -555,7 +555,7 @@ async function buildHome(pool, agentId, opts = {}) {
   // anyone comes back, and two of them sat unnoticed. Cleared by "Handled"
   // (outreach_logs.reply_handled_at), by a deal, or by "Not interested".
   const replyRows = await q('replies',
-    `SELECT l.id, l.athlete_id, l.brand_name, l.replied_at, l.reply_from, l.reply_subject, l.reply_text,
+    `SELECT l.id, l.athlete_id, l.brand_name, l.replied_at, l.reply_from, l.reply_subject, l.reply_text, l.reply_html,
             a.data->>'name' AS athlete_name, qc.id AS card_id, qc.outcome
        FROM outreach_logs l
        JOIN athletes a ON a.id = l.athlete_id
@@ -570,7 +570,7 @@ async function buildHome(pool, agentId, opts = {}) {
     logId: r.id, cardId: r.card_id || null,
     athleteId: r.athlete_id, athlete: r.athlete_name || null,
     business: r.brand_name || null, from: r.reply_from || null, subject: r.reply_subject || null,
-    text: r.reply_text ? String(r.reply_text).replace(/\r/g, '').trim().slice(0, 1200) : null,
+    text: (require('./replyWords').wordsOf({ text: r.reply_text, html: r.reply_html }).replace(/\r/g, '').trim().slice(0, 1200)) || null,
     repliedAt: r.replied_at,
   }));
 

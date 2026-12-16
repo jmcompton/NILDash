@@ -20,6 +20,7 @@ const resend = require('../services/resendChecked').makeResend(process.env.RESEN
 const replyCapture = require('../services/replyCapture');
 const followUpSvc = require('../services/followUpAutomation');
 const suppression = require('../services/suppression');
+const replyWords = require('../services/replyWords');
 
 function escapeHtml(s) {
   return String(s == null ? '' : s).replace(/[&<>"']/g, (c) =>
@@ -81,16 +82,12 @@ async function processEvent(event) {
   // FETCH THE FULL MESSAGE FIRST. The webhook payload is metadata only, and
   // header matching needs In-Reply-To / References -- so the body fetch has to
   // happen before matching, not after it.
-  let full = null;
-  try {
-    const got = await resend.emails.receiving.get(data.email_id);
-    full = got && got.data ? got.data : got;
-  } catch (e) {
-    console.error('[resend-inbound] receiving.get(' + data.email_id + ') failed:', e.message);
-  }
-  const headers = (full && full.headers) || null;
-  const text = (full && full.text) || '';
-  const html = (full && full.html) || '';
+  // Tried again while missing or empty: Resend can lag its own webhook. The
+  // words are the text part, else the HTML read as text (replyWords.js).
+  const got = await replyWords.fetchInbound(resend, data.email_id);
+  const headers = got.headers;
+  const html = got.html || '';
+  const text = replyWords.wordsOf(got);
   const hdr = replyCapture.normalizeHeaders(headers);
 
   // ── MATCH, in strict order of certainty ───────────────────────────────────
@@ -227,7 +224,7 @@ async function processEvent(event) {
   // An ambiguous match is not handed to the reply autopilot: it would move a
   // deal and draft an answer for what may be the wrong pitch.
   const ambiguous = !!(match && match.ambiguous);
-  await followUpSvc.markReplied(logRow.id, new Date(event.created_at || Date.now()), { autopilot: !ambiguous });
+  await followUpSvc.markReplied(logRow.id, new Date(event.created_at || Date.now()), { autopilot: !ambiguous, text });
 
   // A notification, not a forward -- see replyCapture.js for why. Best-effort:
   // a failed notify must never undo the markReplied above.

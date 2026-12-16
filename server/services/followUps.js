@@ -705,6 +705,12 @@ async function run(pool, { now, agentId, gateDeps, aiDeps } = {}) {
   const out = { replies: 0, bounces: 0, written: [], refused: [], stopped: [], waiting: 0, notYet: 0, done: 0 };
   try { const d = await detectMailboxReplies(pool, { agentId }); out.replies = d.replies; out.bounces = d.bounces; }
   catch (e) { console.error('[followUps] mailbox scan failed:', e.message); }
+  // Any reply still without its words gets them now (replyWords.js).
+  try {
+    const R = require('./replyWords');
+    const rs = process.env.RESEND_API_KEY ? require('./resendChecked').makeResend(process.env.RESEND_API_KEY) : null;
+    out.refilled = await R.refillBlank(pool, { resend: rs });
+  } catch (e) { console.error('[followUps] refill reply words:', e.message); }
   await require('./founderReview').pullBack(pool).catch((e) => console.error('[followUps] pull back:', e.message));
   await retireOldDrafts(pool);
   out.adopted = await adoptForAuto(pool, { agentId });

@@ -65,7 +65,7 @@ async function markReplied(outreachLogId, repliedAt, opts = {}) {
   // where nothing better was captured already.
   await pool.query(
     `UPDATE outreach_logs SET replied_at=$1, status='replied', updated_at=NOW(),
-            reply_text = COALESCE(reply_text, $3), reply_from = COALESCE(reply_from, $4),
+            reply_text = COALESCE(NULLIF(BTRIM(reply_text), ''), $3), reply_from = COALESCE(reply_from, $4),
             reply_subject = COALESCE(reply_subject, $5)
       WHERE id=$2`,
     [repliedAt || new Date(), outreachLogId, opts.text ? String(opts.text).slice(0, 20000) : null,

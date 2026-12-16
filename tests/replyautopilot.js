@@ -151,7 +151,7 @@ async function main() {
   ok('an ambiguous match (autopilot: false) moves nothing and drafts nothing', (await P().query(`SELECT reply_auto_at FROM outreach_logs WHERE id = 'ra-amb'`)).rows[0].reply_auto_at === null
     && !(await P().query(`SELECT 1 FROM athlete_self_deals WHERE brand_name = 'Maybe Shop'`)).rowCount);
   const RI = require('fs').readFileSync(REPO + 'server/routes/resendInbound.js', 'utf8');
-  ok('the reply-domain path: the old email only when the autopilot is off or the match is ambiguous', /markReplied\(logRow\.id, [^;]*\{ autopilot: !ambiguous \}\)/.test(RI)
+  ok('the reply-domain path: the old email only when the autopilot is off or the match is ambiguous', /markReplied\(logRow\.id, [^;]*\{ autopilot: !ambiguous(, text)? \}\)/.test(RI)
     && /if \(!require\('\.\.\/services\/replyAutopilot'\)\.ON\(\) \|\| ambiguous\)/.test(RI));
   if (savedKey !== undefined) process.env.RESEND_API_KEY = savedKey;
 
