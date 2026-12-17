@@ -1711,7 +1711,7 @@ async function _fillAthlete(pool, ctx, nightFaults) {
     // The widen draws on its own per-athlete allowance, not the share (see
     // Q.newBudget): the share is too small for it on any roster over eight.
     const widen = !!(opts && opts.deepen);
-    const _ncD = await NightCap.over(pool);
+    const _ncD = ctx.nightCapOff ? null : await NightCap.over(pool);
     if (_ncD) { say(`${athleteName}: not ${label} — ${_ncD}`); return null; }
     if (widen ? (typeof budget.canSpendWiden === 'function' ? !budget.canSpendWiden(estimateUsd) : !budget.canSpendDiscovery(estimateUsd))
       : !budget.canSpendDiscovery(estimateUsd)) {
@@ -2351,7 +2351,7 @@ async function _fillAthlete(pool, ctx, nightFaults) {
       // cap is never started, so the cap cannot be overshot by one business.
       // THE NIGHT'S AI CEILING (services/nightCap): once it is reached, no
       // athlete starts another lookup tonight.
-      const _nc = await NightCap.over(pool);
+      const _nc = ctx.nightCapOff ? null : await NightCap.over(pool);
       if (_nc) {
         say(`slot ${slot}: ${_nc}`);
         capStop = { potGone: true, why: _nc };

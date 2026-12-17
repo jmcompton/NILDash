@@ -12033,6 +12033,9 @@ app.post('/api/agent/outreach-queue/fill', requireAuth, async (req, res) => {
         // this route read only the school, so a pro got "no town to work in".
         budget, region: _lc.region || job.regionForAthlete(ath), regionFault: _lc.fault || null, athleteProfile: _lc.profile || undefined,
         onProgress: (m) => { run.lines.push(m); console.log('[queue/fill] ' + m); },
+        // An admin's test fill by day is not held to the night's AI ceiling
+        // (services/nightCap): the ceiling is for the nightly run.
+        nightCapOff: req.body.test === true,
       }).then((r) => {
         run.filled = r.filled; run.spent = budget.spent(); run.done = true;
         run.lines.push(`Done. ${r.filled} card${r.filled === 1 ? '' : 's'} placed, $${budget.spent().toFixed(2)} spent.`);

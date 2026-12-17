@@ -28,7 +28,7 @@ const ok = (n, c, g) => { N++; if (c) console.log('  PASS  ' + n); else { F++; c
   ok('  the late owner-name search is off with it', /if \(!AI_CONTACT_SEARCH\(\)\) found = null;\s*else try \{\s*found = await finalNameFor/.test(job));
   ok('  a social or national brand asks Hunter on its own domain, not a web search',
     /else if \(NAME_REQUIRED && !AI_CONTACT_SEARCH\(\)\) \{[\s\S]{0,400}HF\.classify\(/.test(job));
-  ok('the discovery scan stops at the ceiling too', /const _ncD = await NightCap\.over\(pool\);\s*if \(_ncD\)/.test(job));
+  ok('the discovery scan stops at the ceiling too', /const _ncD = ctx\.nightCapOff \? null : await NightCap\.over\(pool\);\s*if \(_ncD\)/.test(job));
   ok('the shared contact library goes first: businesses verified for any agent, ahead of the slate',
     /HP\.cachedBrands\(pool\)[\s\S]{0,300}cands = _first\.concat\(cands\.filter/.test(job) && /SHARED_FIRST_ON \|\| 'on'/.test(job));
   const nc = fs.readFileSync(REPO + 'server/services/nightCost.js', 'utf8');
