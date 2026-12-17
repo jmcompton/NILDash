@@ -13193,6 +13193,11 @@ app.get('/privacy', (req, res) => {
   res.sendFile(path.join(__dirname, '..', 'public', 'privacy.html'));
 });
 
+// ── The user guide (Dec 17 2026): public/guide.html, linked from the sidebar.
+app.get('/guide', (req, res) => {
+  res.sendFile(path.join(__dirname, '..', 'public', 'guide.html'));
+});
+
 // ── Terms of service ─────────────────────────────────────────
 app.get('/terms', (req, res) => {
   res.sendFile(path.join(__dirname, '..', 'public', 'terms.html'));

@@ -28,6 +28,7 @@
     settings: '<path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/>',
     growth: '<path d="M4 16l5-5 4 4 7-7"/><path d="M15 8h5v5"/>',
     plus: '<path d="M12 5v14M5 12h14"/>',
+    guide: '<path d="M5 4.5h9.5a3 3 0 0 1 3 3V20H8a3 3 0 0 1-3-3z"/><path d="M5 17a3 3 0 0 1 3-3h9.5M9 8.5h5"/>',
   };
   var svg = function (k) { return '<svg class="v2-ic" viewBox="0 0 24 24" aria-hidden="true">' + ICON[k] + '</svg>'; };
 
@@ -89,6 +90,7 @@
 
   function navBtn(id) {
     if (id === 'portal') return document.querySelector('.sidebar-nav .nav-item[onclick*="/portal-room"]');
+    if (id === 'guide') return document.getElementById('guideNavBtn');
     var all = document.querySelectorAll('.sidebar-nav .nav-item');
     for (var i = 0; i < all.length; i++) {
       if ((all[i].getAttribute('onclick') || '').indexOf("showView('" + id + "'") >= 0) return all[i];
@@ -406,6 +408,9 @@
     // Settings sits apart, at the foot of the list
     var s = navBtn('settings');
     if (s) { setLabel(s, 'Settings', 'settings'); s.classList.remove('v2-hide'); s.style.marginTop = '12px'; nav.appendChild(s); }
+    // The user guide, right under Settings (Dec 17 2026).
+    var g = navBtn('guide');
+    if (g) { setLabel(g, 'User guide', 'guide'); g.classList.remove('v2-hide'); nav.appendChild(g); }
     // "Add athlete" in the top bar
     var top = document.querySelector('.topbar > div:last-child');
     if (top && !document.getElementById('v2AddAthlete')) {

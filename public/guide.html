@@ -1,0 +1,523 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>NILDash User Guide</title>
+<link rel="icon" href="/favicon.ico">
+<link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#0A0A0B;--surface:#141416;--surface2:#1B1B1E;--border:#2A2A2E;--text:#F4F4F5;--muted:#A1A1AA;--accent:#C8F135}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth;scroll-padding-top:84px}
+body{margin:0;background:var(--bg);color:var(--text);font:16px/1.65 'DM Sans',system-ui,sans-serif}
+a{color:var(--accent)}
+.top{position:sticky;top:0;z-index:5;display:flex;align-items:center;justify-content:space-between;gap:16px;padding:14px 28px;background:rgba(10,10,11,.92);backdrop-filter:blur(8px);border-bottom:1px solid var(--border)}
+.top img{height:30px;display:block}
+.top .back{background:var(--accent);color:#0A0A0B;font-weight:700;text-decoration:none;padding:9px 16px;border-radius:10px;font-size:14px}
+.hero{max-width:1180px;margin:0 auto;padding:56px 28px 8px}
+.hero .tag{display:inline-block;color:var(--accent);font-weight:700;font-size:12px;letter-spacing:.14em;text-transform:uppercase;margin-bottom:10px}
+.hero h1{font-size:44px;line-height:1.1;margin:0 0 12px;letter-spacing:-.02em}
+.hero p{color:var(--muted);font-size:19px;max-width:720px;margin:0}
+.cta{margin-top:22px;display:flex;gap:12px;flex-wrap:wrap}
+.cta a{text-decoration:none;font-weight:700;padding:12px 18px;border-radius:12px;font-size:15px}
+.cta .p{background:var(--accent);color:#0A0A0B}
+.cta .s{border:1px solid var(--border);color:var(--text)}
+.wrap{max-width:1180px;margin:0 auto;padding:24px 28px 80px;display:grid;grid-template-columns:230px 1fr;gap:48px}
+.toc{position:sticky;top:84px;align-self:start;display:flex;flex-direction:column;gap:2px;font-size:14px}
+.toc .h{color:var(--muted);font-size:11px;letter-spacing:.14em;text-transform:uppercase;font-weight:700;margin:0 0 8px 10px}
+.toc a{color:var(--muted);text-decoration:none;padding:6px 10px;border-radius:8px}
+.toc a:hover,.toc a.on{background:var(--surface2);color:var(--text)}
+.toc a.key{color:var(--accent);font-weight:700}
+main{min-width:0;max-width:820px}
+main h2{font-size:28px;letter-spacing:-.01em;margin:56px 0 14px;padding-top:28px;border-top:1px solid var(--border)}
+main h2:first-child{margin-top:0;border-top:0;padding-top:0}
+main h3{font-size:19px;margin:30px 0 8px}
+main p,main li{color:#D4D4D8}
+main strong{color:var(--text)}
+main table{width:100%;border-collapse:separate;border-spacing:0;margin:18px 0;background:var(--surface);border:1px solid var(--border);border-radius:14px;overflow:hidden;font-size:15px}
+main th{text-align:left;background:var(--surface2);color:var(--text);font-weight:700;padding:12px 14px}
+main td{padding:12px 14px;border-top:1px solid var(--border);vertical-align:top;color:#D4D4D8}
+main ol,main ul{padding-left:22px}
+main li{margin:6px 0}
+figure{margin:20px 0 26px}
+figure img.shot{width:100%;display:block;border-radius:14px;border:1px solid var(--border);box-shadow:0 14px 40px rgba(0,0,0,.45)}
+figcaption{color:var(--muted);font-size:14px;margin-top:10px;text-align:center}
+#getting-set-up-start-here+p{background:rgba(200,241,53,.07);border:1px solid rgba(200,241,53,.3);border-radius:14px;padding:16px 18px}
+.foot{color:var(--muted);font-size:13px;margin-top:60px}
+@media (max-width:900px){.wrap{grid-template-columns:1fr}.toc{position:static;flex-direction:row;flex-wrap:wrap}.hero h1{font-size:34px}}
+</style>
+</head>
+<body>
+<div class="top">
+  <a href="/"><img src="/images/nildash-logo-header.png" alt="NILDash"></a>
+  <a class="back" href="/">Back to NILDash</a>
+</div>
+<section class="hero">
+  <div class="tag">User guide</div>
+  <h1>Everything NILDash does, in plain words</h1>
+  <p>NILDash finds businesses for your athletes, writes the emails and sends them from your own inbox. Your job is to answer the businesses that write back. Start with setup. It takes about 15 minutes.</p>
+  <div class="cta"><a class="p" href="#getting-set-up-start-here">Start setup</a><a class="s" href="#what-nildash-does-for-you">What we do for you</a></div>
+</section>
+<div class="wrap">
+  <nav class="toc"><div class="h">On this page</div><a href="#start-here">Start here</a><a href="#what-nildash-does-for-you">What NILDash does for you</a><a href="#getting-set-up-start-here" class="key">Getting set up</a><a href="#adding-your-athletes">Adding your athletes</a><a href="#your-today-page">Your Today page</a><a href="#pitches-how-nildash-finds-businesses-and-writes-emails">How pitches work</a><a href="#approving-and-sending">Approving and sending</a><a href="#follow-ups">Follow-ups</a><a href="#when-a-business-writes-back">When a business replies</a><a href="#your-deals-board-pipeline">Your deals board</a><a href="#your-team">Your team</a><a href="#lists-you-control">Lists you control</a><a href="#other-tools-in-nildash">Other tools</a><a href="#common-questions">Common questions</a><a href="#getting-help">Getting help</a></nav>
+  <main>
+<h2 id="start-here">Start here</h2>
+<p>NILDash finds businesses that might want to work with your athletes, writes the emails for you, and sends them from your own email. Your main job is simple: answer the businesses that write back.</p>
+<p>Here is the whole idea in four steps:</p>
+<ol>
+<li><strong>You add your athletes.</strong> Name, school, sport, hometown and follower counts.</li>
+<li><strong>NILDash works overnight.</strong> While you sleep, it looks for businesses near each athlete’s school and hometown, plus a few bigger brands. It finds a real person at each one, like the owner or the marketing manager, and writes a short email about your athlete.</li>
+<li><strong>The emails go out in the morning.</strong> You can read and approve them first, or let NILDash send them for you automatically.</li>
+<li><strong>You answer the replies.</strong> When a business writes back, NILDash tells you right away. Then you talk to them and work out the deal.</li>
+</ol>
+<p>The goal is <strong>5 new pitches for every athlete, every weekday.</strong> Each day that is 3 local businesses and 2 brands.</p>
+<p>A few words you will see a lot:</p>
+<table>
+<thead>
+<tr>
+<th>Word</th>
+<th>What it means</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Pitch</td>
+<td>One email to one business, asking if they want to work with your athlete</td>
+</tr>
+<tr>
+<td>Follow-up</td>
+<td>A short second email sent a few days later if the business did not answer</td>
+</tr>
+<tr>
+<td>Reply</td>
+<td>When a business writes back to you</td>
+</tr>
+<tr>
+<td>Pipeline</td>
+<td>Your board of deals, from first email to signed</td>
+</tr>
+<tr>
+<td>Deliverable</td>
+<td>Something the athlete owes in a deal, like a post or an appearance</td>
+</tr>
+</tbody>
+</table>
+<h2 id="what-nildash-does-for-you">What NILDash does for you</h2>
+<p>NILDash is your outreach team. We do the searching, the writing, the sending and the chasing. You do the talking and the deal-making.</p>
+<table>
+<thead>
+<tr>
+<th>We do this for you</th>
+<th>You do this</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Find 5 businesses for every athlete, every weekday</td>
+<td>Add your athletes once</td>
+</tr>
+<tr>
+<td>Find a real person at each one, like the owner or marketing manager</td>
+<td>Connect your email once</td>
+</tr>
+<tr>
+<td>Write a short, honest pitch about your athlete</td>
+<td>Approve pitches, or let them send on their own</td>
+</tr>
+<tr>
+<td>Send it from your own email, with your signature</td>
+<td>Answer the businesses that reply</td>
+</tr>
+<tr>
+<td>Send up to 2 follow-ups to businesses that do not answer</td>
+<td>Agree on the price and the terms</td>
+</tr>
+<tr>
+<td>Tell you the moment a business replies</td>
+<td>Mark deals signed</td>
+</tr>
+<tr>
+<td>Keep a deals board, media kits, deliverables and weekly reports for families</td>
+<td></td>
+</tr>
+</tbody>
+</table>
+<p><strong>The result:</strong> your athletes are in front of new businesses every single weekday, and your time goes to the conversations that can turn into deals.</p>
+<h2 id="getting-set-up-start-here">Getting set up (start here)</h2>
+<p>This is the most important part of the guide. Do these steps once, in order, and NILDash can start working for you tonight. It takes about 15 minutes. Everything is in <strong>Settings</strong>, the last item in the left menu, except adding athletes.</p>
+<h3>Your setup checklist</h3>
+<ul>
+<li>Step 1: Connect your email</li>
+<li>Step 2: Add your business address</li>
+<li>Step 3: Add your signature</li>
+<li>Step 4: Tell us about you</li>
+<li>Step 5: Set your starting price and the businesses to skip</li>
+<li>Step 6: Add your pitch script (optional)</li>
+<li>Step 7: Add your agency’s look (optional)</li>
+<li>Step 8: Choose how pitches get sent</li>
+<li>Step 9: Add your athletes</li>
+</ul>
+<h3>Step 1: Connect your email</h3>
+<p>Go to <strong>Settings</strong>, then <strong>Email Integrations</strong>. Click <strong>Connect Gmail</strong>, or <strong>Other email</strong> for Zoho, Yahoo or iCloud. Outlook works too. You sign in with Google or Microsoft directly, so NILDash never sees your password.</p>
+<figure><img class="shot" src="/images/guide/email.png" alt="Settings, Email Integrations: Connect Gmail or Other email" loading="lazy"><figcaption>Settings, Email Integrations. Click Connect Gmail or Other email.</figcaption></figure>
+<p>Why this matters: every pitch goes out from your own email, so businesses see a real person. Their replies come back to your normal inbox. <strong>Nothing can be sent until an email is connected.</strong></p>
+<p>A new email starts slow on purpose. Email companies get suspicious when a brand-new address suddenly sends a lot. So a newly connected email sends up to 20 a day in its first week and up to 35 in its second week. After that it can send more. This keeps your emails out of spam.</p>
+<h3>Step 2: Add your business address</h3>
+<p>The law (called CAN-SPAM) says every outreach email must have a mailing address at the bottom. Type yours in <strong>Your business address</strong> and click <strong>Save address</strong>. An office, a PO box or a registered agent address all work. <strong>Your first email cannot go out until this is set.</strong> Until then you will see a yellow reminder at the top of every page.</p>
+<figure><img class="shot" src="/images/guide/address.png" alt="Settings, Your business address" loading="lazy"><figcaption>Type your address and click Save address.</figcaption></figure>
+<h3>Step 3: Add your signature</h3>
+<p>In <strong>Your signature</strong>, type your name and whatever you want under it, like your title, company and phone. Add your calendar link (like Calendly) if you use one, so businesses can book a call. You can add your logo too. Click <strong>Save signature</strong>. You will see a preview of how it looks at the end of a pitch.</p>
+<figure><img class="shot" src="/images/guide/signature.png" alt="Settings, Your signature" loading="lazy"><figcaption>Your signature, calendar link and logo. The preview at the bottom shows how it looks.</figcaption></figure>
+<p>Also fill in <strong>First name for sign-offs</strong>. This is how your first name is written when NILDash signs an email.</p>
+<h3>Step 4: Tell us about you</h3>
+<p>In <strong>About you</strong>, fill in two things:</p>
+<ul>
+<li><strong>Your title.</strong> How a pitch describes you. If you are not a certified agent, say what you are, like marketing manager or parent. NILDash will never call you an agent if you are not one.</li>
+<li><strong>Brands you already work with.</strong> One per line. NILDash will never write to these for any of your athletes.</li>
+</ul>
+<figure><img class="shot" src="/images/guide/about.png" alt="Settings, About you" loading="lazy"><figcaption>Your title and the brands you already work with.</figcaption></figure>
+<h3>Step 5: Set your starting price and the businesses to skip</h3>
+<p>In <strong>My cards</strong>, pick the lowest offer you want to start at. Then tick any kinds of businesses your athletes will not partner with, like real estate, insurance, banks, law firms, car dealerships, doctors or churches. NILDash will skip them.</p>
+<figure><img class="shot" src="/images/guide/cards.png" alt="Settings, My cards" loading="lazy"><figcaption>Your starting price and the kinds of businesses to skip.</figcaption></figure>
+<h3>Step 6: Add your pitch script (optional)</h3>
+<p>If you already have a pitch that works, paste it in <strong>My pitch script</strong> and click <strong>Save my script</strong>. Use blanks in square brackets for the parts that change, like [Owner], [Business], [Athlete] or [School]. Click <strong>Improve it</strong> to get a stronger version in your voice. Leave it empty and NILDash writes the pitches for you.</p>
+<figure><img class="shot" src="/images/guide/script.png" alt="Settings, My pitch script" loading="lazy"><figcaption>Paste your own pitch, or leave it empty and NILDash writes it.</figcaption></figure>
+<h3>Step 7: Add your agency’s look (optional)</h3>
+<p>In <strong>Your brand</strong>, add your agency name, website, logo and colors. They show up on media kits, reports and contracts.</p>
+<figure><img class="shot" src="/images/guide/brand.png" alt="Settings, Your brand" loading="lazy"><figcaption>Your agency name, logo and colors.</figcaption></figure>
+<h3>Step 8: Choose how pitches get sent</h3>
+<p>Pick whether you approve each pitch yourself or let NILDash send them every weekday morning. You can change this any time. See <strong>Approving and sending</strong> below for the difference.</p>
+<h3>Step 9: Add your athletes</h3>
+<p>Go to <strong>Roster</strong>, then <strong>Add athlete</strong>, and fill in each athlete. See the next section for what each box does. Research starts that same night, and the first pitches are waiting for you the next morning.</p>
+<p><strong>Do not skip the athlete’s age.</strong> Tick <strong>18 or over</strong> on their profile, or add a date of birth. Pitches for an athlete with no age on file cannot be approved.</p>
+<h2 id="adding-your-athletes">Adding your athletes</h2>
+<p>Go to <strong>Roster</strong>, then <strong>Add athlete</strong>. The more you fill in, the better the pitches get. NILDash only writes what you tell it, so it never makes up facts about your athlete.</p>
+<figure><img class="shot" src="/images/guide/add.png" alt="Roster, Add athlete" loading="lazy"><figcaption>Roster, Add athlete. Type a name and click Look up to fill in what NILDash can find.</figcaption></figure>
+<table>
+<thead>
+<tr>
+<th>Box to fill in</th>
+<th>Why it matters</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Name</td>
+<td>Used in every pitch</td>
+</tr>
+<tr>
+<td>School</td>
+<td>NILDash looks for businesses near the school</td>
+</tr>
+<tr>
+<td>Sport</td>
+<td>Changes how the pitch is written</td>
+</tr>
+<tr>
+<td>Hometown</td>
+<td>NILDash also pitches businesses in the town they grew up in, and the email says they are from there. Hometown businesses love a local kid.</td>
+</tr>
+<tr>
+<td>Instagram and TikTok followers</td>
+<td>Each pitch includes one plain line with these numbers, like “Cam has 4,200 followers on Instagram.”</td>
+</tr>
+<tr>
+<td>What they are known for</td>
+<td>One line, like “2024 All-Conference” or “1,200 receiving yards.” The pitch uses this and nothing else.</td>
+</tr>
+<tr>
+<td>Brands they want</td>
+<td>Brands your athlete would love to work with. NILDash tries these first.</td>
+</tr>
+<tr>
+<td>Brands they will never promote</td>
+<td>NILDash will never pitch these.</td>
+</tr>
+<tr>
+<td>Parent email</td>
+<td>Parents get copied on the weekly report, so they can see the work being done.</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Connect their Instagram (optional but helpful).</strong> You can send your athlete a link to connect their Instagram. When they do, NILDash can show real numbers, like how many of their followers live near the school.</p>
+<p><strong>Their media kit builds itself.</strong> Every athlete gets a one-page media kit with their photo, school colors and social numbers. You can find it under <strong>Roster</strong>, then <strong>Media kits</strong>, and send the link to any brand.</p>
+<p><strong>Give your athlete their own link.</strong> Text them their link once. They do not need a password. They can mark posts as done, log free gifts, and tell you when a brand reaches out to them directly.</p>
+<figure><img class="shot" src="/images/guide/roster.png" alt="The Roster page" loading="lazy"><figcaption>The Roster page. Each athlete has an Instagram link to send them and a Media kit button.</figcaption></figure>
+<h2 id="your-today-page">Your Today page</h2>
+<p><strong>Today</strong> is the first page you see. Open it every morning. It shows what needs you, in the order it matters.</p>
+<figure><img class="shot" src="/images/guide/today.png" alt="The Today page" loading="lazy"><figcaption>The Today page. The four boxes at the top show what is waiting for you. Below, Pitch a brand lets you name any brand you want pitched.</figcaption></figure>
+<ol>
+<li><strong>Replies waiting.</strong> Businesses that wrote back. Answer these first. A business that replied is the closest thing to a deal.</li>
+<li><strong>Ready to approve.</strong> The new pitches NILDash wrote overnight. If automatic sending is on, this part says what time they go out.</li>
+<li><strong>Follow-ups ready.</strong> Second emails to businesses that did not answer yet.</li>
+<li><strong>Sent since yesterday.</strong> What already went out, so you know the work got done.</li>
+</ol>
+<p>If the page says <strong>All caught up</strong>, there is nothing for you to do right now. NILDash will fill it again overnight.</p>
+<p>Today also shows each athlete with their new pitches and the follow-ups waiting for them, so you can spot anyone who came up short.</p>
+<h2 id="pitches-how-nildash-finds-businesses-and-writes-emails">Pitches: how NILDash finds businesses and writes emails</h2>
+<p>Every weeknight, NILDash does this for every athlete:</p>
+<ol>
+<li><strong>Makes a list of businesses.</strong> 3 local ones near the school or in the athlete’s hometown, and 2 brands. Brands can be bigger companies that work with athletes, or ones your athlete said they love.</li>
+<li><strong>Finds a real person at each one.</strong> It looks for the owner, the manager or the marketing person. It checks the business’s own website first, then a contact service called Hunter. It only keeps an email address it can confirm is real.</li>
+<li><strong>Skips businesses it cannot reach.</strong> If nobody can be found, that business is skipped and not tried again for 90 days. NILDash moves on to the next one.</li>
+<li><strong>Writes a short, honest email.</strong> It says who your athlete is, why they fit that business, the athlete’s follower numbers, and asks for a quick conversation. If the business is in the athlete’s hometown, it says they are from there.</li>
+<li><strong>Checks the email before it is ready.</strong> No made-up facts, no prices, no links (links can push emails into spam), and the right name in the greeting.</li>
+</ol>
+<p><strong>Rules NILDash always follows:</strong></p>
+<ul>
+<li>It never pitches the same business twice for your agency in a short window.</li>
+<li>It never pitches one business for two of your athletes, unless you ask it to.</li>
+<li>It never pitches a business on your athlete’s “never promote” list.</li>
+<li>It never uses a general inbox like info@. It always writes to a named person.</li>
+<li>If a brand tells anyone “we are not taking ambassadors,” NILDash stops pitching that brand for every agency for 90 days.</li>
+<li>If a local office says “our corporate office decides these,” NILDash stops pitching that company’s other local offices.</li>
+</ul>
+<p><strong>Want to rewrite a pitch?</strong> You can edit any pitch before it goes out. You can also have NILDash write it again.</p>
+<h2 id="approving-and-sending">Approving and sending</h2>
+<p>You pick one of two ways. You can switch any time in <strong>Settings</strong>.</p>
+<table>
+<thead>
+<tr>
+<th></th>
+<th>You approve</th>
+<th>Automatic sending</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>How it works</td>
+<td>Pitches wait on <strong>Today</strong> until you click <strong>Approve</strong></td>
+<td>Pitches go out on their own each weekday morning</td>
+</tr>
+<tr>
+<td>Good for</td>
+<td>When you want to read every email first</td>
+<td>When you trust the pitches and want to save time</td>
+</tr>
+<tr>
+<td>Your job</td>
+<td>Read, edit if you want, click <strong>Approve</strong></td>
+<td>Just answer the replies</td>
+</tr>
+</tbody>
+</table>
+<p><strong>What happens when a pitch is sent:</strong></p>
+<ul>
+<li>It leaves from your own email, signed with your signature.</li>
+<li>Emails go out a few minutes apart, not all at once, so they look like a real person sent them.</li>
+<li>Each email account has a daily limit. If there are more pitches than the limit, the extra ones wait for the next day. Nothing gets lost.</li>
+</ul>
+<p><strong>If an email bounces</strong> (the address did not work), NILDash blocks that address and stops any follow-ups to it.</p>
+<p><strong>If a pitch cannot be approved,</strong> it is usually because no email address was found for that business. There is nothing to send it to, so it is skipped.</p>
+<h2 id="follow-ups">Follow-ups</h2>
+<p>Most businesses do not answer the first email. That is normal. A short follow-up gets a lot of the replies.</p>
+<p>NILDash sends up to 3 emails to each business in total:</p>
+<table>
+<thead>
+<tr>
+<th>Email</th>
+<th>When it goes</th>
+<th>What it says</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1. The pitch</td>
+<td>Day 1</td>
+<td>Who the athlete is and why they fit</td>
+</tr>
+<tr>
+<td>2. First follow-up</td>
+<td>4 days later, if no reply</td>
+<td>A short, friendly nudge with something new</td>
+</tr>
+<tr>
+<td>3. Last follow-up</td>
+<td>7 days after that, if no reply</td>
+<td>A polite last note that makes it easy to say no</td>
+</tr>
+</tbody>
+</table>
+<p>After the third email, NILDash stops. That business is left alone for 90 days.</p>
+<p><strong>Follow-ups stop on their own</strong> the moment a business replies, or if the email bounced.</p>
+<p><strong>Want to stop follow-ups to one business?</strong> Open it and choose <strong>No more follow-ups to this business.</strong></p>
+<p><strong>Follow-ups are approved the same way as pitches.</strong> If you approve pitches yourself, you approve follow-ups too. If sending is automatic, they go out after the day’s new pitches.</p>
+<h2 id="when-a-business-writes-back">When a business writes back</h2>
+<p>This is the most important part of your job. A reply means someone is listening.</p>
+<p><strong>What NILDash does for you right away:</strong></p>
+<ol>
+<li><strong>Emails you an alert.</strong> It tells you which business replied, for which athlete, and what they said in one short line.</li>
+<li><strong>Reads the reply.</strong> It sorts it as interested, a question, not interested, or not clear. Things like “happy to explore,” “send me more,” or an offer of free product all count as interested.</li>
+<li><strong>Moves the deal on your board.</strong> Interested replies and questions move to <strong>Negotiating</strong> in your <strong>Pipeline</strong>.</li>
+<li><strong>Stops the follow-ups</strong> to that business.</li>
+</ol>
+<p><strong>What you do:</strong></p>
+<ul>
+<li>Answer within a day if you can. Fast answers win deals.</li>
+<li>Reply from your normal email, the same thread the business wrote in. You can also see replies in the <strong>Inbox</strong> page in NILDash.</li>
+<li>Suggest a quick call. Most deals get worked out on the phone.</li>
+<li>You decide the price and the terms. NILDash never names a price or agrees to anything for you.</li>
+</ul>
+<p><strong>Did a business reply somewhere NILDash cannot see,</strong> like a phone call or a DM? Open that pitch and mark it as replied. That stops the follow-ups.</p>
+<h2 id="your-deals-board-pipeline">Your deals board (Pipeline)</h2>
+<p><strong>Pipeline</strong> shows every deal as a card, in columns from left to right. A card moves right as the deal gets closer to signed.</p>
+<figure><img class="shot" src="/images/guide/pipeline.png" alt="The Pipeline board" loading="lazy"><figcaption>The Pipeline board. Each card is one deal.</figcaption></figure>
+<table>
+<thead>
+<tr>
+<th>Column</th>
+<th>What it means</th>
+<th>Who moves it there</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Prospecting</td>
+<td>A business you might pitch</td>
+<td>NILDash or you</td>
+</tr>
+<tr>
+<td>Pitched</td>
+<td>The pitch went out</td>
+<td>NILDash, when it sends</td>
+</tr>
+<tr>
+<td>Negotiating</td>
+<td>The business is interested or asked a question</td>
+<td>NILDash, when it reads the reply</td>
+</tr>
+<tr>
+<td>Closed</td>
+<td>The deal is signed</td>
+<td>You, with <strong>Mark deal signed</strong></td>
+</tr>
+</tbody>
+</table>
+<p>If a deal falls through, mark it lost. It leaves the board.</p>
+<p><strong>When a deal is signed:</strong> click <strong>Mark deal signed</strong> on its card. If the deal needs to be reported to NIL Go (the college sports reporting system), it shows up under <strong>Pipeline</strong>, then <strong>NIL Go</strong>, with its deadline. Upload the signed contract there.</p>
+<p><strong>Deliverables:</strong> upload the signed contract under <strong>Deliverables</strong>, then <strong>Contracts</strong>. NILDash reads it and puts every post, appearance and due date on your calendar. Anything late is flagged, with a count next to Deliverables, so no athlete falls behind without you knowing.</p>
+<h2 id="your-team">Your team</h2>
+<p>If more than one person at your agency uses NILDash, everyone works under one account.</p>
+<ul>
+<li><strong>The account owner</strong> adds and removes people and handles billing.</li>
+<li><strong>Each person connects their own work email</strong> in their own <strong>Settings</strong>.</li>
+<li><strong>Each athlete can be assigned to one teammate.</strong> Pick the teammate on the athlete’s profile.</li>
+</ul>
+<p><strong>What assigning an athlete does:</strong></p>
+<ul>
+<li>That athlete’s pitches and follow-ups are signed with the teammate’s name and signature.</li>
+<li>They are sent from the teammate’s email, so replies go straight to the person who knows the athlete.</li>
+<li>Each person’s email has its own daily limit, so a bigger team can send more each day.</li>
+</ul>
+<p><strong>If a teammate has not connected their email yet,</strong> the account owner’s email sends and signs for them until they do. The card tells you why.</p>
+<p><strong>What the whole team shares:</strong> the pitch script, the agency name and logo, and the plan.</p>
+<h2 id="lists-you-control">Lists you control</h2>
+<p>These lists tell NILDash who to go after and who to leave alone. NILDash checks them before every pitch.</p>
+<table>
+<thead>
+<tr>
+<th>List</th>
+<th>Where it lives</th>
+<th>What it does</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Brands they want</td>
+<td>On each athlete</td>
+<td>NILDash tries these brands first for that athlete</td>
+</tr>
+<tr>
+<td>Will never promote</td>
+<td>On each athlete</td>
+<td>NILDash never pitches these for that athlete</td>
+</tr>
+<tr>
+<td>Never contact</td>
+<td>Your account</td>
+<td>Businesses your agency already works with or wants left alone. Nobody on your team gets pitched to them.</td>
+</tr>
+<tr>
+<td>Saved brands</td>
+<td><strong>Find brands</strong>, then <strong>Saved brands</strong></td>
+<td>Brands you want to keep an eye on</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Tip:</strong> if your athlete already has a deal with a business, add that business to their list so NILDash does not pitch it to them again.</p>
+<h2 id="other-tools-in-nildash">Other tools in NILDash</h2>
+<p>The left menu has 8 places. Here is what each one is for.</p>
+<table>
+<thead>
+<tr>
+<th>Menu</th>
+<th>What you do there</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Today</strong></td>
+<td>See what needs you: replies, pitches to approve, follow-ups</td>
+</tr>
+<tr>
+<td><strong>Roster</strong></td>
+<td>Your athletes, their media kits, and <strong>Add athlete</strong></td>
+</tr>
+<tr>
+<td><strong>Find brands</strong></td>
+<td>Search for businesses on your own, your saved brands, and every pitch that went out</td>
+</tr>
+<tr>
+<td><strong>Pipeline</strong></td>
+<td>Your deals board, plus <strong>NIL Go</strong> for signed deals that must be reported</td>
+</tr>
+<tr>
+<td><strong>Deliverables</strong></td>
+<td>Every post and appearance your athletes owe, and their contracts</td>
+</tr>
+<tr>
+<td><strong>Inbox</strong></td>
+<td>Replies from businesses</td>
+</tr>
+<tr>
+<td><strong>Portal Room</strong></td>
+<td>Transfer portal tools: every FBS roster, what each team needs at each position, and a free Portal Board</td>
+</tr>
+<tr>
+<td><strong>Reports</strong></td>
+<td>How your outreach is doing, your commission, and the weekly report for athletes and parents</td>
+</tr>
+</tbody>
+</table>
+<p><strong>The weekly report.</strong> Under <strong>Reports</strong>, then <strong>Gifts &amp; reports</strong>, you can preview and send each athlete a weekly summary of the work done for them. Parents can be copied. Families who see the work trust you more.</p>
+<h2 id="common-questions">Common questions</h2>
+<p><strong>Why did my athlete get fewer than 5 pitches today?</strong>\
+Some towns are small, or a lot of businesses there were already pitched. NILDash only sends to a real, named person, so it will skip a business rather than send a bad email. It tries again the next night with more businesses.</p>
+<p><strong>Can I change a pitch before it goes out?</strong>\
+Yes. Open it on <strong>Today</strong>, edit the words, then approve it. You can also have NILDash write it again.</p>
+<p><strong>Will businesses know NILDash wrote the email?</strong>\
+No. It comes from your own email, with your name and signature.</p>
+<p><strong>Why are there no links or prices in the pitches?</strong>\
+Links can send emails to spam. Prices are for you to talk about once the business is interested.</p>
+<p><strong>Can two agencies pitch the same business?</strong>\
+Yes, for different athletes. But NILDash never has your agency pitch the same business twice in a short window.</p>
+<p><strong>A business said no. What now?</strong>\
+Nothing. NILDash stops following up and moves on. If the business said it takes no athlete partners at all, NILDash stops pitching it for everyone for 90 days.</p>
+<p><strong>Does NILDash make deals for me?</strong>\
+No. NILDash finds the businesses and starts the conversation. You talk to the business and agree on the deal.</p>
+<h2 id="getting-help">Getting help</h2>
+<p>Email JohnMark at john@comptongroupllc.com. Tell us your name, the athlete’s name, and what you were trying to do. A screenshot helps a lot.</p>
+  <p class="foot">NILDash, by Compton Group LLC.</p>
+  </main>
+</div>
+<script>
+(function(){
+  var links=[].slice.call(document.querySelectorAll('.toc a'));
+  var heads=links.map(function(a){return document.getElementById(a.getAttribute('href').slice(1));});
+  function on(){var y=window.scrollY+120,k=0;heads.forEach(function(h,i){if(h&&h.offsetTop<=y)k=i;});links.forEach(function(a,i){a.classList.toggle('on',i===k);});}
+  window.addEventListener('scroll',on,{passive:true});on();
+})();
+</script>
+</body>
+</html>
