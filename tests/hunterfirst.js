@@ -32,6 +32,39 @@ const dep = (h) => ({ peopleSearch: async () => h });
   for (const t of ['Owner', 'President', 'Digital Marketing Director', 'General Manager', 'VP of Marketing', 'Founder & CEO']) ok(`"${t}" is`, HF.rankOf(t) != null, t);
   c = await HF.classify({ brand: 'Buffalo Wild Wings', website: 'buffalowildwings.com' }, { peopleSearch: async () => ({ emails: [em('g@buffalowildwings.com', 'G', 'A', 'President')] }), corporate: () => 'chain domain' });
   ok('a chain\'s corporate domain is not a hit for a local location', c.result === 'corporate', c);
+  // ── THE BUSINESS'S OWN WEBSITE FIRST (Dec 16 2026) ──
+  let hunterAsked = 0;
+  const hunter = async () => { hunterAsked++; return { emails: [em('sam@claritycoffee.com', 'Sam', 'Ray', 'Owner')] }; };
+  const site = (se) => async () => se;
+  hunterAsked = 0;
+  c = await HF.classify({ brand: 'Clarity Coffee', website: 'claritycoffee.com' }, { peopleSearch: hunter,
+    siteRead: site({ personalEmail: 'jo@claritycoffee.com', personalSourceUrl: 'https://claritycoffee.com/about', people: [{ name: 'Jo Lee', title: 'Owner', sourceUrl: 'https://claritycoffee.com/about' }] }) });
+  ok('the site names the owner and publishes her address: a hit, and Hunter is never asked', c.result === 'hit' && c.from === 'website' && c.person.email === 'jo@claritycoffee.com' && hunterAsked === 0, { c, hunterAsked });
+  ok('  shaped like a contacts result, marked as from the website', c.out.via === 'site-first' && c.out.contacts[0].emailSource === 'website', c.out);
+  hunterAsked = 0;
+  c = await HF.classify({ brand: 'Clarity Coffee', website: 'claritycoffee.com' }, { peopleSearch: hunter,
+    siteRead: site({ personalEmail: 'mike@claritycoffee.com', people: [{ name: 'Jo Lee', title: 'Owner' }] }) });
+  ok('an address that is not the named owner\'s: Hunter is asked as before', c.result === 'hit' && c.from !== 'website' && hunterAsked === 1, { c, hunterAsked });
+  hunterAsked = 0;
+  c = await HF.classify({ brand: 'Clarity Coffee', website: 'claritycoffee.com' }, { peopleSearch: hunter,
+    siteRead: site({ personalEmail: 'jo@claritycoffee.com', people: [{ name: 'Jo Lee', title: 'Barista' }] }) });
+  ok('a barista on the site is not someone who says yes: Hunter is asked', hunterAsked === 1 && c.from !== 'website', { c, hunterAsked });
+  hunterAsked = 0;
+  c = await HF.classify({ brand: 'Clarity Coffee', website: 'claritycoffee.com' }, { peopleSearch: hunter,
+    siteRead: site({ personalEmail: 'jo@gmail.com', people: [{ name: 'Jo Lee', title: 'Owner' }] }) });
+  ok('an address off the business domain: Hunter is asked', hunterAsked === 1 && c.from !== 'website', { c, hunterAsked });
+  hunterAsked = 0;
+  c = await HF.classify({ brand: 'Clarity Coffee', website: 'claritycoffee.com' }, { peopleSearch: hunter,
+    siteRead: site({ personalEmail: 'jo@claritycoffee.com', corporate: true, people: [{ name: 'Jo Lee', title: 'Owner' }] }) });
+  ok('a corporate site: Hunter is asked', hunterAsked === 1 && c.from !== 'website', { c, hunterAsked });
+  hunterAsked = 0;
+  c = await HF.classify({ brand: 'Clarity Coffee', website: 'claritycoffee.com' }, { peopleSearch: hunter, siteRead: async () => { throw new Error('timeout'); } });
+  ok('a site that will not load: Hunter is asked', hunterAsked === 1 && c.result === 'hit', { c, hunterAsked });
+  process.env.SITE_FIRST_ON = 'off'; hunterAsked = 0;
+  c = await HF.classify({ brand: 'Clarity Coffee', website: 'claritycoffee.com' }, { peopleSearch: hunter,
+    siteRead: site({ personalEmail: 'jo@claritycoffee.com', people: [{ name: 'Jo Lee', title: 'Owner' }] }) });
+  ok('SITE_FIRST_ON=off asks Hunter first again', hunterAsked === 1 && c.from !== 'website', { c, hunterAsked });
+  delete process.env.SITE_FIRST_ON;
   console.log(`\n${N - F}/${N} passed`);
   process.exit(F ? 1 : 0);
 })();

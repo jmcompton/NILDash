@@ -2981,7 +2981,7 @@ async function _fillAthlete(pool, ctx, nightFaults) {
           out = { ..._hf.out, businessPhone: (place && place.phone) || null };
           // Counted as a cache read: nothing was searched and no model ran.
           meter = { cacheHits: 1, cacheMisses: 0, webSearches: 0, aiCalls: 0 };
-          say(`${cand.brand_name}: Hunter has ${_hf.person.name}${_hf.person.title ? ' (' + _hf.person.title + ')' : ''}; no search needed`);
+          say(`${cand.brand_name}: ${_hf.from === 'website' ? 'its own website names' : 'Hunter has'} ${_hf.person.name}${_hf.person.title ? ' (' + _hf.person.title + ')' : ''}; no search needed`);
         } else if (_hf && _hf.result === 'empty' && HF.SKIP_EMPTY()) {
           say(`${cand.brand_name}: skipped, Hunter knows no one and no address format at ${_hf.domain}`);
           tried.push({ brand: cand.brand_name, result: 'rejected', stage: 'hunter-first', reason: `Hunter has no people or address format for ${_hf.domain}`, lane: cand.lane, places: facts, risk: pre.risk });

@@ -75,6 +75,16 @@ async function classify({ brand, website }, deps) {
   // location. The ladder decides those, as before.
   const corp = deps.corporate ? deps.corporate(domain, brand) : null;
   if (corp) return { result: 'corporate', domain, why: corp };
+  // ── THE BUSINESS'S OWN WEBSITE FIRST (Dec 16 2026) ──────────────────────
+  // Reading the site is plain HTTP, free, and cached by domain. When the site
+  // names an owner, manager or marketing person AND publishes an address at
+  // its own domain that is that person's (nameMatch), that is the contact,
+  // and the Hunter search (a credit) is not spent. Anything less, and Hunter
+  // is asked exactly as before.
+  if (deps.siteRead && SITE_FIRST()) {
+    const hit = await siteHit({ brand, website, domain }, deps).catch(() => null);
+    if (hit) return hit;
+  }
   let h = null;
   try { h = await deps.peopleSearch(domain); } catch (e) { return { result: 'error', domain, why: e.message }; }
   if (h && h.fault) return { result: 'error', domain, why: h.fault.reason || h.fault.outcome };
@@ -101,6 +111,34 @@ async function classify({ brand, website }, deps) {
   return { result: 'hit', domain, pattern, person: contacts[0], out };
 }
 
+// SITE_FIRST_ON=off asks Hunter first again.
+const SITE_FIRST = () => !/^(0|false|off|no)$/i.test(String(process.env.SITE_FIRST_ON || 'true').trim());
+
+async function siteHit({ brand, website, domain }, deps) {
+  const se = await deps.siteRead(website);
+  if (!se || se.corporate) return null;
+  const email = String(se.personalEmail || '').trim().toLowerCase();
+  if (!email || !email.endsWith('@' + domain)) return null;
+  const NM = deps.nameMatch || require('./nameMatch').match;
+  const people = (Array.isArray(se.people) ? se.people : [])
+    .map((p) => ({ ...p, rank: rankOf(p && p.title) }))
+    .filter((p) => p && p.name && p.rank != null)
+    .filter((p) => (deps.titleOk ? deps.titleOk(p.title) : true))
+    .sort((a, b) => a.rank - b.rank);
+  const who = people.find((p) => { try { return NM(email, p.name, { brand, website }).ok; } catch (_) { return false; } });
+  if (!who) return null;
+  const contact = {
+    name: who.name, title: who.title || null, email,
+    emailSource: 'website', emailSourceUrl: se.personalSourceUrl || who.sourceUrl || null, emailScore: null,
+    source: 'website', sourceUrl: who.sourceUrl || se.personalSourceUrl || null,
+  };
+  return {
+    result: 'hit', domain, pattern: null, person: contact, from: 'website',
+    out: { contacts: [contact], genericInbox: se.roleEmail || null, businessPhone: null, approach: null, mapsUrl: null,
+      website: website || ('https://' + domain), cached: !!se.cached, via: 'site-first', siteEmail: se },
+  };
+}
+
 // The live dependency: Hunter's people search, cached per domain.
 function liveDeps() {
   const H = require('./hunterLookup');
@@ -108,6 +146,7 @@ function liveDeps() {
   const DM = require('./dealMix');
   return {
     peopleSearch: (domain) => H.findDomainEmails(domain, { people: true, withPattern: true }),
+    siteRead: (website) => require('./siteEmail').findSiteEmail(website),
     corporate: (domain, brand) => EF.corporateDomain(domain, brand, null),
     titleOk: (title) => DM.contactTitleOk(title, { owner: true }).ok || rankOf(title) === 4,
   };
@@ -120,4 +159,4 @@ const ON = () => !/^(0|false|off|no)$/i.test(String(process.env.HUNTER_FIRST_ON 
 // On (approved Dec 14 2026); HUNTER_FIRST_SKIP_EMPTY=off runs the ladder there.
 const SKIP_EMPTY = () => !/^(0|false|off|no)$/i.test(String(process.env.HUNTER_FIRST_SKIP_EMPTY || 'true').trim());
 
-module.exports = { SKIP_EMPTY, classify, liveDeps, rootDomainOf, isPlatform, rankOf, MIN_CONF, ON };
+module.exports = { SKIP_EMPTY, SITE_FIRST, siteHit, classify, liveDeps, rootDomainOf, isPlatform, rankOf, MIN_CONF, ON };
