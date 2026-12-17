@@ -25,14 +25,29 @@ const ok = (n, c, g) => { N++; if (c) console.log('  PASS  ' + n); else { F++; c
   await mk('3', 3, 'skipped', 'it is not Jo\'s address');
   await mk('4', 4, 'skipped', W);
   await P.query(`INSERT INTO outreach_queue (agent_id,athlete_id,slot,brand_key,brand_name,channel,state) VALUES ('z','a1',4,'other','Other','email','queued')`);
+  // A hand-approve account's draft: queued, the backup template, no angle.
+  await P.query(`ALTER TABLE outreach_logs ADD COLUMN IF NOT EXISTS source TEXT`).catch(() => {});
+  await P.query(`INSERT INTO outreach_logs (id,agent_id,athlete_id,brand_name,subject,body_html,status,sent_to_email,touch_no,source)
+    VALUES ('L5','z','a1','B5','NIL opportunity','<p>Hi Gene, I work with Cam on the NIL side and had an idea. Worth a quick conversation?</p>','draft','g@x.test',1,'nightly-queue')`);
+  await P.query(`INSERT INTO outreach_queue (agent_id,athlete_id,slot,brand_key,brand_name,contact_name,channel,state,outreach_log_id)
+    VALUES ('z','a1',5,'b5','B5','Gene Smith','email','queued','L5')`);
+  // A queued draft the writer did write: left alone.
+  await P.query(`INSERT INTO outreach_logs (id,agent_id,athlete_id,brand_name,subject,body_html,status,sent_to_email,touch_no,source,angle)
+    VALUES ('L6','z','a1','B6','s','<p>written</p>','draft','h@x.test',1,'nightly-queue','local-pride')`);
+  await P.query(`INSERT INTO outreach_queue (agent_id,athlete_id,slot,brand_key,brand_name,contact_name,channel,state,outreach_log_id)
+    VALUES ('z','a2',1,'b6','B6','Hal Smith','email','queued','L6')`);
   const deps = {
     athlete: async () => ({ name: 'Cam Kid', profile: { name: 'Cam Kid' }, data: {}, agent_name: 'Zane Hampton', agent_email: 'z@x.test' }),
     writePitch: async (ctx) => ({ message: `Hi ${ctx.business.greetFirstName},\n\nReal pitch for ${ctx.athlete.name}.`, angle: 'local-pride' }),
   };
   const dry = await RW.run(P, {}, deps);
-  ok('dry run counts 3 writer-less cards, changes nothing', dry.cards === 3 && (await P.query(`SELECT COUNT(*)::int n FROM outreach_queue WHERE state='queued'`)).rows[0].n === 1, dry);
+  ok('dry run counts 4 writer-less cards (3 skipped, 1 queued on a hand-approve account), changes nothing', dry.cards === 4 && (await P.query(`SELECT COUNT(*)::int n FROM outreach_queue WHERE state='queued'`)).rows[0].n === 3, dry);
   const r = await RW.run(P, { apply: true }, deps);
-  ok('two cards written again and queued', r.restored === 2, r);
+  ok('three cards written again (two put back on the queue, one already there)', r.restored === 3, r);
+  const l5 = (await P.query(`SELECT body_html, angle FROM outreach_logs WHERE id='L5'`)).rows[0];
+  ok('the hand-approve draft now has the writer\'s pitch', /Real pitch/.test(l5.body_html) && l5.angle === 'local-pride', l5);
+  const l6 = (await P.query(`SELECT body_html FROM outreach_logs WHERE id='L6'`)).rows[0];
+  ok('a draft the writer already wrote is not touched', l6.body_html === '<p>written</p>', l6);
   ok('the one whose slot was filled is left', r.kept.some((k) => /slot was filled/.test(k.why)), r.kept);
   const l1 = (await P.query(`SELECT body_html, angle, cadence_stopped_at FROM outreach_logs WHERE id='L1'`)).rows[0];
   ok('the draft has the writer\'s pitch and angle, and is no longer stopped', /Real pitch/.test(l1.body_html) && l1.angle === 'local-pride' && !l1.cadence_stopped_at, l1);

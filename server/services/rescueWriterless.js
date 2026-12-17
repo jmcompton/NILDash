@@ -20,11 +20,14 @@ async function run(pool, opts = {}, deps = {}) {
   const AS = require('./agentScript');
   const since = opts.since || new Date(Date.now() - 36 * 3600000);
   const rows = (await pool.query(
-    `SELECT q.id, q.agent_id, q.athlete_id, q.slot, q.brand_name, q.contact_name, q.business_category, q.outreach_log_id, q.lane
+    `SELECT q.id, q.state, q.agent_id, q.athlete_id, q.slot, q.brand_name, q.contact_name, q.business_category, q.outreach_log_id, q.lane
        FROM outreach_queue q JOIN outreach_logs l ON l.id = q.outreach_log_id
-      WHERE q.state = 'skipped' AND q.skip_source = 'auto-send' AND q.channel = 'email'
-        AND q.skip_reason LIKE 'it was written without the pitch writer%'
-        AND q.updated_at >= $1 AND ($2::text IS NULL OR q.agent_id = $2)
+      WHERE q.channel = 'email' AND q.updated_at >= $1 AND ($2::text IS NULL OR q.agent_id = $2)
+        AND ( (q.state = 'skipped' AND q.skip_source = 'auto-send' AND q.skip_reason LIKE 'it was written without the pitch writer%')
+              -- Dec 17 2026: the same drafts on an account that approves by
+              -- hand (MET) were never skipped; they sit queued with the
+              -- backup template's two lines, no angle, waiting for approval.
+              OR (q.state = 'queued' AND l.status = 'draft' AND COALESCE(l.angle, '') = '' AND l.source = 'nightly-queue') )
         AND l.sent_at IS NULL AND l.approved_at IS NULL
       ORDER BY q.agent_id, q.athlete_id, q.slot`, [since, opts.agentId || null])).rows;
   const out = { cards: rows.length, restored: 0, kept: [] };
@@ -52,7 +55,7 @@ async function run(pool, opts = {}, deps = {}) {
     const greet = PW.firstNameOf(r.contact_name || '') || null;
     if (!greet) { out.kept.push({ brand: r.brand_name, why: 'no first name to greet' }); continue; }
     // The slot is still free (nothing queued in it since).
-    const taken = (await pool.query(`SELECT 1 FROM outreach_queue WHERE athlete_id = $1 AND slot = $2 AND state = 'queued' AND id <> $3 LIMIT 1`,
+    const taken = r.state === 'queued' ? 0 : (await pool.query(`SELECT 1 FROM outreach_queue WHERE athlete_id = $1 AND slot = $2 AND state = 'queued' AND id <> $3 LIMIT 1`,
       [r.athlete_id, r.slot, r.id])).rows.length;
     if (taken) { out.kept.push({ brand: r.brand_name, why: 'the slot was filled since' }); continue; }
     if (!opts.apply) { out.restored++; continue; }
