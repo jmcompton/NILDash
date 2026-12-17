@@ -3053,6 +3053,17 @@ async function _fillAthlete(pool, ctx, nightFaults) {
           tried.push({ brand: cand.brand_name, result: 'skipped', stage: 'one-athlete', reason: 'already pitched from this agent for ' + _other, lane: cand.lane, places: facts, risk: pre.risk });
           continue;
         } }
+      // ── A DEAD END IS NOT TRIED AGAIN FOR 90 DAYS (services/deadEnds) ──────
+      const _isLocal = !cand.lane || cand.lane === 'local' || cand.lane === 'hometown';
+      const _deKey = { brand: cand.brand_name, website: (place && place.website) || cand.website || null, region: cand.region || region || '' };
+      if (_isLocal && !cand.agentTarget && !_request && !cand._fromCache) {
+        const _de = await require('../services/deadEnds').check(pool, _deKey);
+        if (_de) {
+          say(`${cand.brand_name}: skipped, ${_de}`);
+          tried.push({ brand: cand.brand_name, result: 'skipped', stage: 'dead-end', reason: _de, lane: cand.lane, places: facts, risk: pre.risk });
+          continue;
+        }
+      }
       if (cand._verifyTry) {
         // Retried: claimed on its first try tonight.
       // A brand the agent asked for by name is tried again when they ask again.
@@ -3069,6 +3080,7 @@ async function _fillAthlete(pool, ctx, nightFaults) {
       // address there IS the contact: the ladder below never runs for it.
       // Everything after (address checks, the finder's verification, the
       // writer) runs on it exactly as on a ladder result.
+      let _hf_last = null;
       if (HF.ON() && (!proLane || !AI_CONTACT_SEARCH())) {
         let _hf = null;
         try {
@@ -3077,15 +3089,17 @@ async function _fillAthlete(pool, ctx, nightFaults) {
           // partnerships and marketing people are who is wanted there.
           const _deps = proLane ? { ...HF.liveDeps(), corporate: () => null } : HF.liveDeps();
           _hf = await HF.classify({ brand: cand.brand_name, website: _pw.website || null }, _deps);
-        } catch (e) { _hf = null; say(`${cand.brand_name}: Hunter-first check failed (${e.message}); searching as before`); }
+        } catch (e) { _hf = { result: 'error' }; say(`${cand.brand_name}: Hunter-first check failed (${e.message}); searching as before`); }
+        _hf_last = _hf;
         if (_hf && _hf.result === 'hit') {
           out = { ..._hf.out, businessPhone: (place && place.phone) || null };
           // Counted as a cache read: nothing was searched and no model ran.
           meter = { cacheHits: 1, cacheMisses: 0, webSearches: 0, aiCalls: 0 };
-          say(`${cand.brand_name}: ${_hf.from === 'website' ? 'its own website names' : 'Hunter has'} ${_hf.person.name}${_hf.person.title ? ' (' + _hf.person.title + ')' : ''}; no search needed`);
+          say(`${cand.brand_name}: ${_hf.from === 'website' ? 'its own website names' : _hf.from === 'website-finder' ? 'its website names, and Hunter found the email of,' : 'Hunter has'} ${_hf.person.name}${_hf.person.title ? ' (' + _hf.person.title + ')' : ''}; no search needed`);
         } else if (_hf && _hf.result === 'empty' && HF.SKIP_EMPTY()) {
           say(`${cand.brand_name}: skipped, Hunter knows no one and no address format at ${_hf.domain}`);
           tried.push({ brand: cand.brand_name, result: 'rejected', stage: 'hunter-first', reason: `Hunter has no people or address format for ${_hf.domain}`, lane: cand.lane, places: facts, risk: pre.risk });
+          if (_isLocal) await require('../services/deadEnds').record(pool, _deKey, 'no one on its website or Hunter');
           continue;
         }
       }
@@ -3096,6 +3110,7 @@ async function _fillAthlete(pool, ctx, nightFaults) {
         say(`${cand.brand_name}: passed over, no named contact on its website or Hunter`);
         tried.push({ brand: cand.brand_name, result: 'rejected', stage: 'contacts',
           reason: 'no named contact on the business website or Hunter', lane: cand.lane, places: facts, risk: pre.risk });
+        if (_isLocal && !(_hf_last && _hf_last.result === 'error')) await require('../services/deadEnds').record(pool, _deKey, 'no named contact on its website or Hunter');
         continue;
       }
       if (!out) say(`looking up ${cand.brand_name}…`);

@@ -81,9 +81,38 @@ async function classify({ brand, website }, deps) {
   // its own domain that is that person's (nameMatch), that is the contact,
   // and the Hunter search (a credit) is not spent. Anything less, and Hunter
   // is asked exactly as before.
+  let _se = null;
   if (deps.siteRead && SITE_FIRST()) {
-    const hit = await siteHit({ brand, website, domain }, deps).catch(() => null);
+    const hit = await siteHit({ brand, website, domain }, { ...deps, keep: (se) => { _se = se; } }).catch(() => null);
     if (hit) return hit;
+  }
+  // ── THE WEBSITE NAMES THE OWNER, HUNTER FINDS THEIR EMAIL (Dec 17 2026) ──
+  // JohnMark: get Hunter's hit rate up and spend fewer credits. A Domain
+  // Search only knows people Hunter has already seen at a small business's
+  // domain (38% of ours had anyone). Hunter's Email Finder takes a name and
+  // the domain and builds and verifies the address itself, and costs nothing
+  // when it finds nothing. So when the business's own site names its owner,
+  // manager or marketing person, that person is looked up by name first.
+  if (_se && !_se.corporate && deps.findEmail && SITE_FINDER()) {
+    const named = sitePeople(_se, deps).filter((p) => p.first && p.last);
+    for (const p of named.slice(0, 2)) {
+      let r = null;
+      try { r = await deps.findEmail(p.first, p.last, domain); } catch (_) { r = null; }
+      if (!r || r.fault || r.budget) break;               // Hunter unavailable or over budget: no more finder calls
+      const email = String(r.email || '').toLowerCase();
+      if (!email || !email.endsWith('@' + domain)) continue;
+      if (r.hunterStatus === 'invalid' || (r.score != null && r.score < FINDER_MIN_SCORE)) continue;
+      const contact = {
+        name: p.name, title: p.title || null, email,
+        emailSource: 'hunter', emailSourceUrl: r.sourceUrl || null, emailScore: r.score,
+        source: 'website', sources: ['website', 'hunter'], sourceUrl: p.sourceUrl || _se.personalSourceUrl || null,
+      };
+      return {
+        result: 'hit', domain, pattern: null, person: contact, from: 'website-finder',
+        out: { contacts: [contact], genericInbox: _se.roleEmail || null, businessPhone: null, approach: null, mapsUrl: null,
+          website: website || ('https://' + domain), cached: !!r.cached, via: 'site-finder', siteEmail: _se },
+      };
+    }
   }
   let h = null;
   try { h = await deps.peopleSearch(domain); } catch (e) { return { result: 'error', domain, why: e.message }; }
@@ -128,17 +157,32 @@ async function classify({ brand, website }, deps) {
 // SITE_FIRST_ON=off asks Hunter first again.
 const SITE_FIRST = () => !/^(0|false|off|no)$/i.test(String(process.env.SITE_FIRST_ON || 'true').trim());
 
+// The Email Finder's floor: Hunter's own confidence score (0-100).
+const FINDER_MIN_SCORE = parseInt(process.env.SITE_FINDER_MIN_SCORE, 10) || 70;
+// SITE_FINDER_ON=off: no Email Finder on a name read from the website.
+const SITE_FINDER = () => !/^(0|false|off|no)$/i.test(String(process.env.SITE_FINDER_ON || 'true').trim());
+
+// Who the site names that can say yes, best first, with first and last name.
+function sitePeople(se, deps) {
+  return (Array.isArray(se && se.people) ? se.people : [])
+    .map((p) => ({ ...p, rank: rankOf(p && p.title) }))
+    .filter((p) => p && p.name && p.rank != null)
+    .filter((p) => (deps.titleOk ? deps.titleOk(p.title) : true))
+    .sort((a, b) => a.rank - b.rank)
+    .map((p) => {
+      const parts = String(p.name).replace(/\b(dr|mr|mrs|ms)\.?\s+/ig, '').trim().split(/\s+/).filter((w) => /^[A-Za-z][A-Za-z'.-]*$/.test(w));
+      return { ...p, first: parts.length >= 2 ? parts[0] : null, last: parts.length >= 2 ? parts[parts.length - 1].replace(/[.,]$/, '') : null };
+    });
+}
+
 async function siteHit({ brand, website, domain }, deps) {
   const se = await deps.siteRead(website);
+  if (deps.keep) deps.keep(se);
   if (!se || se.corporate) return null;
   const email = String(se.personalEmail || '').trim().toLowerCase();
   if (!email || !email.endsWith('@' + domain)) return null;
   const NM = deps.nameMatch || require('./nameMatch').match;
-  const people = (Array.isArray(se.people) ? se.people : [])
-    .map((p) => ({ ...p, rank: rankOf(p && p.title) }))
-    .filter((p) => p && p.name && p.rank != null)
-    .filter((p) => (deps.titleOk ? deps.titleOk(p.title) : true))
-    .sort((a, b) => a.rank - b.rank);
+  const people = sitePeople(se, deps);
   const who = people.find((p) => { try { return NM(email, p.name, { brand, website }).ok; } catch (_) { return false; } });
   if (!who) return null;
   const contact = {
@@ -160,6 +204,7 @@ function liveDeps() {
   const DM = require('./dealMix');
   return {
     peopleSearch: (domain) => H.findDomainEmails(domain, { people: true, withPattern: true }),
+    findEmail: (first, last, domain) => H.findEmail(first, last, domain),
     siteRead: (website) => require('./siteEmail').findSiteEmail(website),
     corporate: (domain, brand) => EF.corporateDomain(domain, brand, null),
     titleOk: (title) => DM.contactTitleOk(title, { owner: true }).ok || rankOf(title) === 4,
@@ -173,4 +218,4 @@ const ON = () => !/^(0|false|off|no)$/i.test(String(process.env.HUNTER_FIRST_ON 
 // On (approved Dec 14 2026); HUNTER_FIRST_SKIP_EMPTY=off runs the ladder there.
 const SKIP_EMPTY = () => !/^(0|false|off|no)$/i.test(String(process.env.HUNTER_FIRST_SKIP_EMPTY || 'true').trim());
 
-module.exports = { SKIP_EMPTY, SITE_FIRST, siteHit, classify, liveDeps, rootDomainOf, isPlatform, rankOf, MIN_CONF, ON };
+module.exports = { SKIP_EMPTY, SITE_FIRST, SITE_FINDER, FINDER_MIN_SCORE, sitePeople, siteHit, classify, liveDeps, rootDomainOf, isPlatform, rankOf, MIN_CONF, ON };

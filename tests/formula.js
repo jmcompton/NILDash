@@ -70,6 +70,34 @@ const ok = (n, c, g) => { T++; if (c) OUT.push('PASS ' + n); else { F++; OUT.pus
   ok('hometown businesses go on the slate early', /hometown business\(es\) on the slate/.test(J));
   ok('a brand seat tries the brand library first', /name === 'national' && mixSeats\(\)\.national > 0\) got = await libraryFallback\(\{ early: true \}\)/.test(J));
 
+  // ── 5. THE WEBSITE NAMES THE OWNER, HUNTER'S EMAIL FINDER FINDS THEM ─────
+  const HF = require(REPO + 'server/services/hunterFirst.js');
+  const calls = { finder: [], domain: 0 };
+  const site = { people: [{ name: 'Dana Reed', title: 'Owner', sourceUrl: 'https://wacocafe.com/about' }], personalEmail: null, roleEmail: 'info@wacocafe.com' };
+  const deps = (finder) => ({ siteRead: async () => site, findEmail: async (f, l, d) => { calls.finder.push(`${f} ${l} @ ${d}`); return finder; },
+    peopleSearch: async () => { calls.domain++; return { emails: [], pattern: null }; }, titleOk: () => true });
+  const r1 = await HF.classify({ brand: 'Waco Cafe', website: 'https://wacocafe.com' }, deps({ email: 'dana@wacocafe.com', score: 91, hunterStatus: 'valid' }));
+  ok('site names the owner: Hunter Email Finder asked by name, a hit', r1.result === 'hit' && r1.from === 'website-finder' && r1.person.email === 'dana@wacocafe.com' && calls.finder[0] === 'Dana Reed @ wacocafe.com', r1);
+  ok('  no Domain Search spent', calls.domain === 0);
+  ok('  the name is greetable (from the site)', r1.person.sources.includes('website'));
+  calls.finder.length = 0;
+  const r2 = await HF.classify({ brand: 'Waco Cafe', website: 'https://wacocafe.com' }, deps({ email: null }));
+  ok('finder finds nothing: Domain Search next, then empty', r2.result === 'empty' && calls.finder.length === 1 && calls.domain === 1, r2);
+  const r3 = await HF.classify({ brand: 'Waco Cafe', website: 'https://wacocafe.com' }, deps({ email: 'dana@wacocafe.com', score: 40 }));
+  ok('a low Hunter score is not a hit', r3.result !== 'hit', r3);
+  const r4 = await HF.classify({ brand: 'Waco Cafe', website: 'https://wacocafe.com' }, deps({ email: null, budget: true }));
+  ok('Hunter over budget: stop asking the finder', r4.result !== 'hit');
+
+  // ── 6. DEAD ENDS FOR 90 DAYS ───────────────────────────────────────────────
+  const DE = require(REPO + 'server/services/deadEnds.js');
+  ok('dead end keyed by domain', DE.keyOf({ brand: 'X', website: 'https://www.joespizza.com/menu' }) === 'd:joespizza.com');
+  ok('  by name and town without a site', DE.keyOf({ brand: "Joe's Pizza", website: 'https://facebook.com/joes', region: 'Waco, TX' }) === 'n:joe s pizza|waco tx');
+  await DE.record(pool, { brand: 'Joe', website: 'joespizza.com' }, 'nobody');
+  ok('a recorded dead end is skipped', /dead end since/.test(await DE.check(pool, { brand: 'Joe', website: 'https://joespizza.com' }) || ''));
+  await pool.query(`UPDATE business_dead_ends SET at = NOW() - INTERVAL '91 days'`);
+  ok('  and tried again after 90 days', (await DE.check(pool, { brand: 'Joe', website: 'joespizza.com' })) === null);
+  ok('the fill checks and records dead ends', /deadEnds'\)\.check\(pool, _deKey\)/.test(J) && (J.match(/deadEnds'\)\.record\(pool, _deKey/g) || []).length === 2);
+
   await pool.end();
   console.log(OUT.join('\n'));
   console.log(`\n${T - F}/${T} passed`);
