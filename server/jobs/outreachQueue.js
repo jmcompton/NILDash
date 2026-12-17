@@ -3280,8 +3280,14 @@ async function _fillAthlete(pool, ctx, nightFaults) {
       // result 'no_name' so the morning can read the rate.
       if (NAME_REQUIRED && !Q.greetNameOf(ladder)) {
         let found = null;
-        // NO AI WEB SEARCH (Dec 17 2026): no named person, no pitch.
-        if (!AI_CONTACT_SEARCH()) found = null;
+        // NO AI WEB SEARCH (Dec 17 2026): no named person, no pitch, with one
+        // exception: Hunter named someone at this business (hunter-first) but
+        // no page of the business's own published them, so the guard will not
+        // greet them yet. Two short searches confirm or refuse that name: about
+        // a tenth of a cent each, a few hundred a night at most, and inside the
+        // night's AI ceiling. It was running this search for every business
+        // the ladder touched (3,003 calls in one night) that cost the money.
+        if (!AI_CONTACT_SEARCH() && !(out && out.via === 'hunter-first')) found = null;
         else try {
           found = await finalNameFor(cand.brand_name, cand.region || region || (facts && facts.city) || '', { agentId, athleteId, say, order: proLane ? PL.PRO_QUERY_ORDER : null });
           _sw.lap('ownerSearch');

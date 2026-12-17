@@ -25,7 +25,7 @@ const ok = (n, c, g) => { N++; if (c) console.log('  PASS  ' + n); else { F++; c
   ok('the contact ladder is off unless AI_CONTACT_SEARCH_ON says on', /AI_CONTACT_SEARCH_ON \|\| 'off'/.test(job));
   ok('  no contact on the website or Hunter: passed over before the ladder runs',
     /if \(!out && !AI_CONTACT_SEARCH\(\) && !cand\._fromCache\) \{[\s\S]{0,500}continue;\s*\}\s*if \(!out\) say\(`looking up/.test(job));
-  ok('  the late owner-name search is off with it', /if \(!AI_CONTACT_SEARCH\(\)\) found = null;\s*else try \{\s*found = await finalNameFor/.test(job));
+  ok('  the late owner-name search is off with it, except to confirm a name Hunter gave', /if \(!AI_CONTACT_SEARCH\(\) && !\(out && out\.via === 'hunter-first'\)\) found = null;\s*else try \{\s*found = await finalNameFor/.test(job));
   ok('  a social or national brand asks Hunter on its own domain, not a web search',
     /else if \(NAME_REQUIRED && !AI_CONTACT_SEARCH\(\)\) \{[\s\S]{0,400}HF\.classify\(/.test(job));
   ok('the discovery scan stops at the ceiling too', /const _ncD = ctx\.nightCapOff \? null : await NightCap\.over\(pool\);\s*if \(_ncD\)/.test(job));
