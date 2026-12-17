@@ -70,11 +70,16 @@ async function buildBatch(pool, agentId, opts = {}) {
 }
 async function _buildBatch(pool, agentId, opts = {}) {
   const guard = await sendGuard.status(pool, agentId, opts);
-  if (guard.blocked) {
+  // THE ACCOUNT'S ROOM IS EVERY MAILBOX'S (services/teamRoom, Dec 16 2026):
+  // with teammates sending from their own email, the owner's limit is one of
+  // several. With no teammate mailbox this is the owner's remaining, as before.
+  const R = await require('./teamRoom').room(pool, agentId, opts);
+  const teamTotal = await R.total();
+  if (guard.blocked && teamTotal < 1) {
     return { batch: [], budget: guard, blocked: true,
       note: `sending is stopped for today: ${guard.blockedReason}` };
   }
-  if (guard.remaining < 1) {
+  if (teamTotal < 1) {
     return { batch: [], budget: guard, blocked: false,
       note: `tonight's ${guard.cap}-email ceiling is already used up` };
   }
@@ -93,7 +98,7 @@ async function _buildBatch(pool, agentId, opts = {}) {
 
   const alloc = require('./closerAllocator');
   const signals = await alloc.gatherSignals(pool, agentId, opts);
-  const plan = alloc.allocate(signals, guard.remaining, opts);
+  const plan = alloc.allocate(signals, teamTotal, opts);
   if (!plan.picks.length) {
     return { batch: [], budget: guard, blocked: false, plan,
       note: plan.note || 'nothing to allocate tonight' };
@@ -183,7 +188,7 @@ async function _buildBatch(pool, agentId, opts = {}) {
     if (!cap) continue;
     const used = perAthlete.get(d.athlete_id) || 0;
     if (used >= cap.count) continue;                       // athlete's allocation is full
-    if (batch.length >= guard.remaining) break;            // the agent's ceiling
+    if (batch.length >= teamTotal) break;                  // the account's ceiling
     const addr = suppression.normalize(d.to_email);
     if (!addr) {
       // Says WHICH kind of nothing this is. "No email address on file" read as a
@@ -197,6 +202,8 @@ async function _buildBatch(pool, agentId, opts = {}) {
       dropped.push({ id: d.id, brand: d.brand_name, why: 'that address bounced before' });
       continue;
     }
+    // The mailbox this athlete sends from has room left today, or it waits.
+    if (!(await R.take(d.athlete_id))) continue;
     perAthlete.set(d.athlete_id, used + 1);
     batch.push({
       id: d.id, athleteId: d.athlete_id, athleteName: d.athlete_name,
@@ -404,14 +411,25 @@ async function approveBatch(pool, agentId, opts = {}) {
   const athleteId = opts.athleteId ? String(opts.athleteId) : null;
 
   const guard = await sendGuard.status(pool, agentId, opts);
-  if (guard.blocked) return { approved: 0, scheduled: 0, blocked: true, note: guard.blockedReason };
+  const R = await require('./teamRoom').room(pool, agentId, opts);
+  const teamTotal = await R.total();
+  if (guard.blocked && teamTotal < 1) return { approved: 0, scheduled: 0, blocked: true, note: guard.blockedReason };
   // REQUIRED BEFORE THE FIRST SEND: the agent's own business address
   // (services/canSpam.senderAddress). Refused up front, with the reason.
   const sa = await require('./canSpam').senderAddress(pool, agentId);
   if (!sa.ok) return { approved: 0, scheduled: 0, blocked: true, needsBusinessAddress: sa.code === 'NEEDS_BUSINESS_ADDRESS', note: sa.why };
 
   // Never approve more than the ceiling allows, even if the client posts more.
-  const allowed = ids.slice(0, guard.remaining);
+  // Each email is counted against the mailbox it will leave from
+  // (services/teamRoom): a teammate's athletes use the teammate's limit.
+  let allowed = ids.slice(0, teamTotal);
+  if (opts.perMailbox !== false && allowed.length) {
+    const who = new Map((await pool.query(`SELECT id, athlete_id FROM outreach_logs WHERE id = ANY($1::text[])`, [allowed])
+      .catch(() => ({ rows: [] }))).rows.map((r) => [String(r.id), r.athlete_id]));
+    const kept = [];
+    for (const id of allowed) if (!who.has(id) || await R.take(who.get(id))) kept.push(id);
+    allowed = kept;
+  }
   const overflow = ids.length - allowed.length;
 
   const rows = (await pool.query(
@@ -1044,10 +1062,12 @@ async function releaseDue(pool, opts = {}) {
     if (blockedAgents.has(sk)) { out.held++; continue; }
     // NOT THIS AGENT'S TURN YET. Not a hold and nothing is written: the email
     // is simply next in line behind the one this agent just sent.
-    if ((attempts.get(log.agent_id) || 0) >= perAgent) { out.waiting++; continue; }
+    // PACED PER MAILBOX (Dec 16 2026): a team's mailboxes each keep their
+    // own gap, so four teammates send side by side instead of in one line.
+    if ((attempts.get(sk) || 0) >= perAgent) { out.waiting++; continue; }
     if (agentReady) {
-      if (!readiness.has(log.agent_id)) readiness.set(log.agent_id, !!(await agentReady(log.agent_id, now)));
-      if (!readiness.get(log.agent_id)) { out.waiting++; continue; }
+      if (!readiness.has(sk)) readiness.set(sk, !!(await agentReady(sk, now)));
+      if (!readiness.get(sk)) { out.waiting++; continue; }
     }
 
     // Late guards. All three can have become true since approval: the recipient
@@ -1222,7 +1242,7 @@ async function releaseDue(pool, opts = {}) {
       continue;
     }
 
-    attempts.set(log.agent_id, (attempts.get(log.agent_id) || 0) + 1);
+    attempts.set(sk, (attempts.get(sk) || 0) + 1);
     const attempt = await sendGuard.sendWithRetry(() => sendFn(log), {
       sleep: opts.sleep, rnd: opts.rnd,
       onQuota: async (c) => {
@@ -1235,7 +1255,7 @@ async function releaseDue(pool, opts = {}) {
       },
       onRetry: (r) => console.log(`[closer] ${log.id} rate-limited, waiting ${r.waitMs}ms (attempt ${r.attempt})`),
     });
-    if (onAttempt) { try { await onAttempt(log.agent_id, now); } catch (_) { /* pacing is advisory */ } }
+    if (onAttempt) { try { await onAttempt(sk, now); } catch (_) { /* pacing is advisory */ } }
 
     if (attempt.ok) {
       const r = attempt.result || {};

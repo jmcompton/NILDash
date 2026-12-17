@@ -54,6 +54,13 @@ async function ensureTable(pool) {
     )`).catch((e) => console.error('[sendGuard] ensureTable:', e.message));
 }
 
+const WARM = [[7, 20], [14, 35]];
+function warmCap(connectedAt, now = Date.now()) {
+  const days = (now - new Date(connectedAt).getTime()) / 86400000;
+  for (const [d, n] of WARM) if (days < d) return n;
+  return Infinity;
+}
+
 async function capFor(pool, agentId) {
   try {
     // A TEAMMATE'S MAILBOX (services/teamSender) is counted on its own, under
@@ -64,7 +71,17 @@ async function capFor(pool, agentId) {
         WHERE u.id = $1`, [agentId]);
     const row = r.rows[0] || {};
     const own = Number(row.daily_email_cap), theirs = Number(row.owner_cap);
-    const cap = Number.isFinite(own) && own > 0 ? own : (Number.isFinite(theirs) && theirs > 0 ? theirs : NaN);
+    let cap = Number.isFinite(own) && own > 0 ? own : (Number.isFinite(theirs) && theirs > 0 ? theirs : NaN);
+    // ── A NEW TEAMMATE MAILBOX STARTS SLOW (Dec 16 2026) ──────────────────
+    // A mailbox that has never sent cold email and goes straight to 60 a day
+    // is what spam filters flag. A teammate with no limit of their own takes
+    // the owner's, warmed up: 20 a day the first week, 35 the second, then
+    // the full limit. Counted from when they connected their email.
+    if (!(Number.isFinite(own) && own > 0) && Number.isFinite(cap)) {
+      const w = await pool.query(`SELECT MIN(created_at) AS t FROM email_accounts WHERE member_id = $1`, [agentId]).catch(() => ({ rows: [] }));
+      const t = w.rows[0] && w.rows[0].t;
+      if (t) cap = Math.min(cap, warmCap(new Date(t)));
+    }
     return {
       cap: Number.isFinite(cap) && cap > 0 ? cap : DEFAULT_DAILY_CAP,
       tz: row.report_tz || row.owner_tz || DEFAULT_TZ,
@@ -291,6 +308,7 @@ async function sendWithRetry(fn, opts = {}) {
 }
 
 module.exports = {
+  warmCap,
   ensureTable, status, reserve, release, blockForDay, capFor,
   classifyError, retryAfterOf, backoffMs, sendWithRetry, localDate,
   DEFAULT_DAILY_CAP, DEFAULT_TZ, MAX_ATTEMPTS, MAX_BACKOFF_MS,

@@ -1682,6 +1682,11 @@
       "total": 38,
       "fault": null
     },
+    "teamroom.js": {
+      "failed": 0,
+      "total": 14,
+      "fault": null
+    },
     "teamscan.js": {
       "failed": 0,
       "total": 64,

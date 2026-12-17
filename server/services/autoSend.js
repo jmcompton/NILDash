@@ -340,6 +340,26 @@ async function stagger(pool, ids, nowMs, deps = {}) {
   return times;
 }
 
+// EACH MAILBOX ITS OWN SPREAD (Dec 16 2026). A team account's emails leave
+// from several mailboxes (services/teamSender); each mailbox gets its own
+// 3-to-8-minute spread from now, so four teammates send side by side rather
+// than one long line. One mailbox: the same single spread as before.
+async function staggerByMailbox(pool, agentId, ids, nowMs, deps = {}) {
+  if (!ids.length) return [];
+  const R = await require('./teamRoom').room(pool, agentId, {}, deps.teamRoom || {});
+  const ath = new Map((await pool.query(`SELECT id, athlete_id FROM outreach_logs WHERE id = ANY($1::text[])`, [ids])
+    .catch(() => ({ rows: [] }))).rows.map((r) => [String(r.id), r.athlete_id]));
+  const groups = new Map();
+  for (const id of ids) {
+    const sk = await R.keyOf(ath.get(String(id)));
+    if (!groups.has(sk)) groups.set(sk, []);
+    groups.get(sk).push(id);
+  }
+  const all = [];
+  for (const g of groups.values()) all.push(...await stagger(pool, g, nowMs, deps));
+  return all;
+}
+
 // ── HELD MEANS SKIPPED, WITH THE REASON (Dec 14 2026) ───────────────────────
 // On an automatic account nobody comes back to a held pitch: it sat in the
 // account and the athlete stayed a slot short. So whatever the morning could
@@ -493,22 +513,22 @@ async function followUpPass(pool, agentId, Closer, nowMs, deps = {}) {
   // and the pitches it just approved are spread over the morning, not sent: so
   // the follow-ups were approved past the limit (Zane 104 for a limit of 60).
   // Follow-ups get only the room the limit leaves after everything approved.
-  let room = ok.length;
-  if (deps.room != null) room = Number(deps.room);
+  // MAILBOX BY MAILBOX (services/teamRoom, Dec 16 2026): on a team account
+  // each follow-up uses the room of the mailbox it leaves from (the athlete's
+  // teammate, or the owner). With one mailbox this is the owner's room as
+  // before. Only what the send loop will actually pick up today is charged
+  // (scheduled, not stopped, due within the day): a row pulled back or parked
+  // days out starved the follow-ups (Zane, 16 approved, 7 parked, Dec 16).
+  if (deps.room != null) ok.splice(Math.max(0, Number(deps.room)));
   else if (!deps.approveBatch) {
-    const st = await require('./sendGuard').status(pool, agentId);
-    const pending = Number((await pool.query(
-      // Only what the send loop will actually pick up today counts against
-      // the room (closer.releaseDue: scheduled, not stopped, due within the
-      // day). A row pulled back, stopped or parked days out is not sending
-      // today, and counting it starved the follow-ups:
-      // Zane had 16 approved, 7 of them parked, and 0 follow-ups went (Dec 16).
-      `SELECT COUNT(*)::int AS n FROM outreach_logs WHERE agent_id = $1 AND status = 'approved' AND sent_at IS NULL
-          AND cadence_stopped_at IS NULL AND scheduled_send_at IS NOT NULL
-          AND scheduled_send_at < NOW() + INTERVAL '18 hours'`, [agentId])).rows[0].n) || 0;
-    room = Math.max(0, Number(st.remaining || 0) - pending);
+    const TR = require('./teamRoom');
+    const R = await TR.room(pool, agentId, {}, deps.teamRoom || {});
+    await R.total();
+    for (const a of (deps.pendingToday ? await deps.pendingToday() : await TR.pendingToday(pool, agentId))) await R.charge(a);
+    const kept = [];
+    for (const r of ok) if (await R.take(r.athlete_id)) kept.push(r);
+    ok.splice(0, ok.length, ...kept);
   }
-  ok.splice(Math.max(0, room));
   out.left = rows.length - out.stops.length - ok.length;
   if (!ok.length) return out;
   out.offered = ok.length;
@@ -564,7 +584,7 @@ async function runAgent(pool, agent, { date, deps = {} } = {}) {
       // One spread for the whole morning: the pitches first, the follow-ups
       // after them, 3 to 8 minutes apart.
       const order = P.list.map((x) => x.id).concat(F.list.map((x) => x.id));
-      try { await (deps.stagger ? deps.stagger(order) : stagger(pool, order, nowMs)); }
+      try { await (deps.stagger ? deps.stagger(order) : staggerByMailbox(pool, agent.id, order, nowMs)); }
       catch (e) { console.error('[auto-send] stagger failed, sending at the queue pace:', e.message); }
       try { require('../jobs/closerRelease').kick(); } catch (_) { /* the release tick will find them */ }
     }
@@ -790,5 +810,5 @@ async function homeLine(pool, agentId) {
     return { on: true, at: `${((Math.floor(e / 60) + 11) % 12) + 1}:${String(e % 60).padStart(2, '0')} ${e < 720 ? 'am' : 'pm'} Eastern` };
   } catch (_) { return { on: false }; }
 }
-module.exports = { homeLine, followUpPass, dueFollowUps, pitchPass, skipLeftovers, reachStatusOf, rerun, setPilot, ELIGIBLE, staggerTimes, stagger, ON, SEND_AT, ensureTables, status, set, missingFor, noteFor, runAgent, notes, statusOf, tick, start, central,
+module.exports = { homeLine, followUpPass, dueFollowUps, pitchPass, skipLeftovers, reachStatusOf, rerun, setPilot, ELIGIBLE, staggerTimes, stagger, staggerByMailbox, ON, SEND_AT, ensureTables, status, set, missingFor, noteFor, runAgent, notes, statusOf, tick, start, central,
   tokenFor, offerUrl, offUrlFor, byToken, page, NOTE_AFTER_MS, inviteFor, inviteList, invite };
