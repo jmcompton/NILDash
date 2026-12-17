@@ -98,11 +98,25 @@ async function classify({ brand, website }, deps) {
     .sort((a, b) => a.rank - b.rank || (b.confidence || 0) - (a.confidence || 0));
   const pattern = (h && h.pattern) || null;
   if (!people.length) return { result: pattern ? 'pattern' : 'empty', domain, pattern, seen: emails.length };
-  const contacts = people.map((p) => ({
-    name: p.name, title: p.position || null, email: String(p.email).toLowerCase(),
-    emailSource: 'hunter', emailSourceUrl: p.sourceUrl || null, emailScore: p.confidence || null,
-    source: 'hunter', sourceUrl: p.sourceUrl || null,
-  }));
+  // ── PUBLISHED ON THE BUSINESS'S OWN SITE (Dec 17 2026) ──────────────────
+  // Hunter lists the pages it saw each address on. One on the business's own
+  // domain means the business published this person and this address there:
+  // the same evidence as reading the site ourselves, so the greeting guard
+  // may open with their name ('site' is a greetable source). Without it, a
+  // Hunter name alone is not greeted (greetingGuard.weakSourceOnly), and
+  // until now every such contact went on to an AI owner-name search.
+  const onDomain = (p) => [p.sourceUrl, ...(Array.isArray(p.sourceUrls) ? p.sourceUrls : [])].some((u) => {
+    try { const h = new URL(String(u)).hostname.toLowerCase().replace(/^www\./, ''); return h === domain || h.endsWith('.' + domain); } catch (_) { return false; }
+  });
+  const contacts = people.map((p) => {
+    const pub = onDomain(p);
+    return {
+      name: p.name, title: p.position || null, email: String(p.email).toLowerCase(),
+      emailSource: 'hunter', emailSourceUrl: p.sourceUrl || null, emailScore: p.confidence || null,
+      source: pub ? 'site' : 'hunter', sources: pub ? ['site', 'hunter'] : ['hunter'], sourceUrl: p.sourceUrl || null,
+      ...(pub ? { emailKind: 'published' } : {}),
+    };
+  });
   const out = {
     contacts, genericInbox: null, businessPhone: null, approach: null, mapsUrl: null,
     website: website || ('https://' + domain), cached: !!(h && h.cached), via: 'hunter-first',

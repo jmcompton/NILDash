@@ -65,6 +65,17 @@ const dep = (h) => ({ peopleSearch: async () => h });
     siteRead: site({ personalEmail: 'jo@claritycoffee.com', people: [{ name: 'Jo Lee', title: 'Owner' }] }) });
   ok('SITE_FIRST_ON=off asks Hunter first again', hunterAsked === 1 && c.from !== 'website', { c, hunterAsked });
   delete process.env.SITE_FIRST_ON;
+  // ── PUBLISHED ON THE BUSINESS'S OWN SITE (Dec 17 2026) ──
+  const GG = require('../server/services/greetingGuard');
+  const pubHunter = async () => ({ emails: [{ email: 'elliot@jclicht.com', type: 'personal', confidence: 96, firstName: 'Elliot', lastName: 'Greenberg', position: 'Owner',
+    sourceUrl: 'https://news.example.com/story', sourceUrls: ['https://news.example.com/story', 'https://www.jclicht.com/about'] }] });
+  c = await HF.classify({ brand: 'JC Licht', website: 'jclicht.com' }, { peopleSearch: pubHunter });
+  ok('Hunter saw the address on the business\'s own site: marked as the site\'s', c.result === 'hit' && c.person.sources.includes('site') && c.person.emailKind === 'published', c.person);
+  ok('  and the greeting guard will open with that name', GG.greetableContacts([c.person]).length === 1, c.person);
+  const offHunter = async () => ({ emails: [{ email: 'elliot@jclicht.com', type: 'personal', confidence: 96, firstName: 'Elliot', lastName: 'Greenberg', position: 'Owner',
+    sourceUrl: 'https://news.example.com/story', sourceUrls: ['https://news.example.com/story'] }] });
+  c = await HF.classify({ brand: 'JC Licht', website: 'jclicht.com' }, { peopleSearch: offHunter });
+  ok('seen only on another site: a Hunter name, not greeted on its own', c.result === 'hit' && !c.person.sources.includes('site') && GG.greetableContacts([c.person]).length === 0, c.person);
   console.log(`\n${N - F}/${N} passed`);
   process.exit(F ? 1 : 0);
 })();

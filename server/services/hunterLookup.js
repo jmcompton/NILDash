@@ -557,6 +557,9 @@ async function findDomainEmails(domain, opts = {}) {
     // WHERE HUNTER SAW IT. Hunter lists the pages it found each address on;
     // the first is kept so the card can say where the address was stated.
     sourceUrl: (Array.isArray(e.sources) && e.sources[0] && e.sources[0].uri) || null,
+    // Dec 17 2026: every page Hunter saw it on, so the caller can tell an
+    // address the business published on its own site from one Hunter guessed.
+    sourceUrls: (Array.isArray(e.sources) ? e.sources.map((x) => x && x.uri).filter(Boolean).slice(0, 10) : []),
   })).filter((e) => e.email);
   // How this domain spells its people's addresses. Was discarded.
   const pattern = (d && typeof d.pattern === 'string' && d.pattern.trim()) ? d.pattern.trim() : null;
