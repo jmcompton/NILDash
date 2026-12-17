@@ -12396,6 +12396,10 @@ async function loadPipeline() {
   allDeals = allDeals.map(d => ({ ...d, athleteName: d.athleteName || athMap[d.athleteId] || '—' }));
 
   window._pipelineDeals = allDeals;
+  // The numbers count conversations only (Dec 17 2026): a pitch nobody has
+  // answered is not a deal yet, so it is not in the total or the count.
+  const everyDeal = allDeals;
+  if (window.NILPipeline && NILPipeline.split) allDeals = NILPipeline.split(allDeals).board;
   // Total Pipeline = ACTIVE deals only (exclude Closed/Lost) to match Home's $12K/15.
   // Use parseInt to avoid string-concatenation bugs with JSONB string values.
   const total = allDeals
@@ -12413,7 +12417,7 @@ async function loadPipeline() {
   document.getElementById('pipe-closing').textContent = allDeals.filter(d => d.stage === 'Closing').length;
 
   const board = document.getElementById('pipelineBoard');
-  if (window.NILPipeline) { NILPipeline.render(allDeals, board); }
+  if (window.NILPipeline) { NILPipeline.render(everyDeal, board); }
 }
 
 async function moveDeal(dealId, athleteId, currentStage, stages) {

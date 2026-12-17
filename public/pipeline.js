@@ -1,7 +1,63 @@
 // NILDash Pipeline — drag and drop kanban
 (function() {
   // Inbound: inquiries from public media kits land here, first column
-  var STAGES = ['Inbound','Prospecting','Outreach Sent','Negotiating','Closing','Closed'];
+  // ── ONLY BUSINESSES THAT WROTE BACK (Dec 17 2026) ────────────────────────
+  // JohnMark: 200 pitches for one agent made 200 cards, and the real deals were
+  // buried. The board now holds conversations only: Inbound (a business wrote
+  // in), Negotiating (they replied), Closing and Signed. A pitch still waiting
+  // for an answer is one line above the board that opens into a list, and a
+  // pitch with no answer after two weeks (the pitch and both follow-ups) moves
+  // to its own "No reply" list. Nothing is deleted.
+  var STAGES = ['Inbound','Negotiating','Closing','Closed'];
+  var WAITING = { 'Prospecting': 1, 'Outreach Sent': 1 };
+  var LABEL = { 'Closed': 'Signed' };
+  var NO_REPLY_DAYS = 14;
+  var athleteFilter = '';
+  var lastAll = [], lastBoard = null, waitOpen = false, noReplyOpen = false;
+  function lbl(st) { return LABEL[st] || st; }
+  function ageDays(d) { var t = new Date(d.updatedAt || d.createdAt || 0).getTime(); return t ? (Date.now() - t) / 86400000 : 0; }
+  function fmtDay(d) { var t = d.updatedAt || d.createdAt; return t ? new Date(t).toLocaleDateString('en-US', { month: 'short', day: 'numeric' }) : ''; }
+  function urlFor(id) {
+    var base = window.API_BASE || '';
+    return String(id).indexOf('manual:') === 0 ? base + '/api/deals/' + encodeURIComponent(String(id).slice(7)) : base + '/api/agent/pipeline/' + encodeURIComponent(id);
+  }
+  function waitingRow(d) {
+    return '<div class="nil-wait-row" style="display:grid;grid-template-columns:1.4fr 1fr 0.7fr auto;gap:12px;align-items:center;padding:10px 14px;border-top:1px solid var(--border);font-size:13px">'
+      + '<div style="color:var(--text);font-weight:600">' + _e(d.brand || 'Unknown') + (d.contactName ? '<div style="font-size:11px;color:var(--muted);font-weight:400">' + _e(d.contactName) + '</div>' : '') + '</div>'
+      + '<div style="color:var(--muted)">' + _e(d.athleteName || '') + '</div>'
+      + '<div style="color:var(--muted)">' + _e(fmtDay(d)) + '</div>'
+      + '<button onclick="NILPipeline.updateStage(\'' + _e(d.id) + '\',\'' + _e(d.athleteId) + '\',\'Negotiating\')" style="font-size:11px;padding:4px 10px;border-radius:8px;background:transparent;color:var(--accent);border:1px solid rgba(200,241,53,0.35);cursor:pointer;white-space:nowrap">They replied</button>'
+      + '</div>';
+  }
+  function waitingHtml(waiting) {
+    var fresh = waiting.filter(function (d) { return ageDays(d) < NO_REPLY_DAYS; });
+    var cold = waiting.filter(function (d) { return ageDays(d) >= NO_REPLY_DAYS; });
+    var sortBy = function (a, b) { return String(a.athleteName || '').localeCompare(String(b.athleteName || '')) || String(a.brand || '').localeCompare(String(b.brand || '')); };
+    fresh.sort(sortBy); cold.sort(sortBy);
+    var head = function (open, fn, title, n, sub) {
+      return '<button onclick="NILPipeline.' + fn + '()" style="width:100%;display:flex;justify-content:space-between;align-items:center;gap:12px;padding:14px 16px;background:transparent;border:none;color:var(--text);cursor:pointer;text-align:left;font-family:inherit">'
+        + '<span><span style="font-size:15px;font-weight:700">' + n + '</span> <span style="font-size:14px">' + title + '</span>'
+        + (sub ? '<span style="display:block;font-size:12px;color:var(--muted);margin-top:2px">' + sub + '</span>' : '') + '</span>'
+        + '<span style="font-size:12px;color:var(--accent);font-weight:700">' + (open ? 'Hide' : 'Show list') + '</span></button>';
+    };
+    var box = 'background:var(--surface);border:1px solid var(--border);border-radius:var(--r);margin-bottom:12px;overflow:hidden';
+    var cols = '<div style="display:grid;grid-template-columns:1.4fr 1fr 0.7fr auto;gap:12px;padding:8px 14px;font-size:10px;font-weight:700;letter-spacing:0.08em;text-transform:uppercase;color:var(--muted);border-top:1px solid var(--border)"><div>Business</div><div>Athlete</div><div>Pitched</div><div></div></div>';
+    var out = '<div style="' + box + '">' + head(waitOpen, 'toggleWaiting', fresh.length === 1 ? 'business pitched, waiting to hear back' : 'businesses pitched, waiting to hear back', fresh.length,
+      'Follow-ups go out on their own. When one writes back, it moves onto the board below.')
+      + (waitOpen && fresh.length ? cols + fresh.map(waitingRow).join('') : '') + '</div>';
+    if (cold.length) out += '<div style="' + box + '">' + head(noReplyOpen, 'toggleNoReply', cold.length === 1 ? 'business with no reply' : 'businesses with no reply', cold.length,
+      'No answer after the pitch and both follow-ups. Left alone; nothing more is sent.')
+      + (noReplyOpen ? cols + cold.map(waitingRow).join('') : '') + '</div>';
+    return out;
+  }
+  function athleteSelect(all) {
+    var names = {};
+    all.forEach(function (d) { if (d.athleteId) names[d.athleteId] = d.athleteName || 'Athlete'; });
+    var ids = Object.keys(names).sort(function (a, b) { return String(names[a]).localeCompare(String(names[b])); });
+    if (ids.length < 2) return '';
+    return '<div style="display:flex;justify-content:flex-end;margin-bottom:10px"><select onchange="NILPipeline.setAthlete(this.value)" style="font-size:13px;padding:7px 10px;border-radius:8px;background:var(--surface);border:1px solid var(--border);color:var(--text);font-family:inherit">'
+      + '<option value="">All athletes</option>' + ids.map(function (id) { return '<option value="' + _e(id) + '"' + (id === athleteFilter ? ' selected' : '') + '>' + _e(names[id]) + '</option>'; }).join('') + '</select></div>';
+  }
   var STAGE_COLORS = {
     'Inbound': '#84CC16',
     'Prospecting': '#6b7280',
@@ -34,11 +90,33 @@
       if (typeof crmSetNext !== 'function') return;
       crmSetNext({ dealId: dealId }, sel.value, function () { if (typeof loadPipeline === 'function') loadPipeline(); });
     },
-    render: function(allDeals, board) {
+    // Split the deals: conversations on the board, pitches still waiting above it.
+    split: function (allDeals) {
+      var board = [], waiting = [];
+      (allDeals || []).forEach(function (d) { (WAITING[d.stage] ? waiting : board).push(d); });
+      return { board: board, waiting: waiting };
+    },
+    setAthlete: function (id) { athleteFilter = id || ''; NILPipeline.render(lastAll, lastBoard); },
+    toggleWaiting: function () { waitOpen = !waitOpen; NILPipeline.render(lastAll, lastBoard); },
+    toggleNoReply: function () { noReplyOpen = !noReplyOpen; NILPipeline.render(lastAll, lastBoard); },
+    render: function(everyDeal, board) {
       if (!board) return;
-      board.style.cssText = 'display:grid;grid-template-columns:repeat(6,1fr);gap:12px;align-items:stretch';
+      lastAll = everyDeal || []; lastBoard = board;
+      var shown = athleteFilter ? lastAll.filter(function (d) { return d.athleteId === athleteFilter; }) : lastAll;
+      var parts = NILPipeline.split(shown);
+      var allDeals = parts.board;
+      var top = document.getElementById('pipeWaiting');
+      if (!top) { top = document.createElement('div'); top.id = 'pipeWaiting'; board.parentNode.insertBefore(top, board); }
+      top.innerHTML = athleteSelect(lastAll) + waitingHtml(parts.waiting);
+      var stagesShown = STAGES.filter(function (st) { return st !== 'Inbound' || allDeals.some(function (d) { return d.stage === 'Inbound'; }); });
+      board.style.cssText = 'display:grid;grid-template-columns:repeat(' + stagesShown.length + ',1fr);gap:12px;align-items:stretch';
+      if (!allDeals.length) {
+        board.style.cssText = 'display:block';
+        board.innerHTML = '<div style="background:var(--surface);border:1px dashed var(--border);border-radius:var(--r);padding:28px;text-align:center;color:var(--muted);font-size:14px">No replies yet. When a business writes back, it shows up here as a deal.</div>';
+        return;
+      }
 
-      board.innerHTML = STAGES.map(function(stage) {
+      board.innerHTML = stagesShown.map(function(stage) {
         var stageDeals = allDeals.filter(function(d) { return d.stage === stage; });
         var color = STAGE_COLORS[stage] || '#6b7280';
         var minH = stageDeals.length > 0 ? '300px' : '80px';
@@ -51,7 +129,7 @@
           '<div style="padding:12px 14px;border-bottom:1px solid var(--border);display:flex;justify-content:space-between;align-items:center">' +
             '<div style="display:flex;align-items:center;gap:6px">' +
               '<span style="width:8px;height:8px;border-radius:50%;background:' + color + ';display:inline-block"></span>' +
-              '<span style="font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:0.08em;color:var(--muted)">' + stage + '</span>' +
+              '<span style="font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:0.08em;color:var(--muted)">' + lbl(stage) + '</span>' +
             '</div>' +
             '<div style="text-align:right">' +
               '<div style="font-size:11px;font-weight:700;color:var(--text)">' + stageDeals.length + '</div>' +
@@ -75,14 +153,14 @@
             crmLine(d) +
             '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">' +
               '<div style="font-size:18px;font-weight:700;color:var(--accent);letter-spacing:-0.02em">$' + (d.value||0).toLocaleString() + '</div>' +
-              '<span style="font-size:9px;padding:2px 6px;border-radius:3px;background:' + color + '20;color:' + color + ';font-weight:700">' + stage.split(' ')[0] + '</span>' +
+              '<span style="font-size:9px;padding:2px 6px;border-radius:3px;background:' + color + '20;color:' + color + ';font-weight:700">' + lbl(stage) + '</span>' +
             '</div>' +
             '<div style="display:flex;justify-content:space-between;align-items:center">' +
               (stage !== 'Closed' ?
                 '<button onclick="NILPipeline.moveNext(\'' + d.id + '\',\'' + d.athleteId + '\',\'' + stage + '\')" ' +
                 'style="font-size:10px;color:var(--accent);background:transparent;border:none;cursor:pointer;padding:0;font-weight:700">' +
-                '→ ' + STAGES[STAGES.indexOf(stage)+1] + '</button>' :
-                '<span style="font-size:10px;color:var(--muted)">✓ Closed</span>'
+                '→ ' + lbl(STAGES[STAGES.indexOf(stage)+1]) + '</button>' :
+                '<span style="font-size:10px;color:var(--muted)">✓ Signed</span>'
               ) +
               // ── THE DEAL IS SIGNED ────────────────────────────────────────
               // The same one-tap log as My Brands and a sent pitch: it asks
@@ -174,12 +252,13 @@
     updateStage: async function(dealId, athleteId, newStage) {
       try {
         var base = window.API_BASE || '';
-        await fetch(base + '/api/deals/' + dealId, {
-          method: 'PATCH',
+        var r = await fetch(urlFor(dealId), {
+          method: 'PATCH', credentials: 'include',
           headers: {'Content-Type':'application/json'},
           body: JSON.stringify({stage: newStage})
         });
-        if (typeof showToast === 'function') showToast('Moved to ' + newStage);
+        if (!r.ok) throw new Error('HTTP ' + r.status);
+        if (typeof showToast === 'function') showToast('Moved to ' + lbl(newStage));
         if (typeof loadKPIs === 'function') loadKPIs();
         // Reload pipeline in background after short delay — don't block UI
         if (typeof loadPipeline === 'function') setTimeout(loadPipeline, 400);
