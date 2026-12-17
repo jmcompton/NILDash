@@ -982,6 +982,11 @@
       "total": 19,
       "fault": null
     },
+    "nightcap.js": {
+      "failed": 0,
+      "total": 14,
+      "fault": null
+    },
     "nightlycoverage.js": {
       "failed": 0,
       "total": 27,
@@ -1385,6 +1390,11 @@
     "replyto_mime.js": {
       "failed": 0,
       "total": 4,
+      "fault": null
+    },
+    "rescuewriterless.js": {
+      "failed": 0,
+      "total": 5,
       "fault": null
     },
     "resendinbound_test.js": {

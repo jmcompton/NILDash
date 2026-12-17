@@ -134,6 +134,8 @@ async function tick(pool, opts = {}) {
     while (out.rounds < maxRounds && out.ran.length < limit) {
       if (!opts.force && !windowOpen(opts.now)) { out.closed = true; break; }
       if (out.ran.length && (await spent()) >= DAILY_USD) { out.budget = { cap: DAILY_USD }; break; }
+      // THE NIGHT'S AI CEILING (services/nightCap, Dec 17 2026), across every agent.
+      if (!opts.spent) { const nc = await require('./nightCap').over(pool); if (nc) { out.budget = { why: nc }; break; } }
       const list = await shortList(pool, { runDate: day });
       if (!out.rounds) out.looked = list.length;
       const pick = [];

@@ -1,4 +1,7 @@
 'use strict';
+// These cases drive the lanes with the contact ladder stubbed (ai.getBrandContacts);
+// the ladder is off in production since Dec 17 2026 (AI_CONTACT_SEARCH_ON), on here.
+process.env.AI_CONTACT_SEARCH_ON = 'on';
 // Each scenario below is its own athlete under one test agent in one market.
 // The roster rule (services/scout: a business pitched for one of an agent's
 // athletes is left alone for the others for three weeks, Nov 2026) would hand

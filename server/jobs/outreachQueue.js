@@ -136,6 +136,14 @@ const Reach = require('../services/reachability');
 const SG = require('../services/sendGate');
 // Tonight's Hunter allowance, and cache mode once it is spent (HUNTER_PACE_ON).
 const HP = require('../services/hunterPace');
+const NightCap = require('../services/nightCap');
+let _sharedMemo = null;          // the shared contact library's verified businesses, read once per 10 minutes
+// ── NO AI WEB SEARCH FOR CONTACTS (Dec 17 2026) ────────────────────────────
+// The contact ladder (ai.getBrandContacts: the model searching chambers,
+// sites and Facebook for an owner) was 88% of a night's DeepSeek spend. A
+// contact now comes from the business's own website or Hunter, nothing else;
+// AI_CONTACT_SEARCH_ON=on brings the ladder back.
+const AI_CONTACT_SEARCH = () => /^(1|true|on|yes)$/i.test(String(process.env.AI_CONTACT_SEARCH_ON || 'off').trim());
 const TYPE_CAP = 2;
 const VERIFY_TRIES = 3;
 // Between tries of a check that could not run: long enough for Hunter to
@@ -1703,6 +1711,8 @@ async function _fillAthlete(pool, ctx, nightFaults) {
     // The widen draws on its own per-athlete allowance, not the share (see
     // Q.newBudget): the share is too small for it on any roster over eight.
     const widen = !!(opts && opts.deepen);
+    const _ncD = await NightCap.over(pool);
+    if (_ncD) { say(`${athleteName}: not ${label} — ${_ncD}`); return null; }
     if (widen ? (typeof budget.canSpendWiden === 'function' ? !budget.canSpendWiden(estimateUsd) : !budget.canSpendDiscovery(estimateUsd))
       : !budget.canSpendDiscovery(estimateUsd)) {
       const why = widen && typeof budget.widenCap === 'function'
@@ -2168,6 +2178,33 @@ async function _fillAthlete(pool, ctx, nightFaults) {
     cands = await smartReorder(cands);
     _smartSlate = { before: _before.slice(0, 30), after: cands.map((c) => c.brand_name).slice(0, 30) };
   }
+  // ── THE SHARED CONTACT LIBRARY FIRST (Dec 17 2026) ───────────────────────
+  // A business whose contact NILDash already found and verified in the last
+  // 30 days, for ANY agent, costs nothing to pitch again: the Hunter result,
+  // the website read and the address check are all cached. So in this
+  // athlete's market those businesses go first, the ones already on the
+  // slate moved up and the rest of the market's verified businesses added.
+  // Every check still runs on them (one agency per inbox within 14 days, one
+  // athlete per agent, fit, state). SHARED_FIRST_ON=off turns it off.
+  if (!_retrying && !/^(0|false|off|no)$/i.test(String(process.env.SHARED_FIRST_ON || 'on').trim())) {
+    try {
+      if (!_sharedMemo || Date.now() - _sharedMemo.at > 10 * 60000) _sharedMemo = { at: Date.now(), set: await HP.cachedBrands(pool) };
+      const _known = _sharedMemo.set;
+      if (_known.size) {
+        const _isK = (c) => c && _known.has(String(c.brand_name || '').trim().toLowerCase());
+        const _first = cands.filter(_isK);
+        cands = _first.concat(cands.filter((c) => !_isK(c)));
+        const _more = await Scout.assembleSlate(pool, {
+          agentId, athlete: profile, store, limit: slateLimit, localOnly: true, only: [..._known],
+          heldPrograms, programCap: Q.PROGRAM_SLOT_CAP, exclude: [...knownBrands],
+        }).catch(() => ({ picks: [] }));
+        const _add = (_more.picks || []).filter((c) => c && !knownBrands.has(bk(c.brand_name)));
+        for (const c of _add) knownBrands.add(bk(c.brand_name));
+        cands = _first.concat(_add, cands.slice(_first.length));
+        if (_first.length || _add.length) say(`${athleteName}: ${_first.length + _add.length} business(es) with a contact already verified go first, nothing to buy for them`);
+      }
+    } catch (e) { console.error('[queue] shared library: ' + e.message); }
+  }
   // ── VARIETY: NO MORE THAN TWO OF ONE TYPE IN THE FIVE ────────────────────
   // Counted from the cards the athlete already holds (the ones that count
   // toward the five) plus tonight's. With five cards and two at most of any
@@ -2312,6 +2349,15 @@ async function _fillAthlete(pool, ctx, nightFaults) {
       _sw.start(cand);
       // BEFORE the money, priced at the CEILING. A lookup that would breach the
       // cap is never started, so the cap cannot be overshot by one business.
+      // THE NIGHT'S AI CEILING (services/nightCap): once it is reached, no
+      // athlete starts another lookup tonight.
+      const _nc = await NightCap.over(pool);
+      if (_nc) {
+        say(`slot ${slot}: ${_nc}`);
+        capStop = { potGone: true, why: _nc };
+        stop = 'agent-cap';
+        break;
+      }
       if (!budget.canSpend(LOOKUP_CEILING_USD)) {
         const why = Q.slotSkipReason(budget, LOOKUP_CEILING_USD);
         say(`slot ${slot} ${why}`);
@@ -2634,6 +2680,23 @@ async function _fillAthlete(pool, ctx, nightFaults) {
         if (NAME_REQUIRED && cand.knownPerson && cand.knownPerson.name) {
           pperson = { ...cand.knownPerson };
           say(`${cand.brand_name}: ${pperson.name} (${pperson.title || 'no title'}) from the brand library, no search spent`);
+        } else if (NAME_REQUIRED && !AI_CONTACT_SEARCH()) {
+          // NO AI WEB SEARCH (Dec 17 2026): the brand's partnerships or
+          // marketing person comes from Hunter on the brand's own domain.
+          let _h = null;
+          try {
+            _h = HF.ON() ? await HF.classify({ brand: cand.brand_name, website: cand.website || null }, { ...HF.liveDeps(), corporate: () => null }) : null;
+          } catch (e) { _h = null; }
+          if (_h && _h.result === 'hit' && _h.person && _h.person.name) {
+            pperson = { name: _h.person.name, title: _h.person.title || null, query: 'Hunter', email: _h.person.email || null };
+            say(`${cand.brand_name}: ${_h.from === 'website' ? 'its own website names' : 'Hunter has'} ${pperson.name} (${pperson.title || 'no title'}), no search spent`);
+          } else {
+            const reason = 'no partnerships or marketing contact on Hunter or the brand website';
+            say(`${cand.brand_name}: skipped, ${reason}`);
+            if (cand.lane === 'social' || cand.lane === 'national') BR.record(pool, { brand: cand.brand_name, domain: cand.website || null, status: 'no_contact', why: reason });
+            tried.push({ brand: cand.brand_name, result: 'no_name', reason, lane: cand.lane, places: { found: false }, risk: 'normal' });
+            continue;
+          }
         } else if (NAME_REQUIRED) {
           try {
             pperson = await finalNameFor(cand.brand_name, '', { agentId, athleteId, say, order: (proLane || cand.agentTarget) ? PL.PRO_QUERY_ORDER : null,
@@ -2971,11 +3034,14 @@ async function _fillAthlete(pool, ctx, nightFaults) {
       // address there IS the contact: the ladder below never runs for it.
       // Everything after (address checks, the finder's verification, the
       // writer) runs on it exactly as on a ladder result.
-      if (HF.ON() && !proLane) {
+      if (HF.ON() && (!proLane || !AI_CONTACT_SEARCH())) {
         let _hf = null;
         try {
           const _pw = require('../services/domainGate').pickWebsite(cand.brand_name, [(place && place.website) || null, cand.website || null]);
-          _hf = await HF.classify({ brand: cand.brand_name, website: _pw.website || null }, HF.liveDeps());
+          // A national brand's own domain IS its corporate domain: its
+          // partnerships and marketing people are who is wanted there.
+          const _deps = proLane ? { ...HF.liveDeps(), corporate: () => null } : HF.liveDeps();
+          _hf = await HF.classify({ brand: cand.brand_name, website: _pw.website || null }, _deps);
         } catch (e) { _hf = null; say(`${cand.brand_name}: Hunter-first check failed (${e.message}); searching as before`); }
         if (_hf && _hf.result === 'hit') {
           out = { ..._hf.out, businessPhone: (place && place.phone) || null };
@@ -2987,6 +3053,15 @@ async function _fillAthlete(pool, ctx, nightFaults) {
           tried.push({ brand: cand.brand_name, result: 'rejected', stage: 'hunter-first', reason: `Hunter has no people or address format for ${_hf.domain}`, lane: cand.lane, places: facts, risk: pre.risk });
           continue;
         }
+      }
+      // NO AI WEB SEARCH (Dec 17 2026): no contact on the website or Hunter
+      // is a business passed over, not a web search. A business served from
+      // tonight's verified-address cache still reads its cached contact.
+      if (!out && !AI_CONTACT_SEARCH() && !cand._fromCache) {
+        say(`${cand.brand_name}: passed over, no named contact on its website or Hunter`);
+        tried.push({ brand: cand.brand_name, result: 'rejected', stage: 'contacts',
+          reason: 'no named contact on the business website or Hunter', lane: cand.lane, places: facts, risk: pre.risk });
+        continue;
       }
       if (!out) say(`looking up ${cand.brand_name}…`);
       if (!out) try {
@@ -3205,7 +3280,9 @@ async function _fillAthlete(pool, ctx, nightFaults) {
       // result 'no_name' so the morning can read the rate.
       if (NAME_REQUIRED && !Q.greetNameOf(ladder)) {
         let found = null;
-        try {
+        // NO AI WEB SEARCH (Dec 17 2026): no named person, no pitch.
+        if (!AI_CONTACT_SEARCH()) found = null;
+        else try {
           found = await finalNameFor(cand.brand_name, cand.region || region || (facts && facts.city) || '', { agentId, athleteId, say, order: proLane ? PL.PRO_QUERY_ORDER : null });
           _sw.lap('ownerSearch');
         } catch (e) {

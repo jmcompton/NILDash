@@ -30,8 +30,10 @@ async function forRunDate(pool, runDate) {
   const runs = (await pool.query(`SELECT details FROM outreach_queue_runs WHERE run_date = $1`, [String(runDate).slice(0, 10)])
     .catch(() => ({ rows: [] }))).rows;
   let placesCalls = 0;
+  const athletes = new Set();
   for (const r of runs) {
     for (const d of (Array.isArray(r.details) ? r.details : [])) {
+      if (d && (d.athleteId || d.athlete_id)) athletes.add(String(d.athleteId || d.athlete_id));
       for (const x of ((d && Array.isArray(d.spendLog)) ? d.spendLog : [])) placesCalls += Number(x && x.placesCalls) || 0;
     }
   }
@@ -44,7 +46,9 @@ async function forRunDate(pool, runDate) {
   const usd = Math.round(((Number(ledger.usd) || 0) + placesUsd) * 1000) / 1000;
   return { runDate: String(runDate).slice(0, 10), from: w.from, to: w.to, usd, ledgerUsd: Math.round((Number(ledger.usd) || 0) * 1000) / 1000,
     calls: ledger.calls || 0, unpriced: ledger.unpriced || 0, ledgerError: ledger.error || null, placesCalls, placesUsd,
-    verified, perVerified: verified ? Math.round((usd / verified) * 1000) / 1000 : null };
+    verified, perVerified: verified ? Math.round((usd / verified) * 1000) / 1000 : null,
+    athletes: athletes.size, perAthlete: athletes.size ? Math.round((usd / athletes.size) * 1000) / 1000 : null,
+    ceiling: require('./nightCap').CAP() };
 }
 
 // Pure. -> lines for the email.
@@ -55,6 +59,8 @@ function render(c) {
   L.push(`Last night's cost: ${$(c.usd)} (model calls and web searches ${$(c.ledgerUsd)} across ${c.calls} call${c.calls === 1 ? '' : 's'}`
     + `${c.unpriced ? `, ${c.unpriced} on a model with no price on file counted at $0` : ''}; Google Places ${$(c.placesUsd)} for ${c.placesCalls} call${c.placesCalls === 1 ? '' : 's'})`
     + (c.ledgerError ? ` -- the model-call ledger could not be read: ${c.ledgerError}` : ''));
+  // Dec 17 2026: per athlete, and the night's ceiling beside it.
+  if (c.athletes) L.push(`Cost per athlete: ${$(c.perAthlete)} for ${c.athletes} athlete${c.athletes === 1 ? '' : 's'} run; tonight's AI ceiling ${$(c.ceiling)} (NIGHT_AI_CAP_USD)`);
   L.push(c.verified
     ? `Cost per verified email: ${$(c.perVerified)} (${c.verified} email card${c.verified === 1 ? '' : 's'} with a verified address for a named person placed)`
     : 'Cost per verified email: none placed last night, so no figure.');

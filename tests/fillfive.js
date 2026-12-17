@@ -120,7 +120,8 @@ const q = (n) => Array.from({ length: n }, (_, i) => ({ brand: 'Q' + i, result: 
   ok('  it refills when the slate drains', /if \(ci >= cands\.length\) \{\s*const added = await refillSlate\('slate drained'\)/.test(job), null);
   // The outcome loop (tests/floorloop.js): no rate stop, no rate trigger.
   ok('  and nothing reads a pass rate any more', !/passRateStop/.test(job) && !/stop = 'rate'/.test(job), null);
-  ok('  the money check is still the first thing before a lookup', /const cand = cands\[ci\+\+\];[\s\S]{0,400}if \(!budget\.canSpend\(LOOKUP_CEILING_USD\)\)/.test(job), null);
+  ok('  the money checks are still the first thing before a lookup (the night\'s AI ceiling, then the budget)',
+    /const cand = cands\[ci\+\+\];[\s\S]{0,900}NightCap\.over\(pool\)[\s\S]{0,300}if \(!budget\.canSpend\(LOOKUP_CEILING_USD\)\)/.test(job), null);
   // The discovery call is metered AND labelled 'discovery' for the call ledger.
   ok('both scans run under the meter', (job.match(/scanMeter\.run\(\(\) =>\s*scanMeter\.label\(\{ site: 'discovery'[^\n]*\n\s*\(\) => ai\.getDealRecommendations/g) || []).length === 1
     && /async function discover\(/.test(job), null);
