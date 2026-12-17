@@ -1865,7 +1865,52 @@ async function writeFramed(ctx, opts, frame, agentFirst, greetFirstName) {
   };
 }
 
+
+// ── THE ATHLETE'S NUMBERS, ONE PLAIN LINE, NO LINK (Dec 17 2026) ────────────
+// JiMMYBAR! and Paleo Valley both asked for an athlete's numbers before a
+// call. A media-kit link lands a cold email in spam, so the first email
+// carries the numbers in one plain sentence instead: "Cameron has 4,200
+// followers on Instagram and 1,100 on TikTok." Only numbers on the record
+// (Instagram-verified first), placed just before the ask. Not added when the
+// pitch already states a follower count. NUMBERS_LINE_ON=off turns it off.
+function numbersLine(athlete) {
+  const a = athlete || {};
+  const first = String(a.name || '').trim().split(/\s+/)[0];
+  if (!first) return '';
+  const v = a.igVerified || {};
+  const ig = Number(v.followers) > 0 ? Number(v.followers) : (Number(a.instagram) || 0);
+  const tt = Number(a.tiktok) || 0;
+  const fmt = (n) => Number(n).toLocaleString('en-US');
+  const MIN = 300;
+  if (ig >= MIN && tt >= MIN) return `${first} has ${fmt(ig)} followers on Instagram and ${fmt(tt)} on TikTok.`;
+  if (ig >= MIN) return `${first} has ${fmt(ig)} followers on Instagram.`;
+  if (tt >= MIN) return `${first} has ${fmt(tt)} followers on TikTok.`;
+  return '';
+}
+function withNumbersLine(message, athlete) {
+  const line = numbersLine(athlete);
+  if (!line || !message) return message;
+  if (/\b(followers?|following)\b/i.test(message)) return message;
+  const paras = String(message).split(/\n\s*\n/);
+  // Just before the first paragraph after the greeting that asks a question;
+  // with none, before the last paragraph (the sign-off).
+  let at = paras.findIndex((p, i) => i > 0 && /\?\s*$/.test(p.trim()));
+  if (at < 1) at = Math.max(1, paras.length - 1);
+  const prev = paras[at - 1];
+  if (at - 1 === 0) paras.splice(at, 0, line);          // only a greeting before it: its own line
+  else paras[at - 1] = prev.replace(/\s*$/, '') + ' ' + line;
+  return paras.join('\n\n');
+}
+
 async function writePitch(ctx, opts = {}) {
+  const r = await _writePitch(ctx, opts);
+  if (r && !r.skipped && r.message && !/^(0|false|off|no)$/i.test(String(process.env.NUMBERS_LINE_ON || 'on').trim())) {
+    r.message = withNumbersLine(r.message, ctx && ctx.athlete);
+  }
+  return r;
+}
+
+async function _writePitch(ctx, opts = {}) {
   const oneShot = opts.oneShot;
   if (typeof oneShot !== 'function') throw new Error('writePitch requires opts.oneShot');
   // THE SENDER IS KNOWN OR THE CARD IS NOT WRITTEN, the same rule as a missing
@@ -2041,7 +2086,7 @@ async function learnedAngles(pool, categoryKey, opts = {}) {
 }
 
 module.exports = {
-  writePitch, writeFramed, framedPrompt, framedBodyProblems, currentSeasonOnly, dropOldSeasons, oldYearsIn, businessIsAsked, askedBrands, framedAthlete, uncheckedClaims, lintMessage, autoRepair, containsPrice, verifyAthleteFacts, checkEvidence, evidenceOf, BUSINESS_CLAIMS,
+  writePitch, writeFramed, numbersLine, withNumbersLine, framedPrompt, framedBodyProblems, currentSeasonOnly, dropOldSeasons, oldYearsIn, businessIsAsked, askedBrands, framedAthlete, uncheckedClaims, lintMessage, autoRepair, containsPrice, verifyAthleteFacts, checkEvidence, evidenceOf, BUSINESS_CLAIMS,
   playbookFor, describeBusiness, describeAthlete,
   buildPrompt, sentenceCount, bodyWords, MAX_WORDS, stripSignOff, learnedAngles,
   signsOffAs, repairSignOff, firstNameOf, askProblem, repairAsk,

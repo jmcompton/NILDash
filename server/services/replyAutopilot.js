@@ -91,7 +91,20 @@ function promptFor(c) {
     'Return ONLY a JSON object, no other text:',
     '{"intent": "interested" | "question" | "not_interested" | "unclear",',
     ' "summary": "one short plain sentence: what they said",',
+    ' "no_program": true | false,',
+    ' "corporate_decides": true | false,',
     ' "draft": "the agent\'s reply"}',
+    '',
+    'How to read the intent (Dec 17 2026):',
+    '- interested: any opening at all. "Happy to explore", "happy to take a look", "send me more", "what are your rates",',
+    '  "here are our requirements for partners", passing the agent to the person who handles partnerships, or offering',
+    '  product, a gift card or a trade instead of pay. All of these are interested.',
+    '- question: they ask something before saying yes or no.',
+    '- not_interested: a clear no.',
+    '- unclear: only a signature, an auto-reply, or nothing about the pitch.',
+    '- no_program: true only when they say the company is not taking ANY new ambassadors, influencers or athlete partners.',
+    '- corporate_decides: true only when they say a decision like this is made by their corporate, regional or head office,',
+    '  not by this location.',
     '',
     'Rules for the draft:',
     '- 2 to 5 short sentences, plain and warm, written as the agent. Start with "Hi <their first name>," if the reply is signed with a name, else "Hi,".',
@@ -110,7 +123,8 @@ function parse(raw) {
     const j = JSON.parse(m[0]);
     const intent = INTENTS.includes(j.intent) ? j.intent : 'unclear';
     const clean = (s, n) => String(s || '').replace(/—|–/g, ', ').replace(/\s+,/g, ',').trim().slice(0, n);
-    return { intent, summary: clean(j.summary, 240) || null, draft: clean(j.draft, 1500) || null };
+    return { intent, summary: clean(j.summary, 240) || null, draft: clean(j.draft, 1500) || null,
+      noProgram: j.no_program === true, corporateDecides: j.corporate_decides === true };
   } catch (_) { return null; }
 }
 
@@ -222,6 +236,15 @@ async function onReply(pool, logId, { deps = {} } = {}) {
   }
   await pool.query(`UPDATE outreach_logs SET reply_intent = $2, reply_summary = $3, reply_draft = $4 WHERE id = $1`,
     [logId, read.intent, read.summary, read.draft]);
+  // WHAT THIS REPLY TEACHES EVERY AGENCY (services/brandDeclines).
+  if (read.noProgram || read.corporateDecides) {
+    try {
+      const to = (await pool.query(`SELECT sent_to_email FROM outreach_logs WHERE id = $1`, [logId])).rows[0];
+      await (deps.declines || require('./brandDeclines')).record(pool, {
+        kind: read.corporateDecides ? 'corporate' : 'no-program', brand: c.brand, email: (to && to.sent_to_email) || c.replyFrom,
+        why: read.summary || null, agentId: c.agentId, logId });
+    } catch (e) { console.error(`[reply-autopilot] decline record failed for ${logId}: ${e.message}`); }
+  }
   let dealId = null;
   try { dealId = await moveDeal(pool, c, read.intent); } catch (e) { console.error(`[reply-autopilot] deal move failed for ${logId}: ${e.message}`); }
   let emailed = false;

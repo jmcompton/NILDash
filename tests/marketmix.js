@@ -217,10 +217,10 @@ async function main() {
       && c.market_tier === 'rising' && c.brand_size === 'small'), [glow, peak]);
   ok('  local cards carry their fit too (the town)', c1.filter((c) => c.lane === 'local').every((c) => Array.isArray(c.fit_reasons) && /^Region: in /.test(c.fit_reasons[0]) && c.market_tier === 'rising'), c1.filter((c) => c.lane === 'local'));
   ok('no DM and no call card anywhere', !c1.some((c) => c.channel === 'dm' || c.channel === 'call'), c1.map((c) => c.channel));
-  // Rising is 2 local + 3 social (Nov 2026); two social brands pass here, so
-  // the third social seat is backfilled from local and said so.
-  ok('the run row carries the mix', r1.loop && r1.loop.mix && r1.loop.mix.tier === 'rising' && r1.loop.mix.seats.social === 3 && r1.loop.mix.placed.social === 1
-    && r1.loop.mix.backfilled.length === 2 && r1.loop.mix.backfilled.every((b) => b.seat === 'social'), r1.loop && r1.loop.mix);
+  // Rising is 3 local + 2 social (Dec 17 2026); one social brand passes here,
+  // so the second social seat is backfilled from local and said so.
+  ok('the run row carries the mix', r1.loop && r1.loop.mix && r1.loop.mix.tier === 'rising' && r1.loop.mix.seats.social === 2 && r1.loop.mix.placed.social === 1
+    && r1.loop.mix.backfilled.length === 1 && r1.loop.mix.backfilled.every((b) => b.seat === 'social'), r1.loop && r1.loop.mix);
 
   // ── 3. LOCAL STAR: 4 LOCAL, 1 SMALL SOCIAL ────────────────────────────────
   OUT.push('', '-- Local Star: 3 local + 2 small social brands, never a national brand --');
@@ -233,13 +233,13 @@ async function main() {
   ok('  no national brand anywhere: not the national-size social brand, not the chain in the local pool',
     !c2.some((c) => c.brand_name === 'Mx Giant Cola' || c.brand_name === 'Chick-fil-A') && !calls.names.includes('Mx Giant Cola') && calls.national === 0, c2.map((c) => c.brand_name));
 
-  // ── 4. NATIONAL: 1 LOCAL, 2 SOCIAL, 2 NATIONAL ────────────────────────────
-  OUT.push('', '-- National: 1 local + 2 social + 2 national, mid to national brands --');
+  // ── 4. NATIONAL: 3 LOCAL, 2 NATIONAL ────────────────────────────
+  OUT.push('', '-- National: 3 local + 2 national, mid to national brands --');
   calls.names.length = 0; calls.verify.length = 0;
   const r3 = await fill('mxm-national', 'national', null, { instagram: 150000, engagement: 4 });
   const c3 = await cards('mxm-national');
   const l3 = byLane(c3);
-  ok('five: two local, one social, two national (the program-only brand is no card)', r3.filled === 5 && l3.local === 2 && l3.social === 1 && l3.national === 2, { lanes: l3, mix: r3.loop && r3.loop.mix, cards: c3.map((c) => `${c.lane}:${c.brand_name}:${c.channel}`) });
+  ok('five: three local, two national (Dec 17 2026: 3 local + 2 brand)', r3.filled === 5 && l3.local === 3 && !l3.social && l3.national === 2, { lanes: l3, mix: r3.loop && r3.loop.mix, cards: c3.map((c) => `${c.lane}:${c.brand_name}:${c.channel}`) });
   ok('  small social brands are not pitched to a National athlete', !c3.some((c) => ['Mx Glow Bars', 'Mx Peak Hydrate'].includes(c.brand_name)), c3.map((c) => c.brand_name));
   const cola = c3.find((c) => c.brand_name === 'Mx Giant Cola');
   ok('  the national-size social brand with only an athlete page is no card', !cola, cola);
@@ -261,8 +261,8 @@ async function main() {
   const r4 = await fill('mxm-short', 'regional', null, { instagram: 150000 });
   const c4 = await cards('mxm-short');
   const l4 = byLane(c4);
-  ok('Regional with no verified national contact: 2 social and 3 local, the national seat backfilled from local and said so',
-    l4.local === 3 && l4.social === 2 && !l4.national && r4.loop && r4.loop.mix && r4.loop.mix.short.length === 0
+  ok('Regional with no verified national contact: 1 social and 4 local, the national seat backfilled from local and said so',
+    l4.local === 4 && l4.social === 1 && !l4.national && r4.loop && r4.loop.mix && r4.loop.mix.short.length === 0
     && r4.loop.mix.backfilled.length === 1 && r4.loop.mix.backfilled[0].seat === 'national', { lanes: l4, mix: r4.loop && r4.loop.mix });
   ok('  each national brand turned down with its reason', /no verified address for Jordan Miles/.test(reasonFor(r4, 'Mx Velocity Wear') || '') && /no verified address for Taylor Brooks/.test(reasonFor(r4, 'Mx Stride Co') || ''),
     [reasonFor(r4, 'Mx Velocity Wear'), reasonFor(r4, 'Mx Stride Co')]);

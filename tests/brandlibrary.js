@@ -59,7 +59,7 @@ const ok = (n, c, g) => { N++; if (c) console.log('  PASS  ' + n); else { F++; c
   ok('  and does go to an athlete in its own state', ca.includes('Inicio Coffee Company'), ca);
   const q = fs.readFileSync(REPO + 'server/jobs/outreachQueue.js', 'utf8');
   ok('the fill goes to the library when the social side is spent', /const _social = await socialFallback\(\);\s*if \(_social\.length\) return _social;\s*return libraryFallback\(\);/.test(q));
-  ok('  for a pro and a high school athlete too (no pro or school-level exclusion)', /if \(!_mix \|\| dry \|\| _retrying \|\| _libraryRounds >= LIBRARY_ROUNDS\) return \[\];/.test(q));
+  ok('  for a pro and a high school athlete too (no pro or school-level exclusion)', /if \(!_mix \|\| dry \|\| _retrying \|\| _libraryRounds >= LIBRARY_ROUNDS\) \{ if \(early\) _libraryRounds\+\+; return \[\]; \}/.test(q));
   ok('  a library brand skips the name search but is verified again', /cand\.knownPerson && cand\.knownPerson\.name/.test(q) && /BrandContact\.verifiedAddress/.test(q));
   ok('  a pro\'s brand seats take a library brand (not skipped as "not named for this pro")', /!cand\.agentTarget && cand\.pool !== 'library'\)/.test(q));
   console.log(`\n${N - F}/${N} passed`);

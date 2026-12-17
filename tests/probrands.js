@@ -23,10 +23,10 @@ const mont = { name: 'Montorie Foster Jr.', athleteType: 'pro', sport: 'Football
   ok('a comma list works too', PB.fromAgent({ targetBrands: 'Ariat, Tecovas; Lucchese' }).map((x) => x.brand).join('|') === 'Ariat|Tecovas|Lucchese');
 
   // The pro mix (services/dealMix).
-  ok('a pro: three national, two local', DM.mixFor('pro').national === 3 && DM.mixFor('pro').local === 2 && DM.mixFor('pro').social === 0);
+  ok('a pro: three local (hometown first), two national (Dec 17 2026)', DM.mixFor('pro').national === 2 && DM.mixFor('pro').local === 3 && DM.mixFor('pro').social === 0);
   ok('a brand named for the athlete takes a national seat, household name or not', DM.seatOk('pro', { lane: 'national', brand_name: 'Zillow', agentTarget: true }).ok === true);
   ok('a social programme has no seat for a pro', DM.seatOk('pro', { lane: 'social', brand_name: 'X', brandSize: 'small' }).ok === false);
-  ok('the college tiers are unchanged', DM.mixFor('local_star').local === 3 && DM.mixFor('local_only').local === 5);
+  ok('the college tiers are unchanged', DM.mixFor('local_star').local === 3 && DM.mixFor('local_only').local === 3);
 
   // What Zane does not want said (services/pitchWriter framed middle).
   const ctx = { athlete: { name: 'Montorie Foster Jr.', athleteType: 'pro', sport: 'Football', team: 'Seattle Seahawks', city: 'Seattle, WA' } };

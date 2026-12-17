@@ -1911,7 +1911,7 @@ async function _fillAthlete(pool, ctx, nightFaults) {
   // RUNG 6: THE HOMETOWN. The athlete's hometown market, built from Places if
   // it has no pool. Every card from here says so (cand.hometown), and every
   // lookup is located in that town, not the school's.
-  async function hometownRung() {
+  async function hometownRung({ noBuild = false } = {}) {
     const home = profile.hometown || (ctx.athleteRow && ctx.athleteRow.hometown) || null;
     if (!home) return [];
     const hk = canonicalRegionOf(home);
@@ -1925,7 +1925,7 @@ async function _fillAthlete(pool, ctx, nightFaults) {
     const MP = require('../services/marketPools');
     const done = ctx.placesRefreshed || (ctx.placesRefreshed = new Set());
     const maxRuns = parseInt(process.env.OUTREACH_PLACES_REFRESH_MAX_PER_RUN, 10) || 5;
-    if (!got.length && MP.enabled() && !done.has(hk) && done.size < maxRuns) {
+    if (!got.length && !noBuild && MP.enabled() && !done.has(hk) && done.size < maxRuns) {
       done.add(hk);
       say(`${athleteName}: building the hometown pool (${home}) from Places`);
       await MP.ensureTables(pool).catch(() => {});
@@ -2003,7 +2003,13 @@ async function _fillAthlete(pool, ctx, nightFaults) {
       else if (FINDER.five() && (name === 'social' || name === 'national')) { rung++; continue; }
       if (name === 'local-wide') got = await localRefill(why, { skipRedraw: true });
       else if (name === 'places-refresh') { fire(name); got = await placesRefresh(); }
-      else if (name === 'social' || name === 'national') { fire(name); got = await laneRung(name); }
+      // A BRAND SEAT TRIES THE BRAND LIBRARY FIRST (Dec 17 2026): a contact
+      // already verified for another athlete costs nothing to pitch again.
+      else if (name === 'social' || name === 'national') {
+        fire(name);
+        if (name === 'national' && mixSeats().national > 0) got = await libraryFallback({ early: true });
+        if (!got.length) got = await laneRung(name);
+      }
       else if (name === 'hometown') { fire(name); got = await hometownRung(); }
       rung++;
       if (got.length) {
@@ -2068,9 +2074,12 @@ async function _fillAthlete(pool, ctx, nightFaults) {
   // rule the brand lanes keep still applies to each one; the address is
   // verified again before the card is placed. For every athlete: college, high
   // school (the compliance screen rules on age) and pro.
-  let _libraryRounds = 0;
-  async function libraryFallback() {
-    if (!_mix || dry || _retrying || _libraryRounds >= LIBRARY_ROUNDS) return [];
+  let _libraryRounds = 0, _libraryEarly = false;
+  async function libraryFallback({ early = false } = {}) {
+    // The early pull for the brand seats (Dec 17 2026) is its own one round,
+    // so the library is still there later for seats the local side leaves open.
+    if (early) { if (_libraryEarly) return []; _libraryEarly = true; _libraryRounds--; }
+    if (!_mix || dry || _retrying || _libraryRounds >= LIBRARY_ROUNDS) { if (early) _libraryRounds++; return []; }
     if (!require('../services/brandLibrary').ON()) return [];
     const openLocal = _mix.quota.local - _mix.placed.local;
     if (mixSeats().national <= 0) {
@@ -2204,6 +2213,27 @@ async function _fillAthlete(pool, ctx, nightFaults) {
         if (_first.length || _add.length) say(`${athleteName}: ${_first.length + _add.length} business(es) with a contact already verified go first, nothing to buy for them`);
       }
     } catch (e) { console.error('[queue] shared library: ' + e.message); }
+  }
+  // ── THE HOMETOWN IN THE LOCAL THREE (Dec 17 2026) ────────────────────────
+  // JohnMark: "local can include hometown ... his hometown would probably want
+  // to do some deals with him because he's from that town." An athlete whose
+  // hometown is not the school's market gets hometown businesses on the slate
+  // from the start, not only when the school town runs dry: one early for a
+  // college athlete, first of all for a pro or a high school recruit (where
+  // people know them). Each says so in the pitch (cand.hometown).
+  if (!_retrying && !dry) {
+    try {
+      const _hs = /high\s*school|highschool|recruit/i.test(String((ctx.athleteRow || {}).athleteType || ''));
+      // A few, not many (JohnMark, Dec 17): only businesses already in the
+      // hometown pool, no new Google build for it here, and a short list.
+      const _home = (await hometownRung({ noBuild: true })).slice(0, (_proAthlete || _hs) ? 6 : 2);
+      if (_home.length) {
+        for (const c of _home) knownBrands.add(bk(c.brand_name));
+        if (_proAthlete || _hs) cands = _home.concat(cands);
+        else cands = cands.slice(0, 1).concat(_home, cands.slice(1));
+        say(`${athleteName}: ${_home.length} hometown business(es) on the slate (${_proAthlete ? 'a pro' : _hs ? 'a recruit' : 'one early'})`);
+      }
+    } catch (e) { console.error('[queue] hometown slate: ' + e.message); }
   }
   // ── VARIETY: NO MORE THAN TWO OF ONE TYPE IN THE FIVE ────────────────────
   // Counted from the cards the athlete already holds (the ones that count
@@ -2342,6 +2372,11 @@ async function _fillAthlete(pool, ctx, nightFaults) {
         cands.push(...(await smartReorder(added)));
       }
       const cand = cands[ci++];
+      // WHAT REPLIES TAUGHT EVERY AGENCY (services/brandDeclines, Dec 17 2026):
+      // a brand that said it takes no ambassadors, or a company whose local
+      // offices cannot say yes. Before any lookup, so it costs nothing.
+      { const _dec = await require('../services/brandDeclines').blocks(pool, cand).catch(() => null);
+        if (_dec) { say(`${cand.brand_name}: skipped, ${_dec}`); tried.push({ brand: cand.brand_name, result: 'rejected', stage: 'declined', reason: _dec, lane: cand.lane, places: { found: false }, risk: 'normal' }); continue; } }
       if (_stockNames.size && _stockNames.has(CR.norm(cand.brand_name))) {
         tried.push({ brand: cand.brand_name, result: 'skipped', stage: 'stock', reason: 'already in the stock found ahead of time', lane: cand.lane || null, places: { found: false }, risk: 'normal' });
         continue;

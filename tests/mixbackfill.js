@@ -4,6 +4,7 @@
 // athletes is left alone for the others for three weeks, Nov 2026) would hand
 // later scenarios a drained pool, and it has its own suite. Off here.
 process.env.ROSTER_DEDUPE = 'off';
+process.env.AI_CONTACT_SEARCH_ON = 'on';   // the contact search this test exercises (off by default since Dec 17 2026)
 // Runs against the local test Postgres. Real job, real Scout, real insert;
 // the paid lookups (Places, the name search, Hunter, the writer) are stubbed.
 //
@@ -167,7 +168,7 @@ async function main() {
   const r1 = await fill('mbf-nat', 'national', 'Baylor University');
   const c1 = await cards('mbf-nat');
   const l1 = lanes(c1);
-  ok('five cards: two social and three local, no national', r1.filled === 5 && c1.length === 5 && l1.social === 2 && l1.local === 3 && !l1.national,
+  ok('five cards: all local (3 local + 2 brand since Dec 17 2026), no national', r1.filled === 5 && c1.length === 5 && l1.local === 5 && !l1.social && !l1.national,
     { filled: r1.filled, lanes: l1, mix: r1.loop && r1.loop.mix, note: r1.note });
   const bf1 = c1.filter((c) => c.backfill_for === 'national');
   ok('  two of the local cards filled the national seats, and say so on the row', bf1.length === 2, c1.map((c) => [c.brand_name, c.backfill_for]));
@@ -192,8 +193,8 @@ async function main() {
   SOCIAL = SOCIAL_BAD;
   const r2 = await fill('mbf-rising', 'rising', 'Baylor University', null, { instagram: 8000 });
   const c2 = await cards('mbf-rising');
-  // A Rising athlete holds three social seats since the deal mix of Nov 20, 2026 (two before).
-  ok('five local cards, three of them in the social seats', r2.filled === 5 && c2.every((c) => c.lane === 'local') && c2.filter((c) => c.backfill_for === 'social').length === 3, c2);
+  // A Rising athlete holds two social seats (3 local + 2 brand, Dec 17 2026).
+  ok('five local cards, two of them in the social seats', r2.filled === 5 && c2.every((c) => c.lane === 'local') && c2.filter((c) => c.backfill_for === 'social').length === 2, c2);
   ok('  why: the founder is not a partnerships contact, the catch-all proves nothing',
     ((r2.loop.mix.backfilled || [])[0] || {}).why === 'no social brand passed the bar: 2 considered (1 contact not a partnerships or marketing lead, 1 no verified address for the named contact)',
     r2.loop.mix.backfilled);
@@ -210,7 +211,7 @@ async function main() {
     bf3.length === 2 && bf3.every((c) => /^Bf Good Grill/.test(c.brand_name) && c.channel === 'email' && c.email_verified === true), c3);
   const rej3 = (r3.tried || []).filter((t) => t.stage === 'backfill');
   ok('  the ones that did not verify were checked and dropped, each with the rule as its reason',
-    rej3.length >= 3 && rej3.every((t) => /^Bf Nope Grill/.test(t.brand) && /takes only a verified named person's email/.test(t.reason)), rej3.map((t) => `${t.brand}: ${t.reason}`));
+    rej3.length >= 1 && rej3.every((t) => /^Bf Nope Grill/.test(t.brand) && /takes only a verified named person's email/.test(t.reason)), rej3.map((t) => `${t.brand}: ${t.reason}`));
   // Grill 3's address is a catch-all. The four Nope Grills rank the same, so
   // the order they come in is not fixed: Grill 3 can take the athlete's own
   // local seat first (a DM is allowed there, EMAIL_FIVE_ON off) or come up in
@@ -222,7 +223,7 @@ async function main() {
     { backfillTries: g3.map((t) => `${t.result}: ${t.reason}`), cards: c3.filter((c) => c.brand_name === 'Bf Nope Grill 3') });
   ok('  no card anywhere carries an address that did not verify', !c3.some((c) => c.channel === 'email' && !c.email_verified), c3);
   ok('  the athlete\'s own local seat follows the night\'s rules as before (EMAIL_FIVE_ON off: a DM is allowed there)',
-    c3.filter((c) => c.lane === 'local' && !c.backfill_for).length === 1, c3);
+    c3.filter((c) => c.lane === 'local' && !c.backfill_for).length === 3, c3);
   // Not enough verified businesses: the seat stays empty rather than take one.
   for (const v of ['dana.reed@bfgoodgrill1.com']) VALID.delete(v);
   const r3b = await fill('mbf-unv2', 'national', 'Texas Tech University');
@@ -277,13 +278,13 @@ async function main() {
                  ON CONFLICT (agent_id, run_date) DO UPDATE SET details = EXCLUDED.details, finished_at = NOW()`, [AG, day, JSON.stringify(det)]);
   const rep = await SOF.collect(P, {});
   const mine = rep.backfills.filter((b) => /^Mbf /.test(b.athlete));
-  ok('collected: each backfilled seat, by athlete', mine.length === 5 && mine.filter((b) => b.seat === 'national').length === 2 && mine.filter((b) => b.seat === 'social').length === 3, mine);
+  ok('collected: each backfilled seat, by athlete', mine.length === 4 && mine.filter((b) => b.seat === 'national').length === 2 && mine.filter((b) => b.seat === 'social').length === 2, mine);
   ok('  under MARKET_MIX_ON the official program card counts toward the five (the national athlete is not short)',
     !rep.short.some((s) => s.athleteId === 'mbf-nat'), rep.short.filter((s) => /^mbf-/.test(s.athleteId)));
   const msg = SOF.render({ ...rep, short: rep.short.filter((s) => /^mbf-/.test(s.athleteId)), backfills: mine });
-  ok('  the email lists them, with the card that filled each seat and why', /SEATS BACKFILLED FROM THE LOCAL LANE \(MARKET_MIX_ON\): 5/.test(msg.text)
+  ok('  the email lists them, with the card that filled each seat and why', /SEATS BACKFILLED FROM THE LOCAL LANE \(MARKET_MIX_ON\): 4/.test(msg.text)
     && /Mbf mbf-nat: the national seat -> Bf Waco Cafe \d, Dana Reed <dana\.reed@bfwacocafe\d\.com> \(verified email\)\. Why: no national brand passed the bar/.test(msg.text)
-    && /Mbf mbf-rising: the social seat -> /.test(msg.text) && /5 brand seats backfilled from local/.test(msg.subject), msg);
+    && /Mbf mbf-rising: the social seat -> /.test(msg.text) && /4 brand seats backfilled from local/.test(msg.subject), msg);
   let sent = null;
   await P.query(`DELETE FROM short_five_alerts WHERE alert_date = $1`, [day]).catch(() => {});
   const run = await SOF.runOnce(P, { force: true, send: async (m) => { sent = m; } });

@@ -49,11 +49,16 @@ const MIX = Object.freeze({
   // ambassador and affiliate programs built for college athletes, and
   // JohnMark does not want a pro applying to be an ambassador. Chosen by
   // the nightly job (jobs/outreachQueue), never stored as a Market Score tier.
-  local_only: Object.freeze({ local: 5, social: 0, national: 0 }),
+  // 3 LOCAL AND 2 BRAND FOR EVERYONE (Dec 17 2026, JohnMark: "I agree, the
+  // recommended 3 local and 2 brand pitches per day"). The brand seats take a
+  // named brand of any size: the athlete's own list, then the brand library
+  // (a contact verified once, reused for every athlete), then the picker. A
+  // brand seat nobody could be reached for goes back to local, as always.
+  local_only: Object.freeze({ local: 3, social: 0, national: 2 }),
   // A PROFESSIONAL ATHLETE (Nov 30 2026): three national brands chosen for who
   // they are (services/proBrands) and two local institutions. A national seat
   // nobody could be reached for goes back to the local lane, as for any tier.
-  pro: Object.freeze({ local: 2, social: 0, national: 3 }),
+  pro: Object.freeze({ local: 3, social: 0, national: 2 }),   // Dec 17 2026: 3 local, hometown first
   // A COLLEGE OR HIGH SCHOOL ATHLETE WITH BRANDS THE AGENT NAMED (Nov 30 2026:
   // Zane Hampton asked for Phenom Elite for a high school quarterback). Two
   // seats for the agent's brands, three local; an unfilled brand seat goes back
@@ -62,12 +67,12 @@ const MIX = Object.freeze({
   // A CONTENT CREATOR: nationally recognised brands only (services/proBrands).
   creator: Object.freeze({ local: 0, social: 0, national: 5 }),
   local_star: Object.freeze({ local: 3, social: 2, national: 0 }),
-  rising: Object.freeze({ local: 2, social: 3, national: 0 }),
-  regional: Object.freeze({ local: 2, social: 2, national: 1 }),
-  national: Object.freeze({ local: 1, social: 2, national: 2 }),
+  rising: Object.freeze({ local: 3, social: 2, national: 0 }),
+  regional: Object.freeze({ local: 3, social: 1, national: 1 }),
+  national: Object.freeze({ local: 3, social: 0, national: 2 }),
 });
 const SIZES = Object.freeze({
-  local_only: { social: [], national: [] },
+  local_only: { social: [], national: ['small', 'mid', 'national'] },
   pro: { social: [], national: ['small', 'mid', 'national'] },
   local_named: { social: [], national: ['small', 'mid', 'national'] },
   creator: { social: [], national: ['small', 'mid', 'national'] },
