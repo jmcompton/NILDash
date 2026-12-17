@@ -133,7 +133,7 @@
             '</div>' +
             '<div style="text-align:right">' +
               '<div style="font-size:11px;font-weight:700;color:var(--text)">' + stageDeals.length + '</div>' +
-              (stageDeals.length > 0 ? '<div style="font-size:9px;color:var(--muted)">$' + (stageDeals.reduce(function(s,d){return s+(d.value||0);},0)/1000).toFixed(0) + 'K</div>' : '') +
+
             '</div>' +
           '</div>' +
           '<div style="padding:8px;display:flex;flex-direction:column;gap:8px">';
@@ -148,11 +148,13 @@
               (d.dealType ? '<span style="font-size:9px;padding:1px 5px;border-radius:3px;background:rgba(255,255,255,0.06);color:var(--muted)">' + (d.dealType||'').replace('-',' ') + '</span>' : '') +
             '</div>' +
             '<div style="font-size:11px;color:var(--muted);margin-bottom:4px">' + (d.athleteName||'') + '</div>' +
-            '<div style="font-size:10px;color:var(--muted);margin-bottom:4px;opacity:0.6">Updated: ' + (d.updatedAt ? new Date(d.updatedAt).toLocaleDateString("en-US",{month:"short",day:"numeric"}) : d.createdAt ? new Date(d.createdAt).toLocaleDateString("en-US",{month:"short",day:"numeric"}) : "—") + '</div>' +
+
             (d.notes ? '<div style="font-size:10px;color:var(--muted);margin-bottom:6px;font-style:italic;opacity:0.7">' + (d.notes.length > 50 ? d.notes.substring(0,50)+'…' : d.notes) + '</div>' : '') +
             crmLine(d) +
             '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">' +
-              '<div style="font-size:18px;font-weight:700;color:var(--accent);letter-spacing:-0.02em">$' + (d.value||0).toLocaleString() + '</div>' +
+              // No dollar figure (Dec 17 2026, JohnMark: "we don't deal with dollar
+              // amounts"): when this business was last talked to instead.
+              '<div><div style="font-size:9px;text-transform:uppercase;letter-spacing:0.08em;color:var(--muted)">Last contact</div><div style="font-size:15px;font-weight:700;color:var(--accent)">' + (fmtDay(d) || '—') + '</div></div>' +
               '<span style="font-size:9px;padding:2px 6px;border-radius:3px;background:' + color + '20;color:' + color + ';font-weight:700">' + lbl(stage) + '</span>' +
             '</div>' +
             '<div style="display:flex;justify-content:space-between;align-items:center">' +

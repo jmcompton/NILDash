@@ -3550,7 +3550,7 @@ tbody td{padding:11px 14px;vertical-align:middle}
           <button onclick="exportDealsCSV()" style="padding:6px 14px;border-radius:40px;border:1px solid var(--border);background:transparent;color:var(--muted);font-size:11px;font-weight:600;cursor:pointer" onmouseover="this.style.borderColor='var(--accent)';this.style.color='var(--accent)'" onmouseout="this.style.borderColor='var(--border)';this.style.color='var(--muted)'">Export CSV</button>
         </div>
         <div class="kpi-grid" style="grid-template-columns:repeat(3,1fr)">
-          <div class="kpi"><div class="kpi-label">Total Pipeline</div><div class="kpi-val" id="pipe-total" style="font-size:18px;color:var(--muted)">—</div></div>
+          <div class="kpi"><div class="kpi-label">Last reply</div><div class="kpi-val" id="pipe-total" style="font-size:18px;color:var(--muted)">—</div></div>
           <div class="kpi"><div class="kpi-label">Deals Active</div><div class="kpi-val" id="pipe-count" style="font-size:18px;color:var(--muted)">—</div></div>
           <div class="kpi"><div class="kpi-label">Closing Soon</div><div class="kpi-val" id="pipe-closing" style="font-size:18px;color:var(--muted)">—</div></div>
         </div>
@@ -12412,7 +12412,9 @@ async function loadPipeline() {
     if (el) { el.style.fontSize = ''; el.style.color = ''; }
   });
 
-  document.getElementById('pipe-total').textContent   = '$' + (total / 1000).toFixed(0) + 'K';
+  // The newest reply on the board, not a dollar total (Dec 17 2026).
+  const lastT = allDeals.reduce((m, d) => Math.max(m, new Date(d.updatedAt || d.createdAt || 0).getTime() || 0), 0);
+  document.getElementById('pipe-total').textContent   = lastT ? new Date(lastT).toLocaleDateString('en-US', { month: 'short', day: 'numeric' }) : 'None yet';
   document.getElementById('pipe-count').textContent   = allDeals.filter(d => d.stage !== 'Closed').length;
   document.getElementById('pipe-closing').textContent = allDeals.filter(d => d.stage === 'Closing').length;
 
