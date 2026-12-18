@@ -61,7 +61,11 @@ function causeOf(d, athlete) {
   if (loop.stop === 'ladder' || er === 'market-exhausted' || er === 'no-pool-for-key' || /worked out/i.test(String(d.note || ''))) {
     return { cause: 'market', brandOpen, hometown: !!hometown, detail: er || null };
   }
-  if (er === 'below-bar') return { cause: 'below-bar', brandOpen, detail: `${tried} tried, none passed the bar` };
+  // THE NIGHT DID ITS JOB. Every open seat was filled ("floor"); the athlete
+  // reads short at 5:30 only because cards have since been approved or sent
+  // (the automatic accounts send overnight). Not a miss, and not fixed.
+  if (loop.stop === 'floor' && (Number(d.filled) || 0) > 0) return { cause: 'filled', detail: `${d.filled} placed, every open seat filled` };
+  if (er === 'below-bar' || (!loop.stop && d.loop && tried > 0)) return { cause: 'below-bar', brandOpen, detail: `${tried} tried, ${Number(d.filled) || 0} placed; the rest had no verified email or did not fit` };
   if (brandOpen) return { cause: 'brand-seats', brandOpen };
   // No loop record and nothing tried: the agent's night ended before this
   // athlete was reached (the night's clock or money, not the market).
@@ -135,6 +139,8 @@ async function review(pool, opts = {}) {
     } else if (r.cause === 'below-bar') {
       r.action = 'businesses were found but none passed the fit check';
       if (r.brandOpen) libraryBrands += r.brandOpen * LIBRARY_PER_SHORT;
+    } else if (r.cause === 'filled') {
+      r.action = 'every open seat was filled; cards approved or sent since';
     } else if (r.cause === 'paused') {
       r.action = 'paused after three nights with nothing';
     }
@@ -187,8 +193,12 @@ async function requestMarket(pool, athRow, why, opts = {}) {
 }
 
 function render(rows, built) {
-  if (!rows.length) return [];
+  const done = rows.filter((r) => r.cause === 'filled');
+  rows = rows.filter((r) => r.cause !== 'filled');
+  if (!rows.length && !done.length) return [];
   const L = [];
+  if (done.length) L.push(`NOT SHORT: ${done.length} athlete(s) had every open seat filled last night; their cards were approved or sent since.`);
+  if (!rows.length) return L;
   const fixed = rows.filter((r) => r.applied);
   const asks = rows.filter((r) => r.ask);
   const ours = rows.filter((r) => ['crash', 'hunter', 'time', 'budget', 'not-reached', 'below-bar', 'other'].includes(r.cause) || r.ours);

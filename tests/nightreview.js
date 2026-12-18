@@ -58,7 +58,10 @@ const IDS = ['nr-a1', 'nr-a2', 'nr-a3', 'nr-a4', 'nr-a5', 'nr-a6'];
   ok(NR.causeOf({ emptyReason: 'no-pool-for-key', loop: {} }).cause === 'market', 'no pool under the key: market (rebuilt)');
   ok(NR.causeOf({ emptyReason: 'below-bar', loop: {}, tried: [1, 2] }).cause === 'below-bar', 'nothing passed the bar: below-bar');
   ok(NR.causeOf({ tried: [] }).cause === 'not-reached', 'no loop and nothing tried: not reached');
-  ok(/stop floor/.test(NR.causeOf({ loop: { stop: 'floor' }, tried: [1] }).detail || ''), 'anything else says what the record holds');
+  ok(NR.causeOf({ loop: { stop: 'floor' }, filled: 3, tried: [1] }).cause === 'filled', 'every open seat filled: not a miss');
+  ok(NR.causeOf({ loop: {}, filled: 1, tried: [1, 2, 3] }).cause === 'below-bar', 'candidates ran out with seats open: below-bar');
+  ok(/stop floor/.test(NR.causeOf({ loop: { stop: 'floor' }, filled: 0, tried: [1] }).detail || ''), 'anything else says what the record holds');
+  ok(/NOT SHORT: 1/.test(NR.render([{ cause: 'filled', athlete: 'x', agent: 'y', held: 2 }])[0] || ''), 'filled athletes are said as not short');
 
   console.log('\nthe review, end to end');
   await P.query(`INSERT INTO users (id,name,email,password,role) VALUES ($1,'NR Agent','nr@x.test','x','agent')`, [AG]);
