@@ -984,14 +984,14 @@ async function _isAuto(pool, agentId, cache) {
   cache.set(agentId, on);
   return on;
 }
-async function backToDraft(pool, log, why) {
+async function backToDraft(pool, log, why, lead) {
   await pool.query(
     `UPDATE outreach_logs
         SET status = 'draft', approved_at = NULL, approved_by = NULL, scheduled_send_at = NULL,
             send_spread = FALSE, send_claimed_at = NULL, send_hold_at = NULL,
             send_hold_reason = $2, updated_at = NOW()
       WHERE id = $1 AND status = 'approved' AND sent_at IS NULL`,
-    [log.id, ('over the day\'s limit, back for the next morning: ' + String(why || '')).slice(0, 300)]).catch((e) =>
+    [log.id, ((lead || 'over the day\'s limit, back for the next morning: ') + String(why || '')).slice(0, 300)]).catch((e) =>
     console.error('[closer] could not put ' + log.id + ' back:', e.message));
 }
 
@@ -1057,7 +1057,17 @@ async function releaseDue(pool, opts = {}) {
   // refusal belong to that mailbox, so a teammate at their limit does not stop
   // the owner's or another teammate's. Without senderKey, the agent's own.
   const senderKey = typeof opts.senderKey === 'function' ? opts.senderKey : null;
+  // HOLIDAYS (services/noSendDays, Dec 18 2026): an automatic account sends
+  // nothing today. Approved emails go back to draft and the next business
+  // morning's run takes them in order. An agent's own approval still sends.
+  const _holiday = opts.ignoreHolidays ? null : require('./noSendDays').holiday(now);
   for (const log of due) {
+    if (_holiday && await _isAuto(pool, log.agent_id, autoCache)) {
+      await backToDraft(pool, log, _holiday, 'no sending on holidays, back for the next business morning: ');
+      out.held++;
+      out.detail.push({ id: log.id, result: 'back to draft', why: 'holiday: ' + _holiday });
+      continue;
+    }
     const sk = senderKey ? String((await Promise.resolve(senderKey(log)).catch(() => null)) || log.agent_id) : log.agent_id;
     if (blockedAgents.has(sk)) { out.held++; continue; }
     // NOT THIS AGENT'S TURN YET. Not a hold and nothing is written: the email

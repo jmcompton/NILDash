@@ -738,6 +738,10 @@ async function tick(pool, { now, force = false, deps = {} } = {}) {
         AND ${ON() ? ELIGIBLE : 'auto_send_pilot = TRUE'}`).catch(() => ({ rows: [{}] }))).rows[0].m;
     const opens = Math.min(SEND_AT(), Number.isFinite(early) ? Math.max(6 * 60, early) : SEND_AT());
     if (!force && (['Sat', 'Sun'].includes(c.weekday) || c.minutes < opens || c.minutes >= SEND_UNTIL)) return { skipped: 'not the window', notes: noted };
+    // HOLIDAYS (services/noSendDays): no morning run. What is due waits for
+    // the next business morning, in order.
+    const _hol = require('./noSendDays').holiday(c.date);
+    if (!force && _hol) return { skipped: 'no sending on ' + _hol, notes: noted };
     const agents = (await pool.query(
       `SELECT id, name, email, sign_first_name FROM users
         WHERE archived IS NOT TRUE AND role IN ('agent', 'admin')
