@@ -263,7 +263,8 @@ function athleteShares() { return [..._ath.entries()].map(([id, s]) => ({ athlet
 async function spentSince(pool, since) {
   const H = require('./hunterLookup');
   const s = await pool.query(
-    `SELECT COUNT(*)::int AS n FROM brand_evidence_cache WHERE lane = ANY($1::text[]) AND outcome <> 'NO_KEY' AND refreshed_at >= $2`,
+    // NONE (nothing found) is not billed by Hunter (Dec 18 2026), so it is not spent.
+    `SELECT COUNT(*)::int AS n FROM brand_evidence_cache WHERE lane = ANY($1::text[]) AND outcome NOT IN ('NO_KEY', 'NONE') AND refreshed_at >= $2`,
     [H.SEARCH_LANES, since]).catch(() => ({ rows: [{ n: 0 }] }));
   const v = await pool.query(`SELECT COUNT(*)::int AS n FROM email_verify_credit_log WHERE checked_at >= $1`, [since])
     .catch(() => ({ rows: [{ n: 0 }] }));

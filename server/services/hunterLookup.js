@@ -255,6 +255,21 @@ async function accountUsedThisMonth(force) {
 // A reservation that never becomes a request (the fetch throws before leaving
 // the machine) is still reconciled down by the next DB read. Over-reserving is
 // the safe direction; over-spending is not.
+// ── COUNT ONLY WHAT HUNTER BILLS (Dec 18 2026) ──────────────────────────────
+// Tonight's allowance (services/hunterPace) was taking a credit for every call
+// and giving back only an Email Finder that found no one. Hunter bills a Domain
+// Search only when it returns an email, and a verification only when it has a
+// verdict. On Dec 18 the night counted 966 credits while Hunter's own balance
+// fell by at most 787 over the whole day, and the run stopped after 32 minutes
+// with athletes never tried. A call Hunter does not bill is given back, to
+// tonight's allowance and to this month's count.
+function _unbilled(kind) {
+  try { HP.refund(kind); } catch (_) { /* never blocks a lookup */ }
+  if (kind === 'search' && _reserved > 0) _reserved--;
+  _unbilledCount[kind] = (_unbilledCount[kind] || 0) + 1;
+}
+const _unbilledCount = {};
+
 async function reserveCredit(force) {
   // Awaited for their SIDE EFFECT -- refreshing _budgetCache and _verifyCache --
   // not for what they return.
@@ -523,6 +538,7 @@ async function findDomainEmails(domain, opts = {}) {
   } catch (e) {
     const oc = e.timedOut ? OUTCOME.TIMEOUT : OUTCOME.ERROR;
     console.warn(`[hunter] @${key} ${oc.toLowerCase()} after ${e.ms}ms: ${e.message}`);
+    _unbilled('search');
     // NOT retried. A call that already blew the cap will blow it again, and a
     // second attempt is a second credit for the same nothing. ("Too fast" is
     // the one exception, and _call has already waited and asked again.)
@@ -535,6 +551,7 @@ async function findDomainEmails(domain, opts = {}) {
     const j = resp.json;
     const detail = (j && j.errors && j.errors[0] && j.errors[0].details) || null;
     console.warn(`[hunter] @${key} http=${resp.status} ${oc} ms=${ms}${detail ? ' detail=' + detail : ''}`);
+    _unbilled('search');
     require('./ourFault').providerError('hunter', { status: resp.status, message: detail || ('HTTP ' + resp.status) }, 'hunterLookup.search');
     return _failOut(_fault(key, oc, detail || ('HTTP ' + resp.status)), opts);
   }
@@ -542,6 +559,7 @@ async function findDomainEmails(domain, opts = {}) {
   const json = resp.json;
   if (json === undefined) {
     console.warn(`[hunter] @${key} unreadable body`);
+    _unbilled('search');
     return _failOut(_fault(key, OUTCOME.ERROR, 'unreadable body'), opts);
   }
 
@@ -569,6 +587,8 @@ async function findDomainEmails(domain, opts = {}) {
 
   if (!emails.length) {
     console.log(`[hunter] @${key} found=0${pattern ? ' pattern=' + pattern : ''} ms=${ms}`);
+    // Hunter bills a Domain Search only when it returns at least one email.
+    _unbilled('search');
     await _record(key, OUTCOME.NONE, { found: false, status: 200, ms, pattern, headcount });
     return (opts.withPattern && pattern) ? { found: false, emails: [], pattern, headcount, status: 200, ms } : null;
   }
@@ -673,6 +693,7 @@ async function verifyEmail(email, opts = {}) {
     // again next time (not cached, not a fault).
     if (resp.status === 202) {
       console.warn(`[hunter-verify] ${addr}: still verifying (202)`);
+      _unbilled('verify');
       return { ok: false, why: 'Hunter is still verifying this address' };
     }
     if (!resp.ok) {
@@ -681,6 +702,7 @@ async function verifyEmail(email, opts = {}) {
         : resp.status === 401 || resp.status === 403 ? 'Hunter rejected the key'
           : `Hunter returned HTTP ${resp.status}`;
       console.warn(`[hunter-verify] ${addr}: ${why}`);
+      _unbilled('verify');
       require('./ourFault').providerError('hunter', { status: resp.status, message: why }, 'hunterLookup.verify');
       return { ok: false, why };
     }
@@ -688,6 +710,8 @@ async function verifyEmail(email, opts = {}) {
     const d = (j && j.data) || {};
     const status = d.status;
     console.log(`[hunter-verify] ${addr} -> ${status || 'no status'}${d.result ? ' (' + d.result + ')' : ''}`);
+    // Hunter does not bill a verification whose status is unknown or disposable.
+    if (!status || status === 'unknown' || status === 'disposable') _unbilled('verify');
     // `result` (deliverable / undeliverable / risky) is what tells a webmail
     // address that Hunter could check apart from one it could not.
     return { ok: true, status: status || null, result: d.result || null, score: d.score || null,
@@ -695,6 +719,7 @@ async function verifyEmail(email, opts = {}) {
   } catch (e) {
     const why = (e && e.timedOut) ? `Hunter timed out (${e.message})` : `Hunter call failed: ${e.message}`;
     console.warn(`[hunter-verify] ${addr}: ${why}`);
+    if (!(e && e.timedOut)) _unbilled('verify');
     return { ok: false, why };
   }
 }
@@ -799,6 +824,7 @@ module.exports = {
   creditsThisMonth, verifyCreditsThisMonth, accountUsedThisMonth, budgetStatus, MONTHLY_BUDGET,
   searchBudget, verifyBudget, setAccountCeilings, ceilingsFromAccount,
   _resetBudgetCache: () => { _budgetCache = { at: 0, used: 0 }; _reserved = 0; _inflight = null; },
+  _unbilledCount,
   _resetBreaker: () => { _breaker = null; }, BREAKER_MIN,
   _call, _setClock, _isRateLimit, _outcomeForStatus, PACE, FINDER_TIMEOUT_MS, TIMEOUT_MS, VERIFY_TIMEOUT_MS, BACKOFF_TRIES,
   _recentCalls: () => _recent.slice(), _pace: () => ({ open: _pace.open, lastMinute: _pace.starts.length }),
