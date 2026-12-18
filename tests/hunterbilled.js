@@ -50,6 +50,14 @@ const reply = (data, status = 200) => async () => ({ ok: status >= 200 && status
   ok('a restart counts only billed searches from the records', again && again.spent.search === 1, again && again.spent);
   ok('the unbilled calls are tallied', H._unbilledCount.search === 2 && H._unbilledCount.verify === 2, H._unbilledCount);
 
+  // The morning check: our count against Hunter's balance.
+  await HP.endNight(P, { check: false });
+  const m = await HP.morningLines(P, '2026-10-30', { fetchImpl: acct });
+  ok('the morning email sets our count beside what Hunter billed', m && m.countCheck && m.lines.some((l) => /^Count check:/.test(l)), m && m.lines);
+  ok('  and a count far above the bill is a loud line', m && m.warn && m.lines.some((l) => /COUNT IS \d+% ABOVE WHAT HUNTER BILLED/.test(l)), m && m.lines);
+  const fair = reply({ data: { plan_name: 'Growth', reset_date: '2026-11-01', requests: { credits: { used: 1001.5, available: 2000 } } } });
+  const m2 = await HP.morningLines(P, '2026-10-30', { fetchImpl: fair });
+  ok('  a count that matches the bill is quiet', m2 && !m2.lines.some((l) => /ABOVE WHAT HUNTER BILLED/.test(l)), m2 && m2.lines);
   console.log(OUT.join('\n'));
   console.log(`\n${T - F}/${T} passed`);
   process.exit(F ? 1 : 0);

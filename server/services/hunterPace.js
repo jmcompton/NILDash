@@ -487,11 +487,35 @@ async function tick(pool, opts = {}) {
 
 // ── THE 5:30 LINE ───────────────────────────────────────────────────────────
 // For a run date: the night's row, rendered. -> { lines: [], warn, cacheOnly } | null
-async function morningLines(pool, runDate) {
+async function morningLines(pool, runDate, opts = {}) {
   if (!ON()) return null;
   await ensureTable(pool);
   const row = (await pool.query(`SELECT * FROM hunter_nights WHERE run_date = $1`, [runDate]).catch(() => ({ rows: [] }))).rows[0];
-  return renderMorning(row || null, runDate);
+  const out = renderMorning(row || null, runDate);
+  // ── OUR COUNT AGAINST HUNTER'S OWN (Dec 18 2026) ──────────────────────────
+  // The night of Dec 18 counted 966 credits while Hunter billed at most 787,
+  // and the run stopped 32 minutes in. Every morning, what Hunter's balance
+  // says the night used is set beside what we counted, and a gap over 10%
+  // is a loud line, so a counting mistake is caught the next morning.
+  try {
+    const p0 = row && row.plan && Array.isArray(row.plan.pools) ? row.plan.pools[0] : null;
+    if (p0 && Number.isFinite(Number(p0.left))) {
+      const acct = await readAccount(opts.fetchImpl);
+      const now = acct && acct.ok ? (acct[p0.key] || null) : null;
+      if (now && Number.isFinite(Number(now.left))) {
+        const real = Math.max(0, Number(p0.left) - Number(now.left));
+        const counted = unitsSpent(p0, { search: (row.spent || {}).search || 0, verify: (row.spent || {}).verify || 0 });
+        const gap = counted > 0 ? Math.abs(counted - real) / counted : 0;
+        out.countCheck = { counted, real, gap };
+        out.lines.push(`Count check: we counted ${fmt(counted)} ${p0.unit} for the night; Hunter's balance moved ${fmt(real)} since the night began (daytime use included).`);
+        if (gap > 0.10 && counted > real) {
+          out.lines.push(`!!! OUR HUNTER COUNT IS ${Math.round(gap * 100)}% ABOVE WHAT HUNTER BILLED: the night may be stopping early. Check services/hunterLookup refunds. !!!`);
+          out.warn = true;
+        }
+      }
+    }
+  } catch (_) { /* the check never blocks the morning email */ }
+  return out;
 }
 function fmt(n) { return Number.isInteger(n) ? String(n) : (Math.round(n * 10) / 10).toString(); }
 function renderMorning(row, runDate) {
