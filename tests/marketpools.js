@@ -79,7 +79,7 @@ async function main() {
   ok('a scanned but thin market is THIN and due, counting only usable rows (40, not 42)', byKey(rep, KEYS[1]).status === 'thin' && byKey(rep, KEYS[1]).usable === 40
     && byKey(rep, KEYS[1]).rows === 42, byKey(rep, KEYS[1]));
   ok('a full, recent market is OK and not due', byKey(rep, KEYS[2]).status === 'ok' && !byKey(rep, KEYS[2]).due, byKey(rep, KEYS[2]));
-  ok('a pro-only market is counted and not built here', byKey(rep, KEYS[3]).pro && !byKey(rep, KEYS[3]).due);
+  ok('a pro market is counted and built too (Dec 18 2026: pros get three local pitches)', byKey(rep, KEYS[3]).pro && byKey(rep, KEYS[3]).due, byKey(rep, KEYS[3]));
   ok('an athlete with no market is listed, not dropped', rep.noMarket.some((n) => n.athlete === 'Mp Nowhere'));
   ok('empty first, then thin', rep.plan.findIndex((p) => p.key === KEYS[0]) < rep.plan.findIndex((p) => p.key === KEYS[1]));
   ok('the report is report-only: nothing built', rep.built.length === 0);
@@ -98,9 +98,9 @@ async function main() {
   const rowsA = (await P.query(`SELECT COUNT(*)::int n FROM market_business_seen WHERE market_key = $1`, [KEYS[0]])).rows[0].n;
   ok('  and the rows are under the key the Scout reads', rowsA === 170, rowsA);
   ok('town B widened to the widest ring and stayed thin: reported, not hidden', b && b.steps.length === MP.RADII.length && !b.reached, b);
-  ok('town C (full) and the pro market were not built', !res.built.some((x) => x.key === KEYS[2] || x.key === KEYS[3]));
+  ok('town C (full) was not built; the pro market was (Dec 18 2026)', !res.built.some((x) => x.key === KEYS[2]) && res.built.some((x) => x.key === KEYS[3]), res.built.map((x) => x.key));
   const s = (await P.query(`SELECT * FROM market_pool_schedule WHERE market_key = ANY($1) ORDER BY market_key`, [KEYS])).rows;
-  ok('every build is on market_pool_schedule with its ring and usable count', s.length === 2 && s[0].usable >= 150 && s[1].radius_m === MP.RADII[MP.RADII.length - 1], s);
+  ok('every build is on market_pool_schedule with its ring and usable count', s.length === 3 && s[0].usable >= 150 && s[1].radius_m === MP.RADII[MP.RADII.length - 1], s);
 
   const again = await scope(await MP.run(P, { resolve, keys: KEYS }));
   ok('the next night: A is ok, B is small at the widest ring and waits THIN_RETRY_DAYS', byKey(again, KEYS[0]).status === 'ok'

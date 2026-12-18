@@ -29,7 +29,7 @@
 // stops it.
 
 const ON = () => !/^(0|false|off|no)$/i.test(String(process.env.BRAND_LIBRARY_BUILD_ON || '').trim());
-const PER_DAY = Math.max(1, Math.min(80, parseInt(process.env.BRAND_LIBRARY_PER_DAY, 10) || 30));
+const PER_DAY = Math.max(1, Math.min(150, parseInt(process.env.BRAND_LIBRARY_PER_DAY, 10) || 80));   // Dec 18 2026: 30 -> 80; leads come from Hunter now
 const DAILY_USD = parseFloat(process.env.BRAND_LIBRARY_DAILY_USD) || 2;
 const RETRY_DAYS = parseInt(process.env.BRAND_LIBRARY_RETRY_DAYS, 10) || 45;
 const RUN_HOUR = parseInt(process.env.BRAND_LIBRARY_HOUR, 10) || 11;   // Central
@@ -104,6 +104,19 @@ async function save(pool, row) {
 }
 
 // One brand: its site, its lead, that lead's verified address. deps for tests.
+// The person to pitch at a brand, from Hunter's list: a marketing, brand,
+// partnerships, sponsorship, influencer or community lead first; a founder or
+// owner (a small brand's decision maker) second. Never finance, legal, IT, HR.
+const LEAD_RE = /\b(marketing|brand|partnerships?|sponsorships?|influencer|creator|ambassadors?|athlete|community|social media|communications?|public relations|pr)\b/i;
+const FOUNDER_RE = /\b(founder|co-?founder|owner|ceo|chief executive|president)\b/i;
+const NOT_LEAD = /\b(finance|financial|accounting|payroll|legal|counsel|compliance|human resources|hr|recruit\w*|talent acquisition|it|engineer\w*|software|developer|data|security|supply chain|logistics|operations analyst)\b/i;
+function brandLead(emails) {
+  const people = (emails || []).filter((e) => e && e.email && e.type !== 'generic' && e.firstName && e.lastName && e.position && !NOT_LEAD.test(e.position));
+  const score = (e) => (LEAD_RE.test(e.position) ? 2 : FOUNDER_RE.test(e.position) ? 1 : 0);
+  const best = people.filter((e) => score(e) > 0).sort((a, b) => score(b) - score(a) || (b.confidence || 0) - (a.confidence || 0))[0];
+  return best ? { name: `${best.firstName} ${best.lastName}`, title: best.position, email: best.email, sourceUrl: best.sourceUrl || null } : null;
+}
+
 async function research(pool, item, deps = {}) {
   const BRQ = require('./brandRequest');
   const ident = deps.identify ? await deps.identify(item.brand) : await BRQ.identify(item.brand);
@@ -113,9 +126,25 @@ async function research(pool, item, deps = {}) {
     return { brand, website, category: ident && ident.category, status: 'refused', why: `a restricted trade (${ident && ident.category ? ident.category : brand})`, source: item.source };
   }
   if (!website) return { brand, status: 'no_contact', why: 'no website found for the brand', source: item.source };
-  const finalName = deps.finalName || ((b) => require('../jobs/outreachQueue').finalNameFor(b, '', { large: true }));
+  // ── HUNTER FIRST FOR A BRAND'S MARKETING LEAD (Dec 18 2026) ─────────────
+  // The library grew about five brands a day because each lead came from the
+  // AI name search (DeepSeek and web searches), which is off by default since
+  // Dec 17 to cut cost. A consumer brand's marketing and partnerships people
+  // are usually in Hunter, and a Domain Search for senior people bills one
+  // credit only when it returns someone. That person is asked first.
   let person = null;
-  try { person = await finalName(brand); } catch (e) { return { brand, website, status: 'error', why: 'name search failed: ' + e.message, source: item.source }; }
+  if (deps.hunterPeople !== null) {
+    const look = deps.hunterPeople || ((d) => require('./hunterLookup').findDomainEmails(d, { people: true }));
+    let hs = null;
+    try { hs = await look(String(website).replace(/^www\./, '')); } catch (_) { hs = null; }
+    const lead = brandLead(hs && hs.emails);
+    if (lead) person = { name: lead.name, title: lead.title, query: 'hunter', sourceUrl: lead.sourceUrl || null, confidence: 'high' };
+  }
+  const aiSearch = /^(1|true|on|yes)$/i.test(String(process.env.AI_CONTACT_SEARCH_ON || 'off').trim());
+  if (!person && (deps.finalName || aiSearch)) {
+    const finalName = deps.finalName || ((b) => require('../jobs/outreachQueue').finalNameFor(b, '', { large: true }));
+    try { person = await finalName(brand); } catch (e) { return { brand, website, status: 'error', why: 'name search failed: ' + e.message, source: item.source }; }
+  }
   if (!person || !person.name) return { brand, website, category: ident.category, status: 'no_contact', why: 'no marketing or partnerships lead found', source: item.source };
   const cand = { brand_name: brand, website: 'https://' + website, lane: 'national', brandSize: 'national',
     altDomains: ident.parentWebsite ? [ident.parentWebsite] : undefined };
@@ -207,4 +236,4 @@ function start(pool) {
 
 function _reset() { _busy = false; _lastDay = null; _table = null; }
 
-module.exports = { RESTRICTED, ON, PER_DAY, DAILY_USD, RETRY_DAYS, ensureTable, due, research, build, verified, summary, start, _reset };
+module.exports = { brandLead, RESTRICTED, ON, PER_DAY, DAILY_USD, RETRY_DAYS, ensureTable, due, research, build, verified, summary, start, _reset };

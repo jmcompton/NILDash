@@ -151,7 +151,12 @@ function planOf(markets, counts, schedule, now) {
       status = 'ok'; why = `${c.usable} usable, built ${Math.floor(age)} day(s) ago`;
     }
     if (s && s.last_ok === false) why += `; last build FAILED: ${s.last_reason || 'unknown'}`;
-    if (m.pro) { due = false; why += '; pro-only market, not built here'; }
+    // A PRO'S MARKET IS BUILT TOO (Dec 18 2026). Pros get three local pitches a
+    // day since Dec 17 (hometown first), so their market needs a pool like any
+    // other: Oklahoma City had 26 businesses and was "worked out" for Cameron.
+    // MARKET_POOL_PROS=off keeps the old rule.
+    if (m.pro && /^(0|false|off|no)$/i.test(String(process.env.MARKET_POOL_PROS || 'on').trim())) { due = false; why += '; pro-only market, not built here'; }
+    else if (m.pro) why += '; pro market';
     plan.push({ ...m, status, due, why, rows: c.rows, usable: c.usable,
       startRadius: status === 'thin' && s && s.radius_m && s.last_ok ? nextRadius(s.radius_m) || s.radius_m : RADII[0] });
   }

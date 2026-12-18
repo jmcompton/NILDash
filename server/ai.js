@@ -3349,7 +3349,21 @@ async function getDealRecommendations(athlete, role, excludeBrands, lane, opts =
     const cs = cityStateFrom(athlete.city);
     return cs.city ? { city: cs.city, state: cs.state || '', known: true } : null;
   })();
-  const loc = proLoc || await getSchoolLocation(athlete.athleteType === 'pro' ? '' : school);
+  // ── NO SCHOOL TO FIND: THE HOMETOWN (Dec 18 2026) ──────────────────────
+  // "Home School" has no address, and a common name ("Cleveland High School")
+  // can time out; either left the athlete at 0 every night. When the school
+  // cannot be placed and the athlete has a hometown on file, the hometown is
+  // the market, stated as such.
+  const homeLoc = () => {
+    const h = String(athlete.hometown || athlete.city || '').trim();
+    if (!h) return null;
+    const { cityStateFrom } = require('./services/athleteRecord');
+    const cs = cityStateFrom(h);
+    return cs.city ? { city: cs.city, state: cs.state || '', known: true, fromHometown: true } : null;
+  };
+  const noSchool = /^\s*(home[\s-]*school(ed|ing)?|unknown|n\/?a|none)\s*$/i.test(String(school || ''));
+  let loc = proLoc || (noSchool ? homeLoc() : null) || await getSchoolLocation(athlete.athleteType === 'pro' ? '' : school);
+  if (loc && loc.fault && homeLoc()) loc = homeLoc();
   const city = loc.city;
   const state = loc.state;
   // Could not ASK where the school is (services/ourFault): fail the scan

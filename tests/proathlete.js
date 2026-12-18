@@ -383,7 +383,7 @@ async function main() {
   ok('  and there is no send window left to hand it to', !/athleteSchoolState/.test(cl + src('server/routes/outreach.js')));
   const aiSrc = src('server/ai.js');
   ok('Deal Scan takes the market from the city for a pro', /athlete\.athleteType !== 'pro' \|\| !athlete\.city\) return null;/.test(aiSrc)
-    && /const loc = proLoc \|\| await getSchoolLocation\(/.test(aiSrc));
+    && /let loc = proLoc \|\| \(noSchool \? homeLoc\(\) : null\) \|\| await getSchoolLocation\(/.test(aiSrc));
 
   await clean();
   OUT.push(''); OUT.push('failures: ' + F);
