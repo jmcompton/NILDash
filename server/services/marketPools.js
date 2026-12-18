@@ -59,6 +59,8 @@ async function ensureTables(pool) {
       places_calls  INT DEFAULT 0,
       builds        INT DEFAULT 0
     )`);
+  await pool.query(`ALTER TABLE market_pool_schedule ADD COLUMN IF NOT EXISTS force_build BOOLEAN NOT NULL DEFAULT FALSE`).catch(() => {});
+  await pool.query(`ALTER TABLE market_pool_schedule ADD COLUMN IF NOT EXISTS force_why TEXT`).catch(() => {});
   await pool.query(`
     CREATE TABLE IF NOT EXISTS market_pool_runs (
       run_date    DATE PRIMARY KEY,
@@ -151,6 +153,13 @@ function planOf(markets, counts, schedule, now) {
       status = 'ok'; why = `${c.usable} usable, built ${Math.floor(age)} day(s) ago`;
     }
     if (s && s.last_ok === false) why += `; last build FAILED: ${s.last_reason || 'unknown'}`;
+    // ASKED FOR BY THE MORNING REVIEW (services/nightReview, Dec 18 2026): an
+    // athlete ran out of businesses here, so it is built tonight a ring wider.
+    let forcedStart = null;
+    if (s && s.force_build) {
+      status = 'requested'; due = true; why = `requested by the morning review: ${s.force_why || 'an athlete ran out of businesses'}`;
+      forcedStart = (s.radius_m && nextRadius(s.radius_m)) || (s.radius_m ? RADII[RADII.length - 1] : RADII[1] || RADII[0]);
+    }
     // A PRO'S MARKET IS BUILT TOO (Dec 18 2026). Pros get three local pitches a
     // day since Dec 17 (hometown first), so their market needs a pool like any
     // other: Oklahoma City had 26 businesses and was "worked out" for Cameron.
@@ -158,9 +167,9 @@ function planOf(markets, counts, schedule, now) {
     if (m.pro && /^(0|false|off|no)$/i.test(String(process.env.MARKET_POOL_PROS || 'on').trim())) { due = false; why += '; pro-only market, not built here'; }
     else if (m.pro) why += '; pro market';
     plan.push({ ...m, status, due, why, rows: c.rows, usable: c.usable,
-      startRadius: status === 'thin' && s && s.radius_m && s.last_ok ? nextRadius(s.radius_m) || s.radius_m : RADII[0] });
+      startRadius: forcedStart || (status === 'thin' && s && s.radius_m && s.last_ok ? nextRadius(s.radius_m) || s.radius_m : RADII[0]) });
   }
-  const rank = { empty: 0, thin: 1, stale: 2, ok: 3 };
+  const rank = { empty: 0, requested: 1, thin: 2, stale: 3, ok: 4 };
   plan.sort((a, b) => (rank[a.status] - rank[b.status]) || (a.usable - b.usable) || (b.athletes.length - a.athletes.length));
   return plan;
 }
@@ -195,7 +204,7 @@ async function buildMarket(pool, m, opts = {}) {
        VALUES ($1,$2,$3,NOW(),$4,$5,$6,$7,$8,$9,1)
      ON CONFLICT (market_key) DO UPDATE SET query = EXCLUDED.query, region = EXCLUDED.region, last_built_at = NOW(),
        last_ok = EXCLUDED.last_ok, last_reason = EXCLUDED.last_reason, radius_m = EXCLUDED.radius_m,
-       pool_size = EXCLUDED.pool_size, usable = EXCLUDED.usable,
+       pool_size = EXCLUDED.pool_size, usable = EXCLUDED.usable, force_build = FALSE,
        places_calls = market_pool_schedule.places_calls + EXCLUDED.places_calls, builds = market_pool_schedule.builds + 1`,
     [m.key, m.query, m.region, lastOk, lastReason, lastRadius, poolSize, usable, calls]);
   return { key: m.key, query: m.query, before: m.usable, usable, calls, ok: lastOk !== false, reason: lastReason, steps,
@@ -216,7 +225,7 @@ async function ensureForAthlete(pool, ath, opts = {}) {
   const p = (ctx && ctx.profile) || {};
   if (!p.marketKey) return { built: false, why: 'no market' };
   const PL = require('./proLane');
-  if (PL.isPro(p) || PL.isPro((ath && ath.data) || {})) return { built: false, why: 'pro (built by the pro passes)' };
+  if ((PL.isPro(p) || PL.isPro((ath && ath.data) || {})) && /^(0|false|off|no)$/i.test(String(process.env.MARKET_POOL_PROS || 'on').trim())) return { built: false, why: 'pro (built by the pro passes)' };
   await ensureTables(pool);
   const have = (await usableCounts(pool, [p.marketKey])).get(p.marketKey).usable;
   if (have >= FIRST_FLOOR) return { built: false, usable: have, why: `already has ${have} usable` };
@@ -243,6 +252,7 @@ async function run(pool, opts = {}) {
     thin: plan.filter((p) => p.status === 'thin').length,
     stale: plan.filter((p) => p.status === 'stale').length,
     ok: plan.filter((p) => p.status === 'ok').length,
+    requested: plan.filter((p) => p.status === 'requested').length,
     proOnly: plan.filter((p) => p.pro).length,
     athletesWithNoMarket: noMarket.length,
     due: plan.filter((p) => p.due).length,

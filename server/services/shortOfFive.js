@@ -105,8 +105,8 @@ function reasonFor(d, held, run) {
   return bits.join('. ') + '.';
 }
 
-async function collect(pool, { now } = {}) {
-  const runDate = OQ.today(now);
+async function collect(pool, { now, runDate: asked } = {}) {
+  const runDate = asked || OQ.today(now);
   const runs = (await pool.query(
     `SELECT r.agent_id, u.name AS agent_name, r.filled, r.note, r.details, r.finished_at
        FROM outreach_queue_runs r LEFT JOIN users u ON u.id = r.agent_id WHERE r.run_date = $1`, [runDate])).rows;
@@ -336,7 +336,18 @@ async function runOnce(pool, opts = {}) {
     prior = { status: 'failed', attempts: 0 };
   }
   if (prior && prior.status === 'failed' && prior.attempts >= MAX_ATTEMPTS) return { skipped: 'gave up', report };
+  // THE MORNING REVIEW (services/nightReview): why each short athlete came up
+  // short, and what is fixed for tonight. Never blocks the email.
+  let reviewLines = [];
+  if ((report.short || []).length && opts.review !== false) {
+    try { reviewLines = (await require('./nightReview').review(pool, { runDate: day, now: opts.now, short: report.short })).lines || []; }
+    catch (e) { console.error('[short-of-five] morning review: ' + e.message); reviewLines = [`MORNING REVIEW: could not run (${e.message})`]; }
+  }
   const msg = render(report);
+  if (reviewLines.length) {
+    msg.text = reviewLines.join('\n') + '\n\n' + (msg.text || '');
+    if (msg.html) msg.html = `<pre style="font:13px monospace;white-space:pre-wrap">${reviewLines.join('\n').replace(/[<>&]/g, (c) => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;' }[c]))}</pre>` + msg.html;
+  }
   if (second && second.tried) {
     const line = `Second try this morning: ${second.tried} short athlete${second.tried === 1 ? '' : 's'} run again, ${second.added} more pitch${second.added === 1 ? '' : 'es'} written.`
       + (second.athletes.filter((x) => x.added).length ? ' Helped: ' + second.athletes.filter((x) => x.added).map((x) => `${x.athlete} +${x.added}`).join(', ') + '.' : '');
