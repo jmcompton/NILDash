@@ -52,6 +52,13 @@ const IDS = ['nr-a1', 'nr-a2', 'nr-a3', 'nr-a4', 'nr-a5', 'nr-a6'];
   ok(NR.causeOf({ loop: { stop: 'ladder', mix: { backfillUnfilled: 2 } } }).cause === 'market', 'ladder: market');
   ok(NR.causeOf({ loop: { stop: 'ladder', mix: { backfillUnfilled: 2 } } }).brandOpen === 2, '  and counts open brand seats');
   ok(NR.causeOf({ loop: { mix: { backfillUnfilled: 3 } } }).cause === 'brand-seats', 'only brand seats open: brand-seats');
+  ok(NR.causeOf({ loop: { stop: 'agent-cap' } }).cause === 'budget', "the agent's money cap: budget");
+  ok(NR.causeOf({ emptyReason: 'our-fault', loop: {} }).cause === 'crash', 'all lookups failed: ours');
+  ok(NR.causeOf({ emptyReason: 'market-exhausted', loop: {} }).cause === 'market', 'market exhausted: market');
+  ok(NR.causeOf({ emptyReason: 'no-pool-for-key', loop: {} }).cause === 'market', 'no pool under the key: market (rebuilt)');
+  ok(NR.causeOf({ emptyReason: 'below-bar', loop: {}, tried: [1, 2] }).cause === 'below-bar', 'nothing passed the bar: below-bar');
+  ok(NR.causeOf({ tried: [] }).cause === 'not-reached', 'no loop and nothing tried: not reached');
+  ok(/stop floor/.test(NR.causeOf({ loop: { stop: 'floor' }, tried: [1] }).detail || ''), 'anything else says what the record holds');
 
   console.log('\nthe review, end to end');
   await P.query(`INSERT INTO users (id,name,email,password,role) VALUES ($1,'NR Agent','nr@x.test','x','agent')`, [AG]);

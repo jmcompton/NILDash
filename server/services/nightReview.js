@@ -51,12 +51,22 @@ function causeOf(d, athlete) {
   }
   const loop = d.loop || {};
   const mix = loop.mix || {};
+  const er = d.emptyReason || null;
+  const tried = Array.isArray(d.tried) ? d.tried.length : 0;
   if (loop.stop === 'cache' || faults.some((f) => /credits exhausted|allowance is spent/i.test(f))) return { cause: 'hunter' };
   if (loop.stop === 'time') return { cause: 'time' };
+  if (['cost', 'agent-cap', 'share'].includes(loop.stop) || er === 'capped-out') return { cause: 'budget', detail: `stopped by ${loop.stop || er}` };
+  if (er === 'our-fault') return { cause: 'crash', detail: (faults[0] || 'lookups failed on our side').slice(0, 200) };
   const brandOpen = Number(mix.backfillUnfilled) || 0;
-  if (loop.stop === 'ladder' || /worked out/i.test(String(d.note || ''))) return { cause: 'market', brandOpen, hometown: !!hometown };
+  if (loop.stop === 'ladder' || er === 'market-exhausted' || er === 'no-pool-for-key' || /worked out/i.test(String(d.note || ''))) {
+    return { cause: 'market', brandOpen, hometown: !!hometown, detail: er || null };
+  }
+  if (er === 'below-bar') return { cause: 'below-bar', brandOpen, detail: `${tried} tried, none passed the bar` };
   if (brandOpen) return { cause: 'brand-seats', brandOpen };
-  return { cause: 'other', detail: d.note || null };
+  // No loop record and nothing tried: the agent's night ended before this
+  // athlete was reached (the night's clock or money, not the market).
+  if (!d.loop && !tried) return { cause: 'not-reached', detail: d.note || 'the night ended before this athlete was tried' };
+  return { cause: 'other', detail: `stop ${loop.stop || 'none'}, reason ${er || 'none'}, ${tried} tried${d.note ? ', ' + String(d.note).slice(0, 120) : ''}` };
 }
 
 // -> { rows: [{ athleteId, agentId, athlete, agent, held, cause, action, applied }], lines }
@@ -118,6 +128,13 @@ async function review(pool, opts = {}) {
       r.action = 'ran out of time; goes first tonight (fewest cards first)';
     } else if (r.cause === 'crash') {
       r.action = 'OUR BUG: the fill failed for this athlete';
+    } else if (r.cause === 'budget') {
+      r.action = "the night's money for this athlete ran out first";
+    } else if (r.cause === 'not-reached') {
+      r.action = 'not reached before the night ended; goes first tonight (fewest cards first)';
+    } else if (r.cause === 'below-bar') {
+      r.action = 'businesses were found but none passed the fit check';
+      if (r.brandOpen) libraryBrands += r.brandOpen * LIBRARY_PER_SHORT;
     } else if (r.cause === 'paused') {
       r.action = 'paused after three nights with nothing';
     }
@@ -174,7 +191,7 @@ function render(rows, built) {
   const L = [];
   const fixed = rows.filter((r) => r.applied);
   const asks = rows.filter((r) => r.ask);
-  const ours = rows.filter((r) => ['crash', 'hunter', 'time'].includes(r.cause) || r.ours);
+  const ours = rows.filter((r) => ['crash', 'hunter', 'time', 'budget', 'not-reached', 'below-bar', 'other'].includes(r.cause) || r.ours);
   L.push(`MORNING REVIEW: ${rows.length} athlete(s) under 5. Fixed for tonight: ${fixed.length}. Needs the agent: ${asks.length}. Our side: ${ours.length}.`);
   const by = {};
   for (const r of rows) by[r.cause] = (by[r.cause] || 0) + 1;
