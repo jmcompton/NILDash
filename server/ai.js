@@ -3191,6 +3191,11 @@ async function _topnilFromComps(athlete, excludeBrands) {
   const reach = (athlete.instagram || 0) + (athlete.tiktok || 0);
   const tier = reach > 500000 ? 'macro' : reach > 100000 ? 'mid' : reach > 25000 ? 'micro' : 'nano';
   const sport = athlete.sport || 'football';
+  // Dec 20 2026: isProAth was never defined in this function, so every Deal
+  // Scan that reached this lane crashed ("isProAth is not defined") and the
+  // agent's Refresh returned an error. Found by pressing every button.
+  const PL = require('./services/proLane');
+  const isProAth = PL.isPro(athlete);
   const valLow  = isProAth ? PL.PRO_VALUE.low : tier === 'macro' ? 2500 : tier === 'mid' ? 800 : tier === 'micro' ? 250 : 100;
   const valHigh = isProAth ? PL.PRO_VALUE.high : tier === 'macro' ? 15000 : tier === 'mid' ? 4000 : tier === 'micro' ? 1000 : 500;
   const ctx2 = { rate, valLow, valHigh, sport };

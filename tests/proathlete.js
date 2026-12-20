@@ -382,6 +382,10 @@ async function main() {
   // compliance gate above still resolves a pro's state from the city.
   ok('  and there is no send window left to hand it to', !/athleteSchoolState/.test(cl + src('server/routes/outreach.js')));
   const aiSrc = src('server/ai.js');
+  // Dec 20 2026: Deal Scan's Refresh crashed for every agent ("isProAth is not defined").
+  { const aiSrc = require('fs').readFileSync(require('path').join(__dirname, '..', 'server', 'ai.js'), 'utf8');
+    const fn = aiSrc.slice(aiSrc.indexOf('async function _topnilFromComps('), aiSrc.indexOf('async function _topnilFromComps(') + 1600);
+    ok('the top-NIL lane defines what it reads (no crash on Refresh)', /const PL = require\('\.\/services\/proLane'\);\s*const isProAth = PL\.isPro\(athlete\);/.test(fn)); }
   ok('Deal Scan takes the market from the city for a pro', /athlete\.athleteType !== 'pro' \|\| !athlete\.city\) return null;/.test(aiSrc)
     && /let loc = proLoc \|\| \(noSchool \? homeLoc\(\) : null\) \|\| await getSchoolLocation\(/.test(aiSrc));
 
