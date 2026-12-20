@@ -6340,10 +6340,43 @@ async function planLimitMove(tier, period) {
         if (data && data.error === 'subscription_required') showSubscribeModal();
         else if (data && data.code === 'PLAN_LIMIT') showPlanLimitModal(data);
       }
+      // THE SIGN-IN RAN OUT (Dec 20 2026). A signed-in agent whose session had
+      // ended saw "Could not load today's outreach: Not authenticated" and a
+      // Try again button that could never work. Any screen: once the server
+      // says the session is gone, go back to the sign-in screen, one time.
+      if (res.status === 401 && typeof currentUser !== 'undefined' && currentUser && !window.__nilSignedOut) {
+        const u = String((args[0] && args[0].url) || args[0] || '');
+        if (/^\/api\//.test(u.replace(location.origin, '')) && !/^\/api\/auth\//.test(u.replace(location.origin, ''))) {
+          window.__nilSignedOut = true;
+          try { sessionStorage.setItem('nilSignedOutNote', '1'); } catch (e) {}
+          location.reload();
+        }
+      }
     } catch (e) {}
     return res;
   };
 })();
+// After the reload above: one plain line at the sign-in section saying why.
+document.addEventListener('DOMContentLoaded', function () {
+  try {
+    if (sessionStorage.getItem('nilSignedOutNote') !== '1') return;
+    sessionStorage.removeItem('nilSignedOutNote');
+    var msg = 'You were signed out. Sign in again to pick up where you left off.';
+    var el = document.getElementById('loginError');
+    if (el) { el.textContent = msg; el.style.display = 'block'; }
+    setTimeout(function () {
+      var sec = document.getElementById('signin');
+      if (!sec) return;
+      if (!document.getElementById('signedOutNote')) {
+        var n = document.createElement('div');
+        n.id = 'signedOutNote'; n.setAttribute('role', 'status'); n.textContent = msg;
+        n.style.cssText = 'max-width:560px;margin:0 auto 18px;padding:12px 16px;border:1px solid #84cc16;border-radius:8px;color:#d9f99d;background:rgba(132,204,22,0.08);font-size:15px;text-align:center';
+        sec.insertBefore(n, sec.firstChild);
+      }
+      try { sec.scrollIntoView({ block: 'start' }); } catch (e) {}
+    }, 600);
+  } catch (e) {}
+});
 
 // ══ ATHLETE MODE ═════════════════════════════════════════════════════════════
 // The athlete portal is this app, not a second one. athlete-dashboard.html was a
