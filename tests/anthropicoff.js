@@ -48,5 +48,12 @@ srv.listen(0, async () => {
     await c.messages.create({ model: 'x', max_tokens: 5, messages: [{ role: 'user', content: 'hi' }] }).catch(() => {});
     assert.strictEqual(anthropicHits, 1); delete process.env.ANTHROPIC_ON;
   });
+  // Dec 20 2026: with no Anthropic key the in-app assistant failed at sign-in.
+  await t('no Anthropic key is needed while Anthropic is off', async () => {
+    const keep = process.env.ANTHROPIC_API_KEY; delete process.env.ANTHROPIC_API_KEY; delete process.env.ANTHROPIC_ON;
+    const src = require('fs').readFileSync(require('path').join(__dirname, '..', 'server', 'ai.js'), 'utf8');
+    assert.ok(/anthropicOn\(\)\) throw new Error\('ANTHROPIC_API_KEY not set'\);\s*key = 'anthropic-off-no-key';/.test(src));
+    if (keep) process.env.ANTHROPIC_API_KEY = keep;
+  });
   console.log(`\n${pass} passed, ${fail} failures`); srv.close(); process.exit(fail ? 1 : 0);
 });

@@ -54,8 +54,16 @@ let client = null;
 
 function getClient() {
   if (!client) {
-    const key = process.env.ANTHROPIC_API_KEY;
-    if (!key || key.includes('YOUR_KEY')) throw new Error('ANTHROPIC_API_KEY not set');
+    let key = process.env.ANTHROPIC_API_KEY;
+    // NILDash runs without the Anthropic API (services/anthropicOff): every
+    // call through this client is answered by DeepSeek. So a missing Anthropic
+    // key must not break anything (Dec 20 2026: with no key the in-app
+    // assistant failed at sign-in). The key is required only when Anthropic
+    // is switched back on.
+    if (!key || key.includes('YOUR_KEY')) {
+      if (require('./services/anthropicOff').anthropicOn()) throw new Error('ANTHROPIC_API_KEY not set');
+      key = 'anthropic-off-no-key';
+    }
     // The SDK default request timeout is TEN MINUTES, and with retries a single
     // hung call can block a caller for far longer. That is what stalled the
     // 135-school program map run: a search fallback with no cap of its own
