@@ -37,6 +37,13 @@ const VENDOR = [
   /<\|DSML\|>|<[|｜]tool[▁_ ]?call|<\/?tool_call>|<\|(?:tool_calls?|invoke|function)/i,
   /\b(?:could not be read|was not JSON|not JSON|unreadable answer|parse(?:d)? (?:error|failure)|JSON\.parse|Unexpected token)\b/i,
   /\b(?:ANTHROPIC|DEEPSEEK|SERPER|HUNTER|GOOGLE_PLACES|TAVILY|BRAVE_SEARCH|RESEND)_API_KEY\b/,
+  // OUR OWN LIMITS AND COSTS (Dec 20 2026). An agent using Pitch a brand read
+  // "Tonight's AI ceiling is reached ($2.82 of $2.50)". What we spend, what
+  // we cap and how many credits we hold are never a customer's message.
+  /\bAI ceiling\b/i,
+  /\(\$\d+(?:\.\d+)? of \$\d+(?:\.\d+)?\)/,
+  /\bcredits? (?:are |is )?(?:exhausted|spent|used up)\b|\bcache mode\b/i,
+  /\b(?:discovery pot|widen allowance|night(?:'s|ly)? (?:AI )?(?:ceiling|allowance|cap)|agent-cap|cost ceiling)\b/i,
 ];
 const looksVendor = (s) => typeof s === 'string' && VENDOR.some((re) => re.test(s));
 

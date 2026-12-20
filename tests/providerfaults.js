@@ -164,6 +164,12 @@ async function main() {
   ok('  ordinary errors and an athlete named Hunter or Claude are untouched',
     CE.scrub({ error: 'Athlete not found' }).error === 'Athlete not found' && CE.scrub({ error: 'Hunter Smith has no school on file' }).error === 'Hunter Smith has no school on file'
     && CE.scrub({ candidates: [{ name: 'Claude Rivers', notes: 'Claude Rivers plays guard' }] }).candidates[0].notes === 'Claude Rivers plays guard');
+  // Dec 20 2026: an agent read "Tonight's AI ceiling is reached ($2.82 of $2.50)".
+  const lim = (m) => CE.scrub({ message: m }).message;
+  ok('our spending limit never reaches a customer', !/\$|ceiling/.test(lim("tonight's AI ceiling is reached ($2.82 of $2.50)")));
+  ok('  nor how many lookup credits we hold', !/credits|cache mode/i.test(lim('nothing tonight because of our failure: hunter: cache mode: Hunter credits exhausted')));
+  ok('  nor a nightly allowance', !/allowance/.test(lim("the night's widen allowance is spent ($0.40 of $0.40)")));
+  ok('  ordinary words and names are left alone', lim('A pitch to Acme for Donovan Hunter is waiting for your approval.') === 'A pitch to Acme for Donovan Hunter is waiting for your approval.' && lim('He has 3 credits left this semester.') === 'He has 3 credits left this semester.');
   const rep = CE.scrub({ reply: 'I added Maya. The search returned HTTP 429 so her socials are missing. Want her profile?' }).reply;
   ok('  an assistant reply keeps its other sentences; only the leaking one is replaced', /^I added Maya\. Something on our side/.test(rep) && /Want her profile\?$/.test(rep) && !/429/.test(rep), rep);
   ok('  a database error is not shown either', CE.scrub({ error: 'connect ECONNREFUSED 127.0.0.1:5432' }).error === CE.PLAIN);
