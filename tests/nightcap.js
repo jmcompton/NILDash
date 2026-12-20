@@ -28,7 +28,16 @@ const ok = (n, c, g) => { N++; if (c) console.log('  PASS  ' + n); else { F++; c
   ok('  the late owner-name search is off with it, except to confirm a name Hunter gave', /if \(!AI_CONTACT_SEARCH\(\) && !\(out && out\.via === 'hunter-first'\)\) found = null;\s*else try \{\s*found = await finalNameFor/.test(job));
   ok('  a social or national brand asks Hunter on its own domain, not a web search',
     /else if \(NAME_REQUIRED && !AI_CONTACT_SEARCH\(\)\) \{[\s\S]{0,400}HF\.classify\(/.test(job));
-  ok('the discovery scan stops at the ceiling too', /const _ncD = ctx\.nightCapOff \? null : await NightCap\.over\(pool\);\s*if \(_ncD\)/.test(job));
+  ok('the discovery scan stops at the ceiling too', /const _ncD = \(ctx\.nightRun && !ctx\.nightCapOff\) \? await NightCap\.over\(pool\) : null;\s*if \(_ncD\)/.test(job));
+  // Dec 20 2026: the ceiling refused an agent's Pitch a brand the next day.
+  // ONLY the nightly run is held to it; every other caller is not, by default.
+  const overCalls = job.match(/NightCap\.over\(pool\)/g) || [];
+  const gated = job.match(/\(ctx\.nightRun && !ctx\.nightCapOff\) \? await NightCap\.over\(pool\) : null/g) || [];
+  ok('every ceiling check in the fill is for the nightly run only', overCalls.length === 2 && gated.length === 2, { overCalls: overCalls.length, gated: gated.length });
+  ok('  and only the nightly run says it is the night', (job.match(/nightRun: true/g) || []).length === 1 && /const ctxFor = \(ath, _ctx, extra\) => \(\{[\s\S]{0,160}nightRun: true/.test(job));
+  const fs2 = require('fs'), path2 = require('path');
+  const callers = ['brandRequest', 'skipReplace', 'nilTry', 'salesSample', 'coldAgent'].map((f) => fs2.readFileSync(path2.join(__dirname, '..', 'server', 'services', f + '.js'), 'utf8'));
+  ok('  no customer path (pitch a brand, skip replacement, free sample, sales sample) claims to be the night', callers.every((c) => !/nightRun/.test(c)));
   ok('the shared contact library goes first: businesses verified for any agent, ahead of the slate',
     /HP\.cachedBrands\(pool\)[\s\S]{0,300}cands = _first\.concat\(cands\.filter/.test(job) && /SHARED_FIRST_ON \|\| 'on'/.test(job));
   const nc = fs.readFileSync(REPO + 'server/services/nightCost.js', 'utf8');

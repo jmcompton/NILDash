@@ -1711,7 +1711,7 @@ async function _fillAthlete(pool, ctx, nightFaults) {
     // The widen draws on its own per-athlete allowance, not the share (see
     // Q.newBudget): the share is too small for it on any roster over eight.
     const widen = !!(opts && opts.deepen);
-    const _ncD = ctx.nightCapOff ? null : await NightCap.over(pool);
+    const _ncD = (ctx.nightRun && !ctx.nightCapOff) ? await NightCap.over(pool) : null;
     if (_ncD) { say(`${athleteName}: not ${label} — ${_ncD}`); return null; }
     if (widen ? (typeof budget.canSpendWiden === 'function' ? !budget.canSpendWiden(estimateUsd) : !budget.canSpendDiscovery(estimateUsd))
       : !budget.canSpendDiscovery(estimateUsd)) {
@@ -2386,7 +2386,13 @@ async function _fillAthlete(pool, ctx, nightFaults) {
       // cap is never started, so the cap cannot be overshot by one business.
       // THE NIGHT'S AI CEILING (services/nightCap): once it is reached, no
       // athlete starts another lookup tonight.
-      const _nc = ctx.nightCapOff ? null : await NightCap.over(pool);
+      // ONLY THE NIGHT (Dec 20 2026). The ceiling used to apply to every
+      // caller unless it opted out, and its window runs 6 pm to 6 pm: after a
+      // night that reached it, Pitch a brand, a skipped pitch's replacement, a
+      // new athlete's first pitches and the free sample were all refused the
+      // whole next day. Now only the nightly run (ctx.nightRun) is held to it.
+      // Every other path keeps its own budget and its own per-day limit.
+      const _nc = (ctx.nightRun && !ctx.nightCapOff) ? await NightCap.over(pool) : null;
       if (_nc) {
         say(`slot ${slot}: ${_nc}`);
         capStop = { potGone: true, why: _nc };
@@ -3992,6 +3998,8 @@ async function fillAgent(pool, agent, opts) {
   // One athlete's fill context, the same for the night's pass and for a
   // same-night retry (extra fields, e.g. retryCands, are merged in).
   const ctxFor = (ath, _ctx, extra) => ({
+        // The nightly run: the one caller held to the night's AI ceiling.
+        nightRun: true,
         agentId: agent.id, athleteId: ath.id, athleteName: ath.name, runDate,
         athleteProfile: _ctx.profile, agentFirstName: agentFirst,
         // The raw stored athlete, for the widened re-scan only. getDealRecommendations

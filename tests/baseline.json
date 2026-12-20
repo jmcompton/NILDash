@@ -989,7 +989,7 @@
     },
     "nightcap.js": {
       "failed": 0,
-      "total": 14,
+      "total": 17,
       "fault": null
     },
     "nightlycoverage.js": {
