@@ -91,6 +91,11 @@ const ok = (n, c, g) => { N++; if (c) console.log('  PASS  ' + n); else { F++; c
   ok('a catch-all is said in plain words', /will not confirm whether any address is real/.test(why('no verified address for Pat (VP) at acme.com: catch-all domain')));
   ok('held back on the second read, with the reason', /held back on a second read: competes with his Nike deal/.test(why('the reviewer sent it back: competes with his Nike deal')));
   ok('our own failure is ours', /on our side/.test(why('owner search failed: timeout', { fault: true })));
+  // Dec 20 2026: an agent was shown "Tonight's AI ceiling is reached ($2.82 of $2.50)".
+  const capMsg = BR.reasonFor('Acme', { note: "tonight's AI ceiling is reached ($2.82 of $2.50)", tried: [] });
+  ok('our spending limit is never shown to an agent', /on our side/.test(capMsg) && !/\$|ceiling|2\.82/.test(capMsg), capMsg);
+  ok('nor a budget or credit count', !/\$|budget|credits/i.test(why("the night's widen allowance is spent ($0.40 of $0.40)")) && !/credits/i.test(why('hunter: credits exhausted')));
+  ok("an agent's own ask does not stop at the night's ceiling", /nightCapOff: true/.test(require('fs').readFileSync(REPO + 'server/services/brandRequest.js', 'utf8')));
   const s4 = await BR.start(P, 'ag', { brand: 'Nowhere Brand', athleteIds: ['azel'] }, deps({ identify: async () => 'x', fill: async () => ({ filled: 0, tried: [{ brand: 'Nowhere Brand', reason: 'no contact name found after all sources' }] }) }));
   const r4 = await BR.get(P, 'ag', s4.id);
   ok('a request that cannot be done ends with the reason, not silence', r4.status === 'not_possible' && /general inbox/.test(r4.message), r4);

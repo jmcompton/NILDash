@@ -180,6 +180,9 @@ function reasonFor(brand, r) {
   if (/could not write the middle|returned nothing usable/i.test(why)) return `The pitch to ${brand} was written twice and both drafts said something that is not on the athlete's record, so it was held back. Nothing was sent. Try again, or add the missing detail to the athlete's profile.`;
   if (/on hold/i.test(why)) return 'Outreach is on hold for that athlete.';
   if (/never-contact|already works with/i.test(why)) return `${brand} is on your list of brands you already work with.`;
+  // OUR COSTS AND LIMITS ARE NEVER THE AGENT'S MESSAGE (Dec 20 2026): no
+  // dollar figure, ceiling, cap, budget or credit count reaches an agent.
+  if (/\$\s?\d|ceiling|\bcap\b|budget|allowance|credits?\b|pot is spent/i.test(why)) return `Something on our side stopped the research on ${brand} before it finished. Nothing was sent. Try again in a few minutes.`;
   if (t && t.fault) return `Something on our side failed while researching ${brand}. Try again in a few minutes.`;
   if (/already researched/i.test(why)) return `${brand} was already tried for this athlete today and nothing has changed since. Nothing was written.`;
   return why ? `${brand} could not be pitched: ${tidy(why, 240)}.` : `${brand} could not be pitched this time. Nothing was sent.`;
@@ -312,6 +315,13 @@ async function defaultFill(pool, agentId, athlete, cand, brand) {
     budget: OQ.newBudget(job.CAP_USD), region: lc.region || job.regionForAthlete(qRow), regionFault: lc.fault || null,
     athleteProfile: lc.profile || undefined,
     requestBrand: brand, retryCands: [cand], maxSlots: 1, noWiden: true, keepStale: true,
+    // AN AGENT'S OWN ASK IS NOT THE NIGHT (Dec 20 2026). The night's AI
+    // ceiling (services/nightCap) counts from 6 pm to 6 pm, so after a night
+    // that reached it every "Pitch a brand" the next day was refused with
+    // "tonight's AI ceiling is reached ($2.82 of $2.50)". The ceiling is for
+    // the nightly run. This path has its own limits: MAX_PER_DAY asks per
+    // agent and one lookup's budget each.
+    nightCapOff: true,
     onProgress: (m) => console.log('[brand-request] ' + m),
   });
 }
