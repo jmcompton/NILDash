@@ -1548,7 +1548,11 @@ async function _fillAthlete(pool, ctx, nightFaults) {
   // A SAME-NIGHT RETRY (fillAgent): the businesses whose mailbox check could
   // not run earlier tonight are the whole slate, and nothing new is drawn.
   const _retrying = Array.isArray(ctx.retryCands) && ctx.retryCands.length > 0;
-  let slate = _retrying ? { picks: ctx.retryCands.slice(), laneCounts: { retry: ctx.retryCands.length }, faults: [] } : await Scout.assembleSlate(pool, {
+  // THE TOP-UP BEFORE MORNING (ctx.libraryOnly, see topUp): nothing is
+  // searched for. The slate starts empty and every open seat goes to the
+  // brand library.
+  let slate = _retrying ? { picks: ctx.retryCands.slice(), laneCounts: { retry: ctx.retryCands.length }, faults: [] }
+    : ctx.libraryOnly ? { picks: [], laneCounts: {}, faults: [] } : await Scout.assembleSlate(pool, {
     agentId, athlete: profile, store,
     // FIVE VERIFIED EMAILS: only the local lane can produce one -- unless the
     // deal mix is on, which reaches brands by their program page or a named
@@ -1563,7 +1567,7 @@ async function _fillAthlete(pool, ctx, nightFaults) {
     heldPrograms, programCap: Q.PROGRAM_SLOT_CAP,
   });
   for (const f of (slate.faults || [])) faultOf(f.service, f.reason, 'slate');
-  if (!_retrying) slate = await judgeFit(slate);
+  if (!_retrying && !ctx.libraryOnly) slate = await judgeFit(slate);
   // ── A PRO'S NATIONAL BRANDS (services/proBrands) ─────────────────────────
   // The agent's own targets first, then brands chosen for who this athlete is.
   // They go to the front: the national seats are worked before the local ones.
@@ -1984,6 +1988,7 @@ async function _fillAthlete(pool, ctx, nightFaults) {
   async function refillSlate(why) {
     // A same-night retry draws nothing new: its slate is what was set aside.
     if (_retrying) return [];
+    if (ctx.libraryOnly) return libraryFallback();
     const { fresh: f, added } = await redraw();
     slate = f;
     if (added.length) { say(`${athleteName}: re-drew ${added.length} new candidate(s) from the pool (${why})`); return added; }
@@ -2099,22 +2104,30 @@ async function _fillAthlete(pool, ctx, nightFaults) {
     // The early pull for the brand seats (Dec 17 2026) is its own one round,
     // so the library is still there later for seats the local side leaves open.
     if (early) { if (_libraryEarly[lane]) return []; _libraryEarly[lane] = true; _libraryRounds--; }
-    if (!_mix || dry || _retrying || _libraryRounds >= LIBRARY_ROUNDS) { if (early) _libraryRounds++; return []; }
+    if (!_mix || dry || _retrying || _libraryRounds >= LIBRARY_ROUNDS * (ctx.libraryOnly ? 2 : 1)) { if (early) _libraryRounds++; return []; }
     if (!require('../services/brandLibrary').ON()) return [];
-    // EVERY OPEN LOCAL SEAT, the tier's own and the brand seats that were
-    // backfilled to local earlier in the pass (Dec 21 2026: those were left
-    // out, so an athlete whose social seats went back to a spent local market
-    // ended the night short with the library untouched).
+    // EVERY OPEN LOCAL SEAT: the tier's own, and in the top-up the brand seats
+    // that were backfilled to local earlier.
+    // The backfilled seats move only in the top-up (ctx.libraryOnly), where no
+    // local business is in play. In the night's own pass they stay local
+    // seats under the verified-email rule: moving them there let an
+    // unverified local card through (tests/mixbackfill, caught Dec 21 2026).
     const openOwn = Math.max(0, _mix.quota.local - _mix.placed.local);
-    const openBack = Math.max(0, _mix.backfill.seats - _mix.backfill.placed);
+    const openBack = ctx.libraryOnly ? Math.max(0, _mix.backfill.seats - _mix.backfill.placed) : 0;
     const openLocal = openOwn + openBack;
-    if (lane === 'national' && mixSeats().national <= 0) {
-      if (openLocal <= 0) return [];
-      _mix.quota.local -= openOwn; _mix.backfill.seats -= openBack; _mix.quota.national += openLocal;
-      if (_mix.seats) { _mix.seats.local -= openOwn; _mix.seats.national = (_mix.seats.national || 0) + openLocal; }
-      _mix.libraryFallback = { seats: openLocal, from: _mix.tier };
-      if (!_proAthlete) _mix.tier = 'local_named';     // brand seats that take a named brand of any size
-      say(`${athleteName}: every other source is spent with ${openLocal} seat(s) open; going to the brand library`);
+    // The top-up moves every open seat, the social ones too, and does not
+    // wait for the national seats to fill first.
+    const openSoc = ctx.libraryOnly ? Math.max(0, _mix.quota.social - _mix.placed.social) : 0;
+    if (lane === 'national' && (ctx.libraryOnly || mixSeats().national <= 0)) {
+      const move = openLocal + openSoc;
+      if (move <= 0 && mixSeats().national <= 0) return [];
+      if (move > 0) {
+        _mix.quota.local -= openOwn; _mix.backfill.seats -= openBack; _mix.quota.social -= openSoc; _mix.quota.national += move;
+        if (_mix.seats) { _mix.seats.local -= openOwn; _mix.seats.social = (_mix.seats.social || 0) - openSoc; _mix.seats.national = (_mix.seats.national || 0) + move; }
+        _mix.libraryFallback = { seats: move + ((_mix.libraryFallback && _mix.libraryFallback.seats) || 0), from: (_mix.libraryFallback && _mix.libraryFallback.from) || _mix.tier };
+        if (!_proAthlete && _mix.tier !== 'creator') _mix.tier = 'local_named';     // brand seats that take a named brand of any size
+        say(`${athleteName}: ${ctx.libraryOnly ? 'topping up before morning' : 'every other source is spent'} with ${move} seat(s) open; going to the brand library`);
+      }
     }
     _libraryRounds++;
     try {
@@ -2272,6 +2285,11 @@ async function _fillAthlete(pool, ctx, nightFaults) {
       `SELECT business_category FROM outreach_queue WHERE athlete_id = $1 AND state = 'queued'${FINDER.five() ? ' AND email_verified' : ''}`,
       [athleteId]).catch(() => ({ rows: [] }))).rows;
     for (const h of held) if (h.business_category) typeCount.set(h.business_category, (typeCount.get(h.business_category) || 0) + 1);
+  }
+  // The top-up starts from the library: its slate is empty by design.
+  if (ctx.libraryOnly && !cands.length) {
+    cands = await libraryFallback();
+    if (!cands.length) slate = { ...slate, emptyText: 'the brand list has no brand left that suits this athlete and that this agent has not already used' };
   }
   if (!cands.length) {
     // NEVER EMPTY WITHOUT A REASON. A silent zero is what we spent a day
@@ -4670,6 +4688,94 @@ async function fillOnDemand(pool, ath, opts = {}) {
   return { filled: r.filled, spent: budget.spent(), claimed: true, note: r.note, tried: r.tried, paused: !!r.paused, ms };
 }
 
+// ── THE TOP-UP BEFORE MORNING (Dec 21 2026) ─────────────────────────────────
+// JohnMark: "what i want is there to be 5 brands every morning ... we need to
+// be delivering on our promises, and we need to keep costs down."
+//
+// The night looks for new businesses first, as he asked. Whatever it leaves
+// open is filled here, after the night, from the brand library and nothing
+// else: no searching, no Places, no discovery. Each brand already has a named
+// marketing person whose address verified; the address is checked again and
+// the pitch is written. That is the whole cost.
+//
+// WHO: every athlete holding fewer than five on an account the night ran for
+// tonight (never one it skipped: no name to sign with, no mailbox, dormant),
+// not on hold, whose agent's run has finished. Once per athlete per morning
+// (outreach_queue_topups), so a second pass only reaches the ones the first
+// could not. TOPUP_ON=off stops it.
+const TOPUP_ON = () => !/^(0|false|off|no)$/i.test(String(process.env.TOPUP_ON || '').trim());
+const TOPUP_USD = parseFloat(process.env.TOPUP_USD) || 0.4;       // per athlete: a few pitches written
+let _topupBusy = false;
+async function topUpDue(pool, runDate) {
+  await pool.query(`CREATE TABLE IF NOT EXISTS outreach_queue_topups (athlete_id TEXT NOT NULL, run_date DATE NOT NULL, held INT, filled INT, note TEXT,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), PRIMARY KEY (athlete_id, run_date))`);
+  return (await pool.query(
+    `SELECT a.id, a.agent_id, h.n AS held FROM athletes a
+       JOIN users u ON u.id = a.agent_id
+       JOIN outreach_queue_runs r ON r.agent_id = a.agent_id AND r.run_date = $1
+       CROSS JOIN LATERAL (SELECT COUNT(*)::int AS n FROM outreach_queue q WHERE q.athlete_id = a.id AND q.state = 'queued'
+              AND ((q.channel = 'email' AND q.email_verified) OR q.channel = 'program')) h
+      WHERE u.role IN ('agent','admin') AND u.archived IS NOT TRUE
+        AND r.finished_at IS NOT NULL AND COALESCE(r.note, '') NOT LIKE 'skipped:%' AND COALESCE(r.note, '') <> $2
+        AND COALESCE(a.data->>'outreachHold', 'false') <> 'true'
+        AND h.n < 5
+        AND EXISTS (SELECT 1 FROM email_accounts e WHERE e.user_id = a.agent_id AND COALESCE(e.status, 'active') = 'active')
+        AND NOT EXISTS (SELECT 1 FROM outreach_queue_topups t WHERE t.athlete_id = a.id AND t.run_date = $1)
+      ORDER BY (u.managed_since IS NOT NULL) DESC, h.n ASC, a.created_at ASC`, [runDate, AgentName.NO_AGENT_NAME_REASON])).rows;
+}
+// -> { athletes, filled, reachedFive, stillShort, spent, results: [{ athlete, held, filled, note }] }
+async function topUp(pool, opts = {}) {
+  const out = { athletes: 0, filled: 0, reachedFive: 0, stillShort: 0, spent: 0, results: [] };
+  if (!opts.force && !TOPUP_ON()) { out.skipped = 'off'; return out; }
+  if (_topupBusy) { out.skipped = 'a top-up is already running'; return out; }
+  _topupBusy = true;
+  try {
+    const runDate = opts.runDate || today();
+    const due = await topUpDue(pool, runDate);
+    out.athletes = due.length;
+    const CONC = Math.max(1, parseInt(process.env.TOPUP_CONCURRENCY, 10) || 3);
+    let next = 0;
+    const one = async (d) => {
+      const ath = (await loadAthletesForQueue(pool, d.agent_id, d.id))[0];
+      if (!ath || Q.isFilling(ath.id)) return;
+      const claim = await pool.query(`INSERT INTO outreach_queue_topups (athlete_id, run_date, held) VALUES ($1,$2,$3) ON CONFLICT DO NOTHING`, [ath.id, runDate, d.held]);
+      if (!(claim.rowCount > 0)) return;
+      const agentFirstName = AgentName.pitchSignOffName({ name: ath.agent_name, email: ath.agent_email, sign_first_name: ath.agent_sign_first_name });
+      const budget = Q.newBudget(TOPUP_USD);
+      let r = { filled: 0, note: null };
+      Q.markFilling(ath.id);
+      try {
+        if (!agentFirstName) r.note = AgentName.NO_AGENT_NAME_REASON;
+        else {
+          const _ctx = await localContextFor(ath);
+          r = await fillAthlete(pool, {
+            agentId: ath.agent_id, athleteId: ath.id, athleteName: ath.name, runDate,
+            athleteProfile: _ctx.profile, agentFirstName, signature: SIG.signatureOf(ath), athleteRow: ath.data || null,
+            budget, region: _ctx.region, regionFault: _ctx.fault || null,
+            libraryOnly: true, noWiden: true, keepStale: true,
+            onProgress: (m) => console.log('[queue/topup] ' + m),
+          });
+        }
+      } catch (e) { r = { filled: 0, note: 'the top-up stopped: ' + e.message }; console.error(`[queue/topup] athlete=${ath.id} failed: ${e.message}`); }
+      finally { Q.unmarkFilling(ath.id); }
+      const filled = Number(r.filled) || 0;
+      await pool.query(`UPDATE outreach_queue_topups SET filled = $3, note = $4 WHERE athlete_id = $1 AND run_date = $2`, [ath.id, runDate, filled, r.note ? String(r.note).slice(0, 400) : null]).catch(() => {});
+      out.filled += filled; out.spent += budget.spent();
+      if (d.held + filled >= 5) out.reachedFive++; else out.stillShort++;
+      out.results.push({ athlete: ath.name, held: d.held, filled, note: (d.held + filled >= 5) ? null : (r.note || null) });
+    };
+    await Promise.all(Array.from({ length: Math.min(CONC, due.length) }, async () => { while (next < due.length) await one(due[next++]); }));
+    console.log(`[queue/topup] ${runDate}: ${out.athletes} athlete(s) under five, ${out.filled} card(s) placed, ${out.reachedFive} reached five, ${out.stillShort} still short, $${out.spent.toFixed(2)}`);
+    return out;
+  } finally { _topupBusy = false; }
+}
+// 5:00 to 7:00am Central, after the night's window closes: each pass takes the
+// athletes whose agent's run has finished and who were not topped up yet.
+function topUpWindowOpen(ms) {
+  const p = centralParts(ms == null ? Date.now() : ms);
+  return p.hour >= WINDOW_END_HOUR && p.hour < WINDOW_END_HOUR + 2;
+}
+
 // The athlete rows the on-demand path needs: the data, the agent's first name
 // for the sign-off, and the signature. One loader, used by the queue page, the
 // login resume and the add-athlete trigger, so a card built on any of the
@@ -4729,6 +4835,7 @@ module.exports = {
   DORMANT_EVERY_DAYS, dormantCadence, restartCardClock,
   loadAthletesForQueue, resumeAgent, localContextFor, athleteProfile,
   ENABLED, CAP_USD, LOOKUP_CEILING_USD, ONDEMAND_CAP_USD, FIRST_FILL_USD,
+  topUp, topUpDue, topUpWindowOpen, TOPUP_ON,
   retireMisfits, isManagedAgent, today, nightlyWindowOpen, rosterTonight, WINDOW_START_HOUR, WINDOW_END_HOUR, CENTRAL_TZ,
 };
 

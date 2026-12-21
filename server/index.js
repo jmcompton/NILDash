@@ -6567,6 +6567,26 @@ app.post('/api/admin/brand-library/build', requireAuth, async (req, res) => {
   } catch (e) { res.status(500).json({ error: e.message }); }
 });
 
+// ── THE TOP-UP BEFORE MORNING (jobs/outreachQueue topUp) ───────────────────
+// GET: who is under five now and would be topped up. POST {run: true}: run it
+// now (in the background); GET again for the result.
+let _topUpLast = null;
+app.all('/api/admin/top-up', requireAuth, async (req, res) => {
+  try {
+    const user = await store.getUser(_realId(req));
+    if (!user || user.email !== ADMIN_EMAIL) return res.status(403).json({ error: 'Forbidden' });
+    const J = require('./jobs/outreachQueue');
+    if (req.method === 'POST' && (req.body || {}).run === true) {
+      _topUpLast = { startedAt: new Date(), running: true };
+      J.topUp(store.pool, { force: true }).then((r) => { _topUpLast = { ..._topUpLast, running: false, finishedAt: new Date(), result: r }; })
+        .catch((e) => { _topUpLast = { ..._topUpLast, running: false, error: e.message }; });
+      return res.json({ started: true });
+    }
+    const due = await J.topUpDue(store.pool, J.today());
+    res.json({ on: J.TOPUP_ON(), due: due.length, seatsOpen: due.reduce((n, d) => n + (5 - d.held), 0), last: _topUpLast });
+  } catch (e) { res.status(500).json({ error: e.message }); }
+});
+
 // ── THE WIDER BRAND POOL (services/brandPool) ───────────────────────────────
 // POST /discover {segment, dry?, offset?}: one page of one segment from
 // Hunter's company database. Free at Hunter, no AI. dry: shows what would be
@@ -18106,6 +18126,13 @@ try {
     };
     setTimeout(queueTick, 2 * 60 * 1000);   // let the server finish booting
     setInterval(queueTick, QUEUE_TICK_MS);
+    // THE TOP-UP BEFORE MORNING (jobs/outreachQueue topUp): 5 to 7am Central,
+    // every 10 minutes. Any athlete the night left under five is filled from
+    // the brand library, with no searching. Once per athlete per morning.
+    setInterval(() => {
+      if (!queueJob.TOPUP_ON() || !queueJob.topUpWindowOpen()) return;
+      queueJob.topUp(store.pool).catch((e) => console.error('[queue/topup] failed:', e.message));
+    }, 10 * 60 * 1000);
     console.log(`[queue] nightly outreach queue scheduler started, tick every 15 min, runs ${queueJob.WINDOW_START_HOUR}am-${queueJob.WINDOW_END_HOUR}am Central`);
   }
 } catch (e) {
