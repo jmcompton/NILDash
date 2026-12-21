@@ -30,7 +30,7 @@ const ok = (n, c, g) => { N++; if (c) console.log('  PASS  ' + n); else { F++; c
       kicks: [...document.querySelectorAll('#pk-root .kick')].map((e) => e.innerText.trim().toUpperCase()), logo: (document.getElementById('pk-agency-logo') || {}).src || null,
       footer: (document.getElementById('mk-powered-link') || {}).getAttribute ? document.getElementById('mk-powered-link').getAttribute('href') : null,
       btn: (document.getElementById('mk-contact-btn') || {}).innerText || null, scripts: document.querySelectorAll('#pk-root script, #pk-root img[onerror]').length,
-      sideScroll: document.documentElement.scrollWidth > window.innerWidth + 2, pri: getComputedStyle(document.getElementById('pk-root') || document.body).getPropertyValue('--pri').trim(),
+      sideScroll: document.documentElement.scrollWidth > window.innerWidth + 2, pri: getComputedStyle(document.getElementById('pk-root') || document.body).getPropertyValue('--pri').trim(), acc: getComputedStyle(document.getElementById('pk-root') || document.body).getPropertyValue('--acc').trim(),
       stats: typeof pkStats === 'function' ? [pkStats('54 rec, 812 yds, 7 TD (2024)'), pkStats('2024: 312 rush yards, 4 TDs | 2025: 847 yards, 9 TDs'), pkStats('Great leader, team captain'), pkStats('15.2 ppg, 4.8 apg')] : null }));
     await page.close();
     return { ...got, errors };
@@ -66,7 +66,9 @@ const ok = (n, c, g) => { N++; if (c) console.log('  PASS  ' + n); else { F++; c
   const xss = await visit({ ...full, athlete_name: 'Maya <img src=x onerror=alert(1)>', bio: '<script>alert(1)</script>', deliverables: ['<b>x</b>'] });
   ok('what an agent typed is shown as text, never run', xss.scripts === 0 && !xss.errors.length && /<script>alert\(1\)<\/script>/.test(xss.text), { n: xss.scripts, e: xss.errors });
   const light = await visit({ ...full, primary_color: '#FFD700', secondary_color: '#FFFFFF' });
-  ok('colours too light to carry white type fall back to navy', light.pri.toLowerCase() === '#0f2247', light.pri);
+  ok('colours too light to carry white type: the main one is made darker, never swapped for navy', light.pri.toLowerCase() !== '#0f2247' && light.pri.toLowerCase() !== '#ffd700', light.pri);
+  const mercer = await visit({ ...full, primary_color: '#FF7F29', secondary_color: '#080808' });
+  ok('a bright school color still shows: Mercer is black with orange, not navy', mercer.pri.toLowerCase() === '#080808' && mercer.acc.toLowerCase() === '#ff7f29', [mercer.pri, mercer.acc]);
   const classic = await visit(full, '?classic=1');
   ok('?classic=1 still shows the old layout', classic.classic && !classic.program && !classic.errors.length, classic.errors);
   const s = a.stats;

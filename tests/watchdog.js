@@ -30,6 +30,9 @@ const ok = (n, c, g) => { N++; if (c) console.log('  PASS  ' + n); else { F++; c
   fake('/api/admin/users', 500, 100);            // ours, not a customer's
   fake('/api/deal-scan/generate', 200, 40000);   // a long job is not a slow screen
   const scrubbed = CE.scrub({ error: "Tonight's AI ceiling is reached ($2.82 of $2.50)" }, { path: '/api/brand-request', method: 'POST', userId: 'u1' });
+  await P.query(`INSERT INTO users (id,name,email,password,role) VALUES ('wd-admin','The Founder','founder@x.test','x','admin') ON CONFLICT DO NOTHING`);
+  W.note('error', { path: '/api/founder-test', method: 'POST', status: 500, userId: 'wd-admin' });
+  ok('the founder\'s own requests are never reported as a customer\'s', !(await W.checks(P, { ...base, now: Date.now() + 1000 })).some((p) => /founder-test/.test(p.key)));
   ok('a customer never sees our own limits', !/ceiling|2\.82/.test(JSON.stringify(scrubbed)), scrubbed);
   ok('nor the database\'s or the code\'s own words; a plain message still shows',
     ['invalid input syntax for type integer: "x"', 'duplicate key value violates unique constraint "q"', 'column "message" does not exist', 'foo is not defined'].every((m) => CE.looksVendor(m))

@@ -6579,6 +6579,12 @@ app.post('/api/admin/brand-library/build', requireAuth, async (req, res) => {
   } catch (e) { res.status(500).json({ error: e.message }); }
 });
 
+// ── A SCHOOL'S COLORS (services/schoolColors), for the kit builder ─────────
+app.get('/api/school-colors', requireAuth, (req, res) => {
+  try { res.json({ colors: require('./services/schoolColors').lookup(String(req.query.school || '').slice(0, 160)) }); }
+  catch (e) { res.status(500).json({ error: e.message }); }
+});
+
 // ── THE WATCHDOG AND THE STOCK GAUGE (services/watchdog, brandStock) ───────
 // GET: what the watchdog found lately and each agent's days of brands left.
 // POST {run: true}: check now and email anything new. {test: true}: send a

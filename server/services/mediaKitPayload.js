@@ -181,6 +181,13 @@ async function payloadFor(pool, mk, opts = {}) {
   let trackRecord = null;
   try { trackRecord = await require('./trackRecord').forKit(pool, mk); }
   catch (e) { console.warn('[mediaKitPayload] track record unavailable:', e.message); }
+  // SCHOOL COLORS THE AGENT NEVER PICKED (Dec 21 2026): a kit on the school
+  // look that still holds the builder's default takes the school's own colors
+  // (services/schoolColors). Colors the agent picked are never replaced.
+  if ((pub.theme === 'school' || !pub.theme) && (!pub.primary_color || /^#1a1a2e$/i.test(pub.primary_color))) {
+    const sc = require('./schoolColors').lookup(ath.school);
+    if (sc) { pub.primary_color = sc.primary; pub.secondary_color = sc.secondary || pub.secondary_color; }
+  }
   return {
     ...pub,
     athlete_name: ath.name || '', sport: ath.sport || '', school: ath.school || '', position: ath.position || '',

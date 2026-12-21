@@ -613,10 +613,20 @@ function pkColors(data){
   var agency = data.agency || {};
   if (data.theme === 'nildash') return { pri:'#0B1220', acc:'#A3E635' };
   var a = (data.theme === 'agency' && agency.accent) || data.primary_color || agency.accent || '', b = data.secondary_color || '';
-  var la = _lum(a), lb = _lum(b);
-  var pri = (la !== null && la < 0.2) ? a : (lb !== null && lb < 0.2) ? b : '#0F2247';
-  var cand = [a, b].filter(function(c){ return c && c.toLowerCase() !== pri.toLowerCase() && _contrast(c, pri) >= 3; });
-  return { pri: pri, acc: cand[0] || '#F2B632' };
+  var ok = function(c){ return _lum(c) !== null; };
+  var cols = [a, b].filter(ok);
+  if (!cols.length) return { pri:'#0F2247', acc:'#F2B632' };
+  // The ground carries white type, so it must be dark: the darker school color
+  // when it is (Mercer: black; Alabama: crimson), else the main color made
+  // darker until it is (Tennessee: a burnt orange). The accent is the color
+  // that stands out on it, so a bright school color still shows (Mercer's
+  // orange, Kennesaw's gold) instead of falling back to navy.
+  var dark = cols.filter(function(c){ return _lum(c) < 0.18; }).sort(function(x, y){ return _lum(x) - _lum(y); })[0];
+  var pri = dark;
+  if (!pri) { pri = cols[0]; for (var n = 0; n < 12 && _lum(pri) >= 0.12; n++) pri = adjustColor(pri, -18); }
+  var acc = cols.filter(function(c){ return c.toLowerCase() !== pri.toLowerCase() && _contrast(c, pri) >= 2.6; })
+    .sort(function(x, y){ return (_lum(y) === 1 ? 0 : 1) - (_lum(x) === 1 ? 0 : 1) || _contrast(y, pri) - _contrast(x, pri); })[0];
+  return { pri: pri, acc: acc || '#FFFFFF' };
 }
 // "54 rec, 812 yds, 7 TD (2024)" or "2024: 312 yards | 2025: 847 yards, 9 TDs"
 // -> { season, lines: [{ n, label }] }. The newest season only. Fewer than two
@@ -763,6 +773,9 @@ function renderProgram(data){
   // new layout's now, so renderAgency below writes to these.
   old.parentNode.removeChild(old);
   document.body.style.background = adjustColor(c.pri, -20);
+  // The page's own buttons wear the kit's colors, not NILDash lime.
+  var tb = document.querySelector('.topbar'); if (tb) tb.style.background = c.pri;
+  Array.prototype.forEach.call(document.querySelectorAll('.topbar .btn-accent'), function(bt){ bt.style.background = c.acc; bt.style.borderColor = c.acc; bt.style.color = isLight(c.acc) ? '#0A1730' : '#ffffff'; });
   // The agency's header, tab icon and footer credit, as before.
   try { renderAgency(agency); } catch (e) { if (window.console) console.error('media kit agency', e); }
   var modalName = document.getElementById('modal-athlete-name'); if (modalName) modalName.textContent = name;

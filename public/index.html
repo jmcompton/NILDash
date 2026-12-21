@@ -4156,6 +4156,7 @@ tbody td{padding:11px 14px;vertical-align:middle}
                   <div><label class="form-label">Primary</label><div style="display:flex;align-items:center;gap:8px"><input type="color" id="mk-color-primary" value="#1a1a2e" oninput="mkUpdatePreview()" style="width:36px;height:32px;border:1px solid var(--border);border-radius:6px;cursor:pointer;background:none;padding:2px;flex-shrink:0"><input type="text" id="mk-color-primary-hex" class="form-input" value="#1a1a2e" oninput="mkSyncColorFromHex('primary',this.value)" style="flex:1;font-size:12px"></div></div>
                   <div><label class="form-label">Secondary</label><div style="display:flex;align-items:center;gap:8px"><input type="color" id="mk-color-secondary" value="#84CC16" oninput="mkUpdatePreview()" style="width:36px;height:32px;border:1px solid var(--border);border-radius:6px;cursor:pointer;background:none;padding:2px;flex-shrink:0"><input type="text" id="mk-color-secondary-hex" class="form-input" value="#84CC16" oninput="mkSyncColorFromHex('secondary',this.value)" style="flex:1;font-size:12px"></div></div>
                 </div>
+                <div id="mk-school-colors-note" style="font-size:11px;color:#f59e0b;margin-top:8px"></div>
                 </div>
                 <div id="mk-theme-note" style="display:none;font-size:10px;color:var(--muted);margin-top:4px">NILDash brand uses the dark theme with lime accents. School colors are ignored while this is on.</div>
               </div>
@@ -22365,8 +22366,19 @@ async function amkLoadForAthlete(athleteId) {
     var profPos = document.getElementById('mk-prof-position');  if (profPos) profPos.textContent = d.position || '—';
     amkCurrentAthleteEmail = ath.email || '';
 
-    // Auto school colors
+    // Auto school colors: the short list here, else every Division I school
+    // the server knows (services/schoolColors, Dec 21 2026).
     var sc = SCHOOL_COLORS[d.school || ''];
+    if (!sc && d.school) {
+      try {
+        var _scr = await fetch(API_BASE + '/api/school-colors?school=' + encodeURIComponent(d.school), { credentials: 'include' });
+        var _scj = _scr.ok ? await _scr.json() : null;
+        if (_scj && _scj.colors) sc = { primary: _scj.colors.primary, secondary: _scj.colors.secondary || '#FFFFFF' };
+      } catch (e) { sc = null; }
+    }
+    window._mkSchoolColors = sc || null;
+    var _scNote = document.getElementById('mk-school-colors-note');
+    if (_scNote) _scNote.textContent = sc ? '' : "We don't have " + (d.school || 'this school') + "'s colors yet. Pick them here.";
     if (sc) {
       var cp = document.getElementById('mk-color-primary');     if (cp) cp.value = sc.primary;
       var cph = document.getElementById('mk-color-primary-hex'); if (cph) cph.value = sc.primary;
@@ -22409,7 +22421,7 @@ async function amkLoadForAthlete(athleteId) {
       var twHEl = document.getElementById('mk-tw-handle'); if (mk.twitter_handle && twHEl) twHEl.value = mk.twitter_handle;
       var twFEl = document.getElementById('mk-tw-followers'); if (mk.twitter_followers && twFEl) twFEl.value = mk.twitter_followers;
       var bioEl = document.getElementById('mk-bio'); if (mk.bio && bioEl) { bioEl.value = mk.bio; mkUpdateBioCount(); }
-      if (mk.primary_color) {
+      if (mk.primary_color && !(/^#1a1a2e$/i.test(mk.primary_color) && window._mkSchoolColors)) {
         var cpEl = document.getElementById('mk-color-primary'); if (cpEl) cpEl.value = mk.primary_color;
         var cphEl = document.getElementById('mk-color-primary-hex'); if (cphEl) cphEl.value = mk.primary_color;
       }

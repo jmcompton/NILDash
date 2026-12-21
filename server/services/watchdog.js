@@ -92,13 +92,18 @@ async function checks(pool, opts = {}) {
   const safe = async (name, fn) => { try { await fn(); } catch (e) { add('watchdog-check:' + name, `The watchdog could not run its "${name}" check`, [String(e && e.message || e).slice(0, 200)]); } };
 
   // A customer's screen got an error, or an internal message was scrubbed off it.
-  const errs = recent('error', now), scr = recent('scrubbed', now);
+  // The founder's own requests are not a customer's (Dec 21 2026: his audit
+  // tests were emailed back to him as customer errors).
+  const ours = new Set((await pool.query(`SELECT id FROM users WHERE role = 'admin' OR lower(email) = lower($1)`, [process.env.ADMIN_EMAIL || ''])
+    .catch(() => ({ rows: [] }))).rows.map((r) => String(r.id)));
+  const theirs = (list) => list.filter((n) => !n.userId || !ours.has(String(n.userId)));
+  const errs = theirs(recent('error', now)), scr = theirs(recent('scrubbed', now));
   for (const [k, n] of byPath(errs).slice(0, 5)) add('error:' + k, `A customer hit an error on ${k}`, [`${n} time(s) in the last hour.`, 'They saw a plain "something went wrong", not the cause. The cause is in the server log under this path.']);
   for (const [k, n] of byPath(scr).slice(0, 5)) {
     const ex = scr.find((x) => `${x.method} ${x.path}` === k);
     add('scrubbed:' + k, `An internal message almost reached a customer on ${k}`, [`${n} time(s) in the last hour. The customer saw a plain message instead.`, ex && ex.text ? `What was held back: ${ex.text}` : null]);
   }
-  const slow = recent('slow', now);
+  const slow = theirs(recent('slow', now));
   for (const [k, n] of byPath(slow)) if (n >= SLOW_MIN) add('slow:' + k, `A screen is slow for customers: ${k}`, [`${n} answers took over ${Math.round(SLOW_MS / 1000)} seconds in the last hour.`]);
 
   // The public pages answer.
