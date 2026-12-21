@@ -1866,6 +1866,12 @@
       "failed": 0,
       "total": 22,
       "fault": null
+    },
+    "replylabel": {
+      "passed": 20,
+      "failed": 0,
+      "total": 20,
+      "fault": null
     }
   }
 }

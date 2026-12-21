@@ -566,13 +566,19 @@ async function buildHome(pool, agentId, opts = {}) {
       WHERE l.agent_id = $1 AND l.replied_at IS NOT NULL AND l.reply_handled_at IS NULL
         AND COALESCE(qc.outcome, '') NOT IN ('closed', 'declined', 'dead')
       ORDER BY l.replied_at DESC LIMIT 20`, [agentId]);
-  const replies = replyRows.map((r) => ({
-    logId: r.id, cardId: r.card_id || null,
-    athleteId: r.athlete_id, athlete: r.athlete_name || null,
-    business: r.brand_name || null, from: r.reply_from || null, subject: r.reply_subject || null,
-    text: (require('./replyWords').wordsOf({ text: r.reply_text, html: r.reply_html }).replace(/\r/g, '').trim().slice(0, 1200)) || null,
-    repliedAt: r.replied_at,
-  }));
+  const RL = require('./replyLabel');
+  const replies = replyRows.map((r) => {
+    const text = (require('./replyWords').wordsOf({ text: r.reply_text, html: r.reply_html }).replace(/\r/g, '').trim().slice(0, 1200)) || null;
+    // What the reply wants, a one-line preview and the business's web address
+    // for its logo (services/replyLabel: word rules, no AI call).
+    return {
+      logId: r.id, cardId: r.card_id || null,
+      athleteId: r.athlete_id, athlete: r.athlete_name || null,
+      business: r.brand_name || null, from: r.reply_from || null, subject: r.reply_subject || null,
+      text, repliedAt: r.replied_at,
+      label: RL.labelOf(text), preview: RL.previewOf(text) || null, domain: RL.domainOf(r.reply_from),
+    };
+  });
 
   // ── SINCE YESTERDAY, PLAINLY ──────────────────────────────────────────────
   const since = (await q('since',
@@ -580,13 +586,18 @@ async function buildHome(pool, agentId, opts = {}) {
        (SELECT COUNT(DISTINCT LOWER(brand_name))::int FROM outreach_logs WHERE agent_id = $1 AND replied_at > NOW() - INTERVAL '24 hours') AS replied,
        (SELECT COUNT(*)::int FROM outreach_logs WHERE agent_id = $1 AND sent_at > NOW() - INTERVAL '24 hours') AS sent,
        (SELECT COUNT(*)::int FROM outreach_logs l WHERE ${A.EMAIL_WHERE} AND COALESCE(l.touch_no, 1) > 1) AS followups_ready,
-       (SELECT COUNT(*)::int FROM deal_outcomes WHERE agent_id = $1 AND closed_at > NOW() - INTERVAL '24 hours') AS signed`,
+       (SELECT COUNT(*)::int FROM deal_outcomes WHERE agent_id = $1 AND closed_at > NOW() - INTERVAL '24 hours') AS signed,
+       (SELECT COUNT(DISTINCT LOWER(brand_name))::int FROM outreach_logs WHERE agent_id = $1 AND replied_at > NOW() - INTERVAL '7 days') AS week_replied,
+       (SELECT COUNT(DISTINCT LOWER(brand_name))::int FROM outreach_logs WHERE agent_id = $1 AND replied_at > NOW() - INTERVAL '14 days' AND replied_at <= NOW() - INTERVAL '7 days') AS prev_replied,
+       (SELECT COUNT(*)::int FROM deal_outcomes WHERE agent_id = $1 AND closed_at > NOW() - INTERVAL '7 days') AS week_signed`,
     [agentId]))[0] || {};
   const sinceYesterday = {
     replied: Number(since.replied) || 0, sent: Number(since.sent) || 0,
     followUpsReady: Number(since.followups_ready) || 0, signed: Number(since.signed) || 0,
     unhandledReplies: replies.length,
   };
+  // The last 7 days against the 7 before, for one line under the greeting.
+  const week = { replies: Number(since.week_replied) || 0, prev: Number(since.prev_replied) || 0, signed: Number(since.week_signed) || 0 };
 
   // What every email card's From row shows: the mailbox it will actually send
   // from (emailStore.sendingMailbox, the send's own choice), or that there is
@@ -604,6 +615,7 @@ async function buildHome(pool, agentId, opts = {}) {
     // the top of the morning.
     replies,
     sinceYesterday,
+    week,
     // The tab count MATCHES THE SCREEN. Showing 63 on a tab that renders five
     // is the same defect as the shift report's two counts of one pile. The true
     // backlog is reported separately, per athlete, and said in words below the

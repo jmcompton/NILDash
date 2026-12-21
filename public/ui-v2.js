@@ -197,18 +197,31 @@
   // agent in one sentence, the one button for it, one quiet line for what goes
   // out by itself, and a short list of the athletes with something waiting.
   // Every number still comes from the one /api/agent/home answer (HQ.data).
-  var TD = { all: false, open: false };
+  var TD = { all: false, open: false, sel: null };
   window.v2Today = {
     replies: function () { var b = navBtn('email-inbox'); if (b) b.click(); else if (window.showView) window.showView('email-inbox'); },
+    // One reply, opened in Inbox where it is answered from the agent's mailbox.
+    open: function (logId) { if (window.v2Inbox) { window.v2Inbox.athlete(null); window.v2Inbox.pick(logId); } window.v2Today.replies(); },
+    sel: function (logId) { TD.sel = TD.sel === logId ? null : logId; todayHead(); },
     pick: function (id) {
       // On an account that sends by itself, an athlete with replies opens their replies.
       var d = (typeof HQ !== 'undefined' && HQ) ? HQ.data : null;
       if (d && d.autoSend && d.autoSend.on && (d.replies || []).some(function (r) { return r.athleteId === id; }) && window.v2Inbox) {
         window.v2Inbox.athlete(id); window.v2Today.replies(); return;
       }
-      TD.open = true; if (typeof hqLoad === 'function') hqLoad(id); setTimeout(function () { var p = document.getElementById('home-panel'); if (p && p.scrollIntoView) p.scrollIntoView({ behavior: 'smooth', block: 'start' }); }, 450); },
+      TD.open = true;
+      if (typeof hqLoad === 'function') hqLoad(id);
+      setTimeout(function () { var p = document.getElementById('home-panel'); if (p && p.scrollIntoView) p.scrollIntoView({ behavior: 'smooth', block: 'start' }); }, 450);
+    },
     all: function () { TD.all = !TD.all; todayHead(); },
+    roster: function () { var b = navBtn('roster'); if (b) b.click(); else if (window.showView) window.showView('roster'); },
+    logo: function (img) { var s = img.parentNode; if (s) { s.classList.remove('img'); img.remove(); } },
   };
+  // ── TODAY (Dec 21 2026): a work tool, not a poster ─────────────────────────
+  // The date, the greeting, one line for the week, three numbers in one thin
+  // strip, then the actual replies (who, for which athlete, what they want, how
+  // long they have waited) beside what is scheduled and the athletes. Every
+  // number comes from the one /api/agent/home answer (HQ.data).
   function todayHead() {
     var view = document.getElementById('view-home');
     var d = (typeof HQ !== 'undefined' && HQ) ? HQ.data : null;
@@ -224,66 +237,107 @@
     var ready = list.reduce(function (n, a) { return n + (Number(a.pending) || 0); }, 0);
     var fus = hasSplit ? list.reduce(function (n, a) { return n + (Number(a.followUps) || 0); }, 0) : (Number((d.sinceYesterday || {}).followUpsReady) || 0);
     var pitches = hasSplit ? list.reduce(function (n, a) { return n + (Number(a.fresh) || 0); }, 0) : Math.max(0, ready - fus);
-    var reps = d.replies || [];
+    var s = d.sinceYesterday || {};
+    var reps = (d.replies || []).slice();
     var byAth = {};
     reps.forEach(function (r) { if (r.athleteId) byAth[r.athleteId] = (byAth[r.athleteId] || 0) + 1; });
-    var h = new Date().getHours();
+    var now = new Date();
+    var h = now.getHours();
     var hello = h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening';
     var _me = (typeof currentUser !== 'undefined' && currentUser) ? ((currentUser.member && currentUser.member.name) || currentUser.displayName || currentUser.name) : '';
     var who = _me ? String(_me).split(/\s+/)[0] : '';
+    var date = now.toLocaleDateString([], { weekday: 'long', month: 'long', day: 'numeric' });
 
-    // The sentence: only what needs the agent.
-    var line;
-    if (reps.length && (auto || !ready)) line = '<b>' + pl(reps.length, 'business wrote back.', 'businesses wrote back.') + '</b> ' + (reps.length === 1 ? 'It is' : 'They are') + ' the only thing that needs you today.';
-    else if (reps.length) line = '<b>' + pl(reps.length, 'business wrote back', 'businesses wrote back') + '</b> and ' + pl(ready, 'pitch is', 'pitches are') + ' ready for your OK.';
-    else if (!auto && ready) line = '<b>' + pl(ready, 'pitch is', 'pitches are') + ' ready for your OK.</b>';
-    else line = 'Nothing needs you right now.';
-    // The one button. On an account that approves by hand, the approve bar at
-    // the bottom is the green button, so "Answer replies" steps back to plain.
-    var btn = reps.length ? '<button type="button" class="v2-tbtn' + (!auto && ready ? ' quiet' : '') + '" onclick="v2Inbox.athlete(null);v2Today.replies()">Answer replies</button>' : '';
-    // What goes out by itself, said once, quietly.
-    var queued = pitches + fus;
-    var quiet = '';
-    if (auto) {
-      quiet = queued
-        ? pl(queued, 'email is', 'emails are') + ' queued' + (pitches && fus ? ' (' + pl(pitches, 'new pitch', 'new pitches') + ', ' + pl(fus, 'follow-up', 'follow-ups') + ')' : '') + '. They go out on their own at ' + esc(auto.at) + '. Nothing to approve.'
-        : 'Everything went out. Tonight’s research writes the next pitches.';
+    // One line for the week.
+    var w = d.week || null, weekLine = '';
+    if (w && (w.replies || w.prev || w.signed)) {
+      var trend = w.replies > w.prev ? ', <span class="up">up from ' + w.prev + '</span>' : (w.prev && w.replies < w.prev ? ', down from ' + w.prev : '');
+      weekLine = 'This week: <b>' + pl(w.replies, 'reply', 'replies') + '</b>' + trend + '.' + (w.signed ? ' <b>' + pl(w.signed, 'deal', 'deals') + ' signed.</b>' : '');
     }
 
-    // The athletes: only the ones with something waiting. The rest are one line.
+    // Three numbers in one strip.
+    var cell = function (n, l, live) { return '<div><div class="n">' + n + '</div><div class="l">' + (live ? '<span class="live"></span>' : '') + l + '</div></div>'; };
+    var strip = '<div class="v2t-strip">'
+      + cell(reps.length, 'Replies to answer')
+      + (auto ? cell(pitches + fus, 'Scheduled for ' + esc(auto.at.replace(/\s*Eastern$/i, '')), true) : cell(ready, 'Ready to approve'))
+      + cell(Number(s.sent) || 0, 'Sent since yesterday') + '</div>';
+
+    // The replies: what each wants first, "Not now" last; the top one open.
+    reps.sort(function (x, y) { var a = (x.label && x.label.rank) || 6, b = (y.label && y.label.rank) || 6; return a - b || new Date(y.repliedAt) - new Date(x.repliedAt); });
+    if (!TD.sel || !reps.some(function (r) { return r.logId === TD.sel; })) TD.sel = reps.length ? reps[0].logId : null;
+    var COL = ['#3B5B8C', '#4F6B4A', '#8C4A3B', '#6B4F3A', '#5A4A7A', '#3F6B6B', '#7A5A3A', '#4A5A6B'];
+    var hash = function (t) { var n = 0; t = String(t || ''); for (var i = 0; i < t.length; i++) n = (n * 31 + t.charCodeAt(i)) >>> 0; return n; };
+    var mono = function (t) { return String(t || '?').replace(/[^A-Za-z0-9 ]/g, ' ').split(/\s+/).filter(Boolean).slice(0, 2).map(function (x) { return x[0]; }).join('').toUpperCase() || '?'; };
+    var when = function (t) {
+      if (!t) return '';
+      var x = new Date(t), y = new Date(now); y.setDate(y.getDate() - 1);
+      if (x.toDateString() === now.toDateString()) return x.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+      if (x.toDateString() === y.toDateString()) return 'Yesterday';
+      return x.toLocaleDateString([], { month: 'short', day: 'numeric' });
+    };
+    var waited = function (t) { var days = Math.floor((now - new Date(t)) / 86400000); return days >= 1 ? 'Waiting ' + pl(days, 'day', 'days') : ''; };
+    var SHOW = 5;
+    var rows = reps.slice(0, SHOW).map(function (r) {
+      var lab = r.label || { key: 'replied', label: 'Replied' };
+      var no = lab.key === 'not_now';
+      var open = r.logId === TD.sel;
+      var lg = '<span class="lg' + (r.domain ? ' img' : '') + '" style="background:' + COL[hash(r.business) % COL.length] + '">' + esc(mono(r.business))
+        + (r.domain ? '<img alt="" loading="lazy" src="https://icons.duckduckgo.com/ip3/' + encodeURIComponent(r.domain) + '.ico" onerror="v2Today.logo(this)">' : '') + '</span>';
+      var age = waited(r.repliedAt);
+      var acts = open ? '<div class="acts">'
+        + '<button type="button" class="p" onclick="event.stopPropagation();v2Today.open(\'' + esc(r.logId) + '\')">Reply</button>'
+        + '<button type="button" onclick="event.stopPropagation();hqReplyHandled(this,\'' + esc(r.logId) + '\')">Mark handled</button>'
+        + (r.cardId && !no ? '<button type="button" onclick="event.stopPropagation();hqReplyNo(this,' + Number(r.cardId) + ')">Not interested</button>' : '')
+        + '</div>' : '';
+      return '<div class="v2t-rp' + (no ? ' dim' : '') + (open ? ' open' : '') + '" role="button" tabindex="0" onclick="v2Today.sel(\'' + esc(r.logId) + '\')" onkeydown="if(event.key===\'Enter\')v2Today.sel(\'' + esc(r.logId) + '\')">'
+        + lg + '<div class="t"><b>' + esc(r.business || 'A business') + '</b>' + (r.athlete ? '<span>for ' + esc(r.athlete) + '</span>' : '') + '</div>'
+        + '<time>' + esc(when(r.repliedAt)) + '</time>'
+        + '<div class="s">' + esc(r.preview || 'Their reply is in your mailbox.') + '</div>'
+        + '<div class="meta"><span class="tg' + (no ? ' no' : '') + '"><i></i>' + esc(lab.label) + '</span>' + (age && !no ? '<span class="age">' + esc(age) + '</span>' : '') + '</div>'
+        + acts + '</div>';
+    }).join('');
+    var repCard = '<div class="v2t-card v2t-reps"><div class="ch"><h2>Replies<em>' + reps.length + '</em></h2>'
+      + '<button type="button" class="lnk" onclick="v2Inbox.athlete(null);v2Today.replies()">Open inbox</button></div>'
+      + (reps.length ? rows + (reps.length > SHOW ? '<button type="button" class="foot" onclick="v2Inbox.athlete(null);v2Today.replies()">' + (reps.length - SHOW) + ' more in your inbox</button>' : '')
+        : '<div class="empty">No replies waiting. When a business writes back, it shows up here first.</div>')
+      + '</div>';
+
+    // What goes out next (accounts that send by themselves), or what waits for an OK.
+    var side = '';
+    if (auto) {
+      side += '<div class="v2t-card"><div class="ch"><h2>Scheduled</h2><span class="lnk plain">Automatic</span></div><div class="sch">'
+        + '<div class="when">Next send at ' + esc(auto.at) + '</div>'
+        + '<div class="big">' + pl(pitches + fus, 'email', 'emails') + '</div>'
+        + '<div class="kv">New pitches<b>' + pitches + '</b></div><div class="kv">Follow-ups<b>' + fus + '</b></div>'
+        + '<div class="ok">' + (pitches + fus ? 'These go out on their own, one at a time. Nothing to approve.' : 'Everything went out. Tonight’s research writes the next pitches.') + '</div></div></div>';
+    }
+    // The athletes: the ones with something waiting first, five at a time.
     var paused = {};
     (d.paused || []).forEach(function (p) { paused[p.athleteId] = 1; });
-    var count = function (a) { return (paused[a.id] ? 1 : 0) + (auto ? (byAth[a.id] || 0) : (Number(a.pending) || 0) + (byAth[a.id] || 0)); };
-    var note = function (a) {
-      var bits = [];
-      if (paused[a.id]) bits.push('Paused. Open to resume');
-      if (byAth[a.id]) bits.push(pl(byAth[a.id], 'reply', 'replies'));
-      if (!auto && Number(a.pending)) bits.push(pl(Number(a.pending), 'pitch to approve', 'pitches to approve'));
-      if (auto && TD.all) { var q = (Number(a.fresh) || 0) + (Number(a.followUps) || 0); if (q) bits.push(q + ' queued'); }
-      return bits.join(' · ') || 'Nothing waiting';
+    var queued = function (a) { return (Number(a.fresh) || 0) + (Number(a.followUps) || 0) || (auto ? Number(a.pending) || 0 : 0); };
+    var score = function (a) { return (byAth[a.id] || 0) * 1000 + (auto ? queued(a) : Number(a.pending) || 0) + (paused[a.id] ? 500 : 0); };
+    var right = function (a) {
+      if (paused[a.id]) return '<span class="r">Paused</span>';
+      if (byAth[a.id]) return '<span class="r">' + pl(byAth[a.id], 'reply', 'replies') + '</span>';
+      if (!auto && Number(a.pending)) return '<span class="r">' + a.pending + ' to approve</span>';
+      var q = queued(a);
+      return '<span>' + (q ? q + ' scheduled' : 'Nothing waiting') + '</span>';
     };
-    var busy = list.filter(function (a) { return count(a) > 0; }).sort(function (x, y) { return count(y) - count(x); });
-    var shown = TD.all ? list : busy;
-    var initials = function (n) { return String(n || '?').split(/\s+/).filter(Boolean).slice(0, 2).map(function (w) { return w[0]; }).join('').toUpperCase(); };
+    var sorted = list.slice().sort(function (x, y) { return score(y) - score(x); });
+    var LIM = 5, shown = TD.all ? sorted : sorted.slice(0, LIM);
     var sel = TD.open || !auto ? d.selected : null;
-    var rows = shown.map(function (a) {
-      return '<button type="button" class="v2-arow' + (a.id === sel ? ' sel' : '') + '" onclick="v2Today.pick(\'' + esc(a.id) + '\')">'
-        + '<span class="av">' + esc(initials(a.name)) + '</span>'
-        + '<span class="nm">' + esc(a.name) + '<span>' + esc(note(a)) + '</span></span><span class="chev" aria-hidden="true">›</span></button>';
-    }).join('');
-    var rest = list.length - busy.length;
-    var more = TD.all
-      ? '<button type="button" class="v2-amore" onclick="v2Today.all()">Show only athletes with something waiting</button>'
-      : (rest > 0 ? '<button type="button" class="v2-amore" onclick="v2Today.all()">' + (busy.length ? pl(rest, 'other athlete has', 'other athletes have') + ' nothing waiting. Show all ' + list.length : 'Show all ' + pl(list.length, 'athlete', 'athletes')) + '</button>' : '');
-    var title = auto ? 'Replies by athlete' : 'Waiting on you';
-    var athBlock = list.length && (shown.length || more)
-      ? '<div class="v2-tath"><div class="v2-tath-h">' + (shown.length ? title : 'Your athletes') + '</div><div class="v2-alist">' + rows + more + '</div></div>'
-      : '';
+    if (list.length) {
+      side += '<div class="v2t-card"><div class="ch"><h2>Athletes<em>' + list.length + '</em></h2><button type="button" class="lnk" onclick="v2Today.roster()">Roster</button></div>'
+        + shown.map(function (a) { return '<button type="button" class="ath' + (a.id === sel ? ' sel' : '') + '" onclick="v2Today.pick(\'' + esc(a.id) + '\')"><span class="nm">' + esc(a.name) + '</span>' + right(a) + '</button>'; }).join('')
+        + (list.length > LIM ? '<button type="button" class="foot" onclick="v2Today.all()">' + (TD.all ? 'Show fewer' : (list.length - LIM) + ' more') + '</button>' : '')
+        + '</div>';
+    }
 
-    el.innerHTML = '<div class="v2-today-h"><h1>' + hello + (who ? ', ' + esc(who) : '') + '</h1><p>' + line + '</p></div>'
-      + btn
-      + (quiet ? '<p class="v2-tquiet"><span class="dot" aria-hidden="true"></span>' + quiet + '</p>' : '')
-      + athBlock;
+    el.innerHTML = '<div class="v2t-date">' + esc(date) + '</div>'
+      + '<h1 class="v2t-hi">' + hello + (who ? ', ' + esc(who) : '') + '</h1>'
+      + (weekLine ? '<p class="v2t-wk">' + weekLine + '</p>' : '')
+      + strip
+      + '<div class="v2t-cols"><div>' + repCard + '</div><div class="v2t-side">' + side + '</div></div>';
 
     // On an account that sends by itself there is nothing to approve: no bar,
     // and an athlete's own page opens only when the agent taps them.
