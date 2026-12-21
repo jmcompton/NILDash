@@ -526,6 +526,8 @@ app.use(FINDER_ONLY_PATHS, (req, res, next) => {
 // words, and the original is logged as [customer-error]. Before any route, so
 // none is missed.
 app.use(require('./services/customerErrors').middleware);
+// The watchdog notes every customer answer that failed or was slow (services/watchdog).
+app.use(require('./services/watchdog').middleware);
 
 // ── THE WALL BETWEEN THE UNIVERSITY AND AGENT SIDES ───────────────────────
 // One choke point for every API route, mounted straight after the session so
@@ -6564,6 +6566,25 @@ app.post('/api/admin/brand-library/build', requireAuth, async (req, res) => {
       .then((r) => { _libraryBuild = { ..._libraryBuild, running: false, finishedAt: new Date(), result: r }; })
       .catch((e) => { _libraryBuild = { ..._libraryBuild, running: false, error: e.message }; });
     res.json({ started: true, limit });
+  } catch (e) { res.status(500).json({ error: e.message }); }
+});
+
+// ── THE WATCHDOG AND THE STOCK GAUGE (services/watchdog, brandStock) ───────
+// GET: what the watchdog found lately and each agent's days of brands left.
+// POST {run: true}: check now and email anything new. {test: true}: send a
+// test email so the path is proven.
+app.all('/api/admin/watchdog', requireAuth, async (req, res) => {
+  try {
+    const user = await store.getUser(_realId(req));
+    if (!user || user.email !== ADMIN_EMAIL) return res.status(403).json({ error: 'Forbidden' });
+    const W = require('./services/watchdog');
+    const b = req.body || {};
+    if (req.method === 'POST' && b.test === true) {
+      const r = await W.tick(store.pool, { force: true, fetchImpl: null, smoke: async () => ({ failed: ['a test of the watchdog email: nothing is wrong'] }) });
+      return res.json({ emailed: r.emailed, sendError: r.sendError || null });
+    }
+    if (req.method === 'POST' && b.run === true) { const r = await W.tick(store.pool, { force: true }); return res.json({ problems: r.problems, fresh: r.fresh, emailed: r.emailed, sendError: r.sendError || null }); }
+    res.json({ on: W.ON(), recent: await W.today(store.pool), stock: await require('./services/brandStock').gauge(store.pool) });
   } catch (e) { res.status(500).json({ error: e.message }); }
 });
 
@@ -18387,6 +18408,8 @@ try {
 try { require('./services/fiveKeeper').start(store.pool); } catch (e) { console.error('[five-keeper] failed to start:', e.message); }
 // The brand library, grown every weekday (services/brandLibraryBuilder).
 try { require('./services/brandLibraryBuilder').start(store.pool); } catch (e) { console.error('[brand-library-build] failed to start:', e.message); }
+// ── THE WATCHDOG (services/watchdog): every 10 minutes, emails a new problem.
+try { require('./services/watchdog').start(store.pool); console.log('[watchdog] started: every 10 minutes'); } catch (e) { console.error('[watchdog] failed to start:', e.message); }
 try { require('./services/readiness').start(store.pool); } catch (e) { console.error('[readiness] failed to start:', e.message); }
 
 // ── Athletes short of five verified emails (services/shortOfFive) ──────────

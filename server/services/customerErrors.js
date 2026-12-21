@@ -93,6 +93,9 @@ function scrub(body, ctx = {}) {
   const seen = [];
   const out = scrubObject(body, (s) => seen.push(s), 0);
   for (const s of seen) console.error(`[customer-error] ${ctx.method || ''} ${ctx.path || '?'}${ctx.userId ? ' user=' + ctx.userId : ''}: ${String(s).slice(0, 600)}`);
+  // The watchdog emails the admin about it (services/watchdog), so it is
+  // fixed before the next customer meets it.
+  for (const s of seen) { try { require('./watchdog').note('scrubbed', { path: ctx.path, method: ctx.method, userId: ctx.userId, text: s }); } catch (_) { /* never in a customer's way */ } }
   return out;
 }
 

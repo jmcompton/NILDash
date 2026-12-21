@@ -353,8 +353,11 @@ function start(pool) {
     if (c.weekday === 'Sat' || c.weekday === 'Sun' || c.hour < RUN_HOUR || c.day === _lastDay) return;
     _lastDay = c.day;
     // The wider pool is topped up first (free), so the build has brands to try.
-    require('./brandPool').refill(pool, { target: PER_DAY * 3 }).catch((e) => { console.error('[brand-pool] refill: ' + e.message); return null; })
-      .then(() => build(pool)).then((r) => console.log(`[brand-library-build] ${c.day}: tried ${r.tried}, verified ${r.verified}`))
+    // AN AGENT RUNNING LOW (services/brandStock): four times as many brands are
+    // tried that day, still inside the night's credit reserve.
+    require('./brandStock').gauge(pool).then((g) => (g.low.length ? Math.min(400, PER_DAY * 4) : PER_DAY)).catch(() => PER_DAY)
+      .then((limit) => require('./brandPool').refill(pool, { target: limit * 3 }).catch((e) => { console.error('[brand-pool] refill: ' + e.message); return null; })
+        .then(() => build(pool, { limit }))).then((r) => console.log(`[brand-library-build] ${c.day}: tried ${r.tried}, verified ${r.verified}`))
       .catch((e) => console.error('[brand-library-build] failed: ' + e.message));
   }, 10 * 60 * 1000);
   if (t.unref) t.unref();
