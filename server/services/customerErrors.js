@@ -44,6 +44,12 @@ const VENDOR = [
   /\(\$\d+(?:\.\d+)? of \$\d+(?:\.\d+)?\)/,
   /\bcredits? (?:are |is )?(?:exhausted|spent|used up)\b|\bcache mode\b/i,
   /\b(?:discovery pot|widen allowance|night(?:'s|ly)? (?:AI )?(?:ceiling|allowance|cap)|agent-cap|cost ceiling)\b/i,
+  // THE DATABASE'S OWN WORDS (Dec 21 2026 audit). A pitch card opened with a
+  // bad link answered 'invalid input syntax for type integer: "abc"'. A
+  // customer never sees a table, a column, a constraint or a code error.
+  /\binvalid input syntax for (?:type )?\w+|\bviolates (?:unique|foreign key|not-null|check) constraint\b|\bduplicate key value\b/i,
+  /\b(?:relation|column|table|function|operator) "[^"]+" does not exist\b|\bsyntax error at or near\b|\bvalue too long for type\b/i,
+  /\b(?:is not defined|is not a function|Cannot read propert(?:y|ies) of|Cannot set propert(?:y|ies) of|Maximum call stack)\b/,
 ];
 const looksVendor = (s) => typeof s === 'string' && VENDOR.some((re) => re.test(s));
 

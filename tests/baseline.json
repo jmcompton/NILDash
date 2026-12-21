@@ -1859,7 +1859,7 @@
     },
     "watchdog.js": {
       "failed": 0,
-      "total": 20,
+      "total": 22,
       "fault": null
     },
     "kitprogram.js": {

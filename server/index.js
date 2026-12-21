@@ -4737,6 +4737,16 @@ app.get('/api/nilviewval/:athleteId', requireAuth, async (req, res) => {
   try {
     const athlete = await store.getAthlete(req.params.athleteId);
     if (!athlete) return res.status(404).json({ error: 'Athlete not found' });
+    // ONLY THE ATHLETE'S OWN AGENT, THE ATHLETE, OR THE ADMIN (Dec 21 2026
+    // audit): any signed-in agent could read another agency's athlete here by
+    // naming the id.
+    {
+      const me = await store.getUser(req.session.userId).catch(() => null);
+      const mine = athlete.agentId === req.session.userId
+        || (me && me.role === 'athlete' && (me.athlete_id || me.athleteId) === req.params.athleteId)
+        || (me && me.email === ADMIN_EMAIL);
+      if (!mine) return res.status(403).json({ error: 'Forbidden' });
+    }
     const { nilViewVal } = require('./benchmarks');
     // Compute all key deliverable types
     const types = [
@@ -17934,8 +17944,10 @@ app.get('/api/pitch-data/:athleteId', async (req, res) => {
       tiktok: athlete.tiktok || 0,
       engagement: athlete.engagement || 0,
       stats: athlete.stats || '',
-      notes: athlete.notes || '',
-      gpa: athlete.gpa || '',
+      // NOT the agent's notes and NOT the GPA (Dec 21 2026 audit): this route
+      // needs no sign-in, the page never showed either, and an athlete id is
+      // a timestamp anyone can guess. An agent's private notes were readable
+      // by anyone who did.
       // Who represents the athlete: the agent's agency brand, or their own name
       // and email when none is set. Never NILDash (services/agencyBrand).
       agency: await require('./services/agencyBrand').brandForUser(

@@ -6,6 +6,7 @@ process.env.PGHOST = process.env.PGHOST || '/tmp';
 process.env.PGPORT = process.env.PGPORT || '55432';
 process.env.PGUSER = process.env.PGUSER || 'postgres';
 process.env.PGDATABASE = require('./helpers/freshDb').freshDb('watchdogtest', { schema: true });
+process.env.SESSION_SECRET = process.env.SESSION_SECRET || 'test-session-secret';
 const WAIT = parseInt(process.env.TEST_INIT_WAIT_MS, 10) || 9000;
 let F = 0, N = 0;
 const ok = (n, c, g) => { N++; if (c) console.log('  PASS  ' + n); else { F++; console.log('  FAIL  ' + n + (g !== undefined ? '   got=' + JSON.stringify(g).slice(0, 600) : '')); } };
@@ -30,6 +31,9 @@ const ok = (n, c, g) => { N++; if (c) console.log('  PASS  ' + n); else { F++; c
   fake('/api/deal-scan/generate', 200, 40000);   // a long job is not a slow screen
   const scrubbed = CE.scrub({ error: "Tonight's AI ceiling is reached ($2.82 of $2.50)" }, { path: '/api/brand-request', method: 'POST', userId: 'u1' });
   ok('a customer never sees our own limits', !/ceiling|2\.82/.test(JSON.stringify(scrubbed)), scrubbed);
+  ok('nor the database\'s or the code\'s own words; a plain message still shows',
+    ['invalid input syntax for type integer: "x"', 'duplicate key value violates unique constraint "q"', 'column "message" does not exist', 'foo is not defined'].every((m) => CE.looksVendor(m))
+    && !CE.looksVendor('Card not found') && !CE.looksVendor('That email is already in use'));
   const live = { ...base, now: Date.now() + 1000 };
   const c1 = await W.checks(P, live);
   ok('a customer\'s server error is a problem, by screen', c1.some((p) => p.key === 'error:POST /api/outreach/draft'), c1.map((p) => p.key));
@@ -75,6 +79,9 @@ const ok = (n, c, g) => { N++; if (c) console.log('  PASS  ' + n); else { F++; c
   const t5 = await W.tick(P, { ...base, force: true, now: Date.parse('2026-12-24T20:00:00Z'), send: async () => { throw new Error('mail is down'); } });
   const t6 = await W.tick(P, { ...base, force: true, now: Date.parse('2026-12-24T20:10:00Z'), send: async (m) => sent.push(m) });
   ok('  an email that failed to send is tried again on the next pass', !t5.emailed && /mail is down/.test(t5.sendError) && t6.emailed && sent.length === 4, { t5: t5.sendError, n: sent.length });
+  const keep = process.env.SESSION_SECRET; delete process.env.SESSION_SECRET;
+  ok('a missing session secret is reported, by whether it is set, never its value', (await W.checks(P, base)).some((p) => p.key === 'config:session-secret' && !/test-session-secret/.test(JSON.stringify(p))));
+  process.env.SESSION_SECRET = keep;
   process.env.WATCHDOG_ON = 'off';
   ok('WATCHDOG_ON=off stops it', (await W.tick(P, base)).skipped === 'off');
   delete process.env.WATCHDOG_ON;

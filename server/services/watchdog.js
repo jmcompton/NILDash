@@ -162,6 +162,11 @@ async function checks(pool, opts = {}) {
       r.slice(0, 10).map((x) => `${x.name} (${x.agent}): ${x.n} of 5`).concat(r.length > 10 ? [`and ${r.length - 10} more`] : []));
   });
 
+  // The session secret (Dec 21 2026 audit): without it every sign-in cookie
+  // is signed with a default anyone can read in the code. Only whether it is
+  // set is looked at, never its value.
+  if (!process.env.SESSION_SECRET) add('config:session-secret', 'Sign-ins are not secure: the session secret is not set', ['Set SESSION_SECRET on the server. Until then a sign-in cookie could be forged.']);
+
   // A restart loop.
   await safe('restarts', async () => {
     const n = (await pool.query(`SELECT COUNT(*)::int AS n FROM watchdog_boots WHERE at > NOW() - interval '1 hour'`)).rows[0].n;
