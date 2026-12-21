@@ -65,6 +65,15 @@ function reason({ name, category, lane, sport, gender } = {}) {
       && (BEAUTY.test(n) || BEAUTY.test(c))) {
     return `a beauty brand does not fit a ${String(sport).toLowerCase()} player`;
   }
+  // ANY MALE ATHLETE, AND ANY ATHLETE WHOSE RECORD DOES NOT SAY (Dec 21 2026).
+  // JohnMark: "we can't have beauty brands for male athletes." The rule above
+  // only knew football, baseball and wrestling: a men's basketball player
+  // entered as "Basketball" went through. A beauty brand is offered only when
+  // the record says the athlete is a woman.
+  if ((lane === 'social' || lane === 'national') && (BEAUTY.test(n) || BEAUTY.test(c))
+      && require('./athleteMarkets').genderOf({ sport, gender }) !== 'f') {
+    return 'a beauty brand is offered only to an athlete the record says is a woman';
+  }
   // A LOCAL BUSINESS BUILT FOR WOMEN, FOR A MAN (Dec 7 2026). JohnMark: "one
   // was like a tanning salon for a dude. That's not going to work ... great
   // business for a girl, not for a guy." The beauty rule above only covered

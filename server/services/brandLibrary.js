@@ -128,12 +128,22 @@ async function candidates(pool, opts = {}) {
       if (!evOf(r).length) { try { const any = await anyProof(pool, r.brand_name, opts.athlete); if (any.length) r.signing_evidence = any; } catch (_) { /* none */ } }
     }
   }
+  // ── JUDGEMENT: DOES THIS BRAND SUIT THIS ATHLETE (services/athleteMarkets) ─
+  // JohnMark, Dec 21 2026: "we can't have beauty brands for male athletes ...
+  // The database needs to study the athlete and understand what markets."
+  // A brand that does not make sense for this athlete is never offered; the
+  // rest are ranked by how well they fit, from the athlete's own record.
+  const AM = require('./athleteMarkets');
+  if (opts.athlete) {
+    for (let i = rows.length - 1; i >= 0; i--) if (AM.refuse(opts.athlete, rows[i])) rows.splice(i, 1);
+  }
+  const _fit = (r) => (opts.athlete ? AM.score(opts.athlete, r) : 0);
   // Brands with proof first. The rest in an order of this athlete's own, so
   // the athletes of one roster, filled side by side, do not all reach for the
   // same twelve brands and leave each other short (Dec 21 2026).
   const _h = (r) => require('crypto').createHash('md5').update(key(r.brand_name) + '|' + String(opts.athleteId || '')).digest('hex');
   rows.sort((a, b) => (evOf(b).length > 0) - (evOf(a).length > 0)
-    || (evOf(a).length ? new Date(b.created_at) - new Date(a.created_at) : (_h(a) < _h(b) ? -1 : 1)));
+    || (evOf(a).length ? new Date(b.created_at) - new Date(a.created_at) : (_fit(b) - _fit(a)) || (_h(a) < _h(b) ? -1 : 1)));
   const seen = new Set();
   for (const r of rows) {
     const k = key(r.brand_name);

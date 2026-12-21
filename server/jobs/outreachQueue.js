@@ -1105,6 +1105,7 @@ const SOCIAL_ROUNDS = 3;
 const LIBRARY_ROUNDS = parseInt(process.env.BRAND_LIBRARY_ROUNDS, 10) || 3;
 // Read from the library per ask; the twelve the seat's size rule accepts are tried.
 const LIBRARY_PULL = 36;
+const LIBRARY_FIRST = () => /^(1|true|on|yes)$/i.test(String(process.env.BRAND_LIBRARY_FIRST || '').trim());
 async function retireMisfits(pool, { agentId, athleteId, localOnly, allowNational, noOffer, sport, gender }) {
   const PF = require('../services/poorFit');
   const rows = (await pool.query(
@@ -2009,12 +2010,14 @@ async function _fillAthlete(pool, ctx, nightFaults) {
       // already verified for another athlete costs nothing to pitch again.
       else if (name === 'social' || name === 'national') {
         fire(name);
-        if (_mix && name === 'national' && mixSeats().national > 0) got = await libraryFallback({ early: true });
-        // AND SO DOES A SOCIAL SEAT (Dec 21 2026, JohnMark: "prioritize getting
-        // the social media brands and other types of businesses"). A Local Star
-        // and a Rising athlete have social seats and no national ones, so the
-        // library never reached them until every local source was spent.
-        else if (_mix && name === 'social' && mixSeats().social > 0) got = await libraryFallback({ early: true, lane: 'social' });
+        // FIND FIRST, THE LIST ONLY WHEN IT HAS TO (Dec 21 2026). JohnMark: "i
+        // still want the agents trying to find 5 businesses and not pulling
+        // from the list unless it has to." The early pull from the library
+        // (Dec 17) is off unless BRAND_LIBRARY_FIRST=on: the night looks for
+        // new businesses and brands, and the library fills only the seats that
+        // search leaves open (the end of nextCandidates, below).
+        if (LIBRARY_FIRST() && _mix && name === 'national' && mixSeats().national > 0) got = await libraryFallback({ early: true });
+        else if (LIBRARY_FIRST() && _mix && name === 'social' && mixSeats().social > 0) got = await libraryFallback({ early: true, lane: 'social' });
         if (!got.length) got = await laneRung(name);
       }
       else if (name === 'hometown') { fire(name); got = await hometownRung(); }

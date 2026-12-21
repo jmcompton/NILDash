@@ -19,7 +19,10 @@ ok(!PF.reason({ name: "Joe's KC BBQ", category: 'restaurant', lane: 'local', spo
 ok(!PF.reason({ name: 'Lewis Automotive Group', category: 'dealership', lane: 'local', sport: 'Football' }), 'dealer kept');
 ok(!PF.reason({ name: 'First United Bank', category: 'bank', lane: 'local', sport: 'Football' }), 'bank kept');
 ok(!PF.reason({ name: 'Tower 28 Beauty', category: 'beauty', lane: 'social', sport: "Women's Soccer" }), 'beauty kept for a women\'s sport');
-ok(!PF.reason({ name: 'Tower 28 Beauty', lane: 'social', sport: 'Volleyball' }), 'beauty kept where the sport does not say');
+// Dec 21 2026 (JohnMark: "we can't have beauty brands for male athletes"): offered only when the record says the athlete is a woman.
+ok(!!PF.reason({ name: 'Tower 28 Beauty', lane: 'social', sport: 'Volleyball' }), 'beauty refused where the record does not say the athlete is a woman');
+ok(!PF.reason({ name: 'Tower 28 Beauty', lane: 'social', sport: 'Volleyball', gender: 'Female' }), 'beauty kept for a woman by her stated gender');
+ok(!!PF.reason({ name: 'Tower 28 Beauty', lane: 'national', sport: 'Basketball', gender: 'Male' }), 'beauty refused for a male basketball player');
 ok(!PF.reason({ name: 'Glow Beauty Bar', category: 'beauty', lane: 'local', sport: 'Football' }), 'a local salon is the local lane\'s call, not this rule');
 ok(!PF.reason({ name: 'Summer Moon Coffee', lane: 'local', sport: 'Football' }), 'no false hit on "er"');
 ok(PF.reason({ name: 'Norman Regional ER', lane: 'local' }), 'ER refused');

@@ -128,6 +128,31 @@ const co = (organization, domain, personal = 3) => ({ organization, domain, emai
   const chk = PW.checkEvidence('Hi Jo, I saw that Swift Paddle sells sporting goods and athletic gear, and I represent a quarterback who would wear it well.', ['Sells sporting goods and athletic gear'], 1);
   ok('  the writer\'s own check accepts a pitch that states the line', chk.ok && chk.used === 1, chk);
 
+  // ── JUDGEMENT: THE BRAND HAS TO SUIT THE ATHLETE ───────────────────────
+  const AM = require(REPO + 'server/services/athleteMarkets');
+  const PF = require(REPO + 'server/services/poorFit');
+  const glow = { brand_name: 'Glow Lab', category: 'cosmetics and beauty', sells: 'cosmetics and beauty products', segment: 'cosmetics' };
+  ok('a beauty brand is never offered to a male athlete', /male athlete/.test(AM.refuse({ sport: 'Basketball', gender: 'Male' }, glow)) && !!AM.refuse({ sport: 'Football' }, glow));
+  ok('  nor to an athlete whose record does not say', /does not say/.test(AM.refuse({ sport: 'Basketball' }, glow)));
+  ok('  it is offered to a woman', AM.refuse({ sport: "Women's Basketball" }, glow) === null && AM.refuse({ sport: 'Soccer', gender: 'female' }, glow) === null);
+  ok('  the night\'s own fit screen says the same for a basketball player', !!PF.reason({ name: 'Glow Lab', category: 'cosmetics and beauty', lane: 'national', sport: 'Basketball' })
+    && PF.reason({ name: 'Glow Lab', category: 'cosmetics and beauty', lane: 'national', sport: "Women's Basketball" }) === null);
+  ok('a brand built around another sport is not offered', /another sport/.test(AM.refuse({ sport: 'Football' }, { brand_name: 'Fairway Golf Co', segment: 'sporting-goods' }))
+    && AM.refuse({ sport: "Men's Golf" }, { brand_name: 'Fairway Golf Co', segment: 'sporting-goods' }) === null);
+  ok("  a women's brand is not offered to a man, nor a men's brand to a woman", !!AM.refuse({ sport: 'Football' }, { brand_name: "Luna Women's Apparel" }) && !!AM.refuse({ sport: 'Softball' }, { brand_name: 'Iron Beard Co' }));
+  ok('the athlete is studied: their own sport, then what their record points to, then the rest',
+    AM.score({ sport: 'Golf' }, { brand_name: 'Fairway Golf Co', segment: 'sporting-goods' }) > AM.score({ sport: 'Golf' }, { brand_name: 'Trail Gear', segment: 'sporting-goods' })
+    && AM.score({ sport: 'Football', contentNiche: 'gaming and streaming' }, { brand_name: 'Pixel Forge', segment: 'gaming' }) > AM.score({ sport: 'Football' }, { brand_name: 'Pixel Forge', segment: 'gaming' })
+    && AM.score({ sport: 'Football' }, { brand_name: 'Peak Fuel', segment: 'fitness' }) > AM.score({ sport: 'Football' }, { brand_name: 'Shelf Co', segment: 'consumer-goods' }));
+  await P.query(`INSERT INTO brand_library (brand_key, brand_name, website, category, contact_name, contact_title, email, status, source, verified_at, sells, segment, method)
+    VALUES ('glowlab', 'Glow Lab', 'glowlab.com', 'cosmetics and beauty', 'Ava Lee', 'Marketing Manager', 'ava@glowlab.com', 'verified', 'wider-pool', NOW(), 'cosmetics and beauty products', 'cosmetics', 2),
+           ('fairwaygolfco', 'Fairway Golf Co', 'fairwaygolf.com', 'sporting goods', 'Sam Roe', 'Brand Manager', 'sam@fairwaygolf.com', 'verified', 'wider-pool', NOW(), 'sporting goods and athletic gear', 'sporting-goods', 2)`);
+  const man = await L.candidates(P, { agentId: 'agent7', athleteId: 'm1', athlete: { sport: 'Basketball', gender: 'male' }, limit: 40 });
+  const woman = await L.candidates(P, { agentId: 'agent7', athleteId: 'w1', athlete: { sport: "Women's Golf" }, limit: 40 });
+  ok('the library hands a male basketball player no beauty brand and no golf brand', !man.some((x) => /Glow Lab|Fairway Golf/.test(x.brand_name)) && man.length > 0, man.map((x) => x.brand_name).slice(0, 6));
+  ok("  and a women's golfer both, her own sport's brand ahead of the other pool brands", woman.some((x) => x.brand_name === 'Glow Lab')
+    && woman.filter((x) => !x.signingEvidence)[0].brand_name === 'Fairway Golf Co', woman.map((x) => x.brand_name).slice(0, 6));
+
   console.log(`\n${N - F}/${N} passed`);
   await P.end(); process.exit(F ? 1 : 0);
 })().catch((e) => { console.error('THREW', e); process.exit(1); });
