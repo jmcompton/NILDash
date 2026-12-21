@@ -457,3 +457,32 @@ html[data-ui="v2"] .v2t-card .ath span.r{color:#EDEDEF}
   html[data-ui="v2"] .v2t-strip .n{font-size:17px}
   html[data-ui="v2"] .v2t-strip .l{font-size:11.5px}
 }
+
+/* Today (Dec 21 2026, evening): no Pitch a brand and no next steps on Today */
+html[data-ui="v2"] #view-home.v2-clean #br-card,
+html[data-ui="v2"] #view-home.v2-clean #home-news .hq-todo{display:none!important}
+html[data-ui="v2"] .v2t-card .v2t-see{display:block;width:100%;margin-top:12px;min-height:34px;border-radius:7px;border:1px solid #2A2A2E;background:transparent;color:#EDEDEF;font:500 12.5px Inter,sans-serif;cursor:pointer}
+html[data-ui="v2"] .v2t-card .v2t-see:hover{background:#17171A}
+/* What goes out next */
+#v2Out{position:fixed;inset:0;z-index:100000;background:rgba(0,0,0,.6);display:flex;justify-content:flex-end}
+#v2Out .box{width:100%;max-width:560px;height:100%;background:#0E0E10;border-left:1px solid #1F1F22;display:flex;flex-direction:column;color:#EDEDEF;font:400 13px/1.5 Inter,system-ui,sans-serif}
+#v2Out .hd{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;padding:calc(18px + env(safe-area-inset-top)) 20px 14px;border-bottom:1px solid #1F1F22}
+#v2Out .hd h2{margin:0;font:600 16px Inter,sans-serif;color:#EDEDEF}
+#v2Out .hd p{margin:3px 0 0;font-size:12.5px;color:#A0A0A6}
+#v2Out .x{background:none;border:0;color:#A0A0A6;font-size:24px;line-height:1;cursor:pointer;min-width:44px;min-height:44px}
+#v2Out .bd{flex:1;overflow:auto;padding:8px 20px calc(24px + env(safe-area-inset-bottom))}
+#v2Out .ld{color:#6E6E75;font-size:12.5px;margin:8px 0}
+#v2Out .grp{padding:12px 0;border-bottom:1px solid #1F1F22}
+#v2Out .ah{display:flex;justify-content:space-between;align-items:baseline;gap:10px;margin-bottom:6px}
+#v2Out .ah b{font-weight:600;font-size:13.5px}
+#v2Out .ah span{font-size:12px;color:#6E6E75}
+#v2Out details.em{border:1px solid #1F1F22;border-radius:8px;margin:6px 0;background:#111112}
+#v2Out summary{list-style:none;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:0 10px;padding:10px 12px;cursor:pointer}
+#v2Out summary::-webkit-details-marker{display:none}
+#v2Out .bz{font-weight:500;color:#EDEDEF;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#v2Out .kd{grid-row:1;grid-column:2;font-size:11.5px;color:#A0A0A6;border:1px solid #2A2A2E;border-radius:5px;padding:0 6px;height:20px;line-height:18px;white-space:nowrap}
+#v2Out .who{grid-column:1;font-size:12px;color:#6E6E75;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#v2Out .msg{padding:2px 12px 12px;border-top:1px solid #1F1F22}
+#v2Out .to{font-size:12px;color:#6E6E75;margin-top:10px}
+#v2Out .sj{font-weight:600;margin:4px 0 8px}
+#v2Out .tx{white-space:pre-wrap;color:#C8C8CC;font-size:13px}

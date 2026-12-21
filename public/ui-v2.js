@@ -214,6 +214,7 @@
       setTimeout(function () { var p = document.getElementById('home-panel'); if (p && p.scrollIntoView) p.scrollIntoView({ behavior: 'smooth', block: 'start' }); }, 450);
     },
     all: function () { TD.all = !TD.all; todayHead(); },
+    outbox: function () { outbox(); },
     roster: function () { var b = navBtn('roster'); if (b) b.click(); else if (window.showView) window.showView('roster'); },
     logo: function (img) { var s = img.parentNode; if (s) { s.classList.remove('img'); img.remove(); } },
   };
@@ -259,7 +260,7 @@
     var cell = function (n, l, live) { return '<div><div class="n">' + n + '</div><div class="l">' + (live ? '<span class="live"></span>' : '') + l + '</div></div>'; };
     var strip = '<div class="v2t-strip">'
       + cell(reps.length, 'Replies to answer')
-      + (auto ? cell(pitches + fus, 'Scheduled for ' + esc(auto.at.replace(/\s*Eastern$/i, '')), true) : cell(ready, 'Ready to approve'))
+      + (auto ? cell(pitches + fus, 'Queued to send', true) : cell(ready, 'Ready to approve'))
       + cell(Number(s.sent) || 0, 'Sent since yesterday') + '</div>';
 
     // The replies: what each wants first, "Not now" last; the top one open.
@@ -305,11 +306,12 @@
     // What goes out next (accounts that send by themselves), or what waits for an OK.
     var side = '';
     if (auto) {
-      side += '<div class="v2t-card"><div class="ch"><h2>Scheduled</h2><span class="lnk plain">Automatic</span></div><div class="sch">'
+      side += '<div class="v2t-card"><div class="ch"><h2>Scheduled</h2>' + (pitches + fus ? '<button type="button" class="lnk" onclick="v2Today.outbox()">See them</button>' : '<span class="lnk plain">Automatic</span>') + '</div><div class="sch">'
         + '<div class="when">Next send at ' + esc(auto.at) + '</div>'
         + '<div class="big">' + pl(pitches + fus, 'email', 'emails') + '</div>'
         + '<div class="kv">New pitches<b>' + pitches + '</b></div><div class="kv">Follow-ups<b>' + fus + '</b></div>'
-        + '<div class="ok">' + (pitches + fus ? 'These go out on their own, one at a time. Nothing to approve.' : 'Everything went out. Tonight’s research writes the next pitches.') + '</div></div></div>';
+        + '<div class="ok">' + (pitches + fus ? 'These go out on their own, one at a time. Nothing to approve.' : 'Everything went out. Tonight’s research writes the next pitches.') + '</div>'
+        + (pitches + fus ? '<button type="button" class="v2t-see" onclick="v2Today.outbox()">See what goes out</button>' : '') + '</div></div>';
     }
     // The athletes: the ones with something waiting first, five at a time.
     var paused = {};
@@ -348,6 +350,64 @@
     view.classList.toggle('v2-rail', false);
     if (news) news.classList.toggle('v2-news-empty', !news.querySelector('.hq-faults, .hq-todo'));
     brCollapse();
+  }
+  // ── WHAT GOES OUT NEXT (Dec 21 2026) ──────────────────────────────────────
+  // The emails queued to send, by athlete: the business, the person, new pitch
+  // or which follow-up, and the email itself one tap away. Read from each
+  // athlete's own /api/agent/home answer, the same cards the athlete page shows
+  // (up to five an athlete, the next ones in line), so nothing here can say
+  // something the send itself will not do.
+  function outbox() {
+    var d = (typeof HQ !== 'undefined' && HQ) ? HQ.data : null;
+    if (!d) return;
+    var esc = window.escHtml || function (t) { return String(t == null ? '' : t).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); };
+    var old = document.getElementById('v2Out'); if (old) old.remove();
+    var wrap = document.createElement('div'); wrap.id = 'v2Out';
+    wrap.setAttribute('role', 'dialog'); wrap.setAttribute('aria-modal', 'true'); wrap.setAttribute('aria-label', 'What goes out next');
+    var at = d.autoSend && d.autoSend.at ? d.autoSend.at : '';
+    wrap.innerHTML = '<div class="box"><div class="hd"><div><h2>What goes out next</h2><p>' + (at ? 'Sending starts at ' + esc(at) + ', one at a time. ' : '') + 'Tap one to read it.</p></div>'
+      + '<button type="button" class="x" aria-label="Close">×</button></div><div class="bd"><p class="ld">Loading…</p></div></div>';
+    document.body.appendChild(wrap);
+    var close = function () { wrap.remove(); document.removeEventListener('keydown', onKey); };
+    var onKey = function (e) { if (e.key === 'Escape') close(); };
+    document.addEventListener('keydown', onKey);
+    wrap.addEventListener('click', function (e) { if (e.target === wrap || e.target.classList.contains('x')) close(); });
+    var bd = wrap.querySelector('.bd');
+    var list = (d.athletes || []).filter(function (a) { return (Number(a.fresh) || 0) + (Number(a.followUps) || 0) + (Number(a.pending) || 0) > 0; });
+    if (!list.length) { bd.innerHTML = '<p class="ld">Nothing is queued right now.</p>'; return; }
+    var groups = {}; var done = 0;
+    var draw = function () {
+      var html = list.map(function (a) {
+        var g = groups[a.id];
+        var n = (Number(a.fresh) || 0) + (Number(a.followUps) || 0) || Number(a.pending) || 0;
+        var head = '<div class="ah"><b>' + esc(a.name) + '</b><span>' + n + ' queued' + (g && g.cards.length && g.cards.length < n ? ', next ' + g.cards.length + ' shown' : '') + '</span></div>';
+        if (!g) return '<div class="grp">' + head + '<p class="ld">Loading…</p></div>';
+        if (g.err) return '<div class="grp">' + head + '<p class="ld">Could not load these. Open the athlete to see them.</p></div>';
+        if (!g.cards.length) return '<div class="grp">' + head + '<p class="ld">None ready to show yet.</p></div>';
+        return '<div class="grp">' + head + g.cards.map(function (c, i) {
+          var kind = c.followUp ? 'Follow-up ' + c.followUp.n + ' of ' + c.followUp.of : (c.channel === 'email' ? 'New pitch' : c.channel === 'dm' ? 'Instagram DM' : c.channel === 'call' ? 'Call' : 'New pitch');
+          var body = c.bodyText || (c.body || []).join('\n\n') || c.dmText || '';
+          return '<details class="em"><summary><span class="bz">' + esc(c.business || 'A business') + '</span>'
+            + '<span class="who">' + esc([c.contact, c.role].filter(Boolean).join(', ')) + '</span>'
+            + '<span class="kd' + (c.followUp ? ' fu' : '') + '">' + esc(kind) + '</span></summary>'
+            + '<div class="msg">' + (c.to ? '<div class="to">To ' + esc(c.to) + '</div>' : '') + (c.subject ? '<div class="sj">' + esc(c.subject) + '</div>' : '')
+            + '<div class="tx">' + esc(body) + '</div></div></details>';
+        }).join('') + '</div>';
+      }).join('');
+      bd.innerHTML = html;
+    };
+    draw();
+    var i = 0;
+    var next = function () {
+      if (i >= list.length) return;
+      var a = list[i++];
+      fetch('/api/agent/home?athlete=' + encodeURIComponent(a.id), { credentials: 'same-origin' })
+        .then(function (r) { return r.ok ? r.json() : Promise.reject(new Error('http ' + r.status)); })
+        .then(function (x) { groups[a.id] = { cards: (x.cards || []).filter(function (c) { return !c.blocked; }) }; })
+        .catch(function () { groups[a.id] = { cards: [], err: true }; })
+        .then(function () { done++; if (document.body.contains(wrap)) draw(); next(); });
+    };
+    next(); next(); next();
   }
   // Pitch a brand folds to one line until it is wanted.
   function brCollapse() {

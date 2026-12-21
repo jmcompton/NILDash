@@ -195,7 +195,8 @@ const ok = (n, c, g) => { N++; if (c) console.log('  PASS  ' + n); else { F++; c
   ok('the page loads it', /<script src="\/work-as\.js"><\/script>/.test(IX));
   ok('nothing is drawn for anyone the server refuses', /return r\.ok \? r\.json\(\) : null/.test(UI) && /if \(!d\) return;/.test(UI));
   ok('names and emails are written as text, never as HTML', !/innerHTML/.test(UI));
-  ok('the bar says whose account and which mailbox, with a way back', /You are working in /.test(UI) && /Emails you approve send from /.test(UI) && /Back to my account/.test(UI));
+  ok('the sidebar card says whose account and which mailbox, with a way back', /'Working in'/.test(UI) && /'Sends from ' \+ cur\.mailbox/.test(UI) && /'My account'/.test(UI) && /work-as\/stop/.test(UI));
+  ok('no bar across the top pushes the page down', !/document\.body\.style\.paddingTop/.test(UI) && !/position:fixed;top:0;left:0;right:0/.test(UI));
 
   // Dec 8 2026: the founder, working in a client's account, got "Forbidden" on every admin page.
   { const SRV = fs.readFileSync(REPO + 'server/index.js', 'utf8'); const lines = SRV.split('\n'); let cur = null; const bad = [];

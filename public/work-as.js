@@ -3,8 +3,8 @@
 // For the admin account only. A "Client accounts" button in the sidebar lists
 // every agent with what matters before opening one (mailbox connected,
 // athletes, pitches waiting), and Open puts him inside that agent's account.
-// While he is in one, a bar across the top says whose account it is and which
-// mailbox the emails send from, with one click back to his own.
+// While he is in one, a card at the foot of the sidebar says whose account it
+// is and which mailbox the emails send from, with one click back to his own.
 //
 // Everyone else: the one request below answers 403 and nothing is drawn.
 (function () {
@@ -22,48 +22,55 @@
       .then(function (r) { return r.json().then(function (d) { return { ok: r.ok, d: d || {} }; }); });
   }
 
+  // Dec 21 2026: the lime bar across the top is gone (it pushed the page down
+  // and hid the greeting on iPad). One quiet card at the foot of the sidebar
+  // holds everything that is his alone: whose account he is in, which mailbox
+  // sends, Switch / Back, his CRM and the follow-ups waiting on him.
+  function card() {
+    var c = document.getElementById('waCard');
+    if (c) return c;
+    var anchor = document.getElementById('theme-toggle-btn');
+    if (!anchor || !anchor.parentNode) return null;
+    c = el('div', 'grid-column:1 / -1;margin:0 0 10px;padding:12px;border:1px solid #232327;border-radius:10px;background:#111112;font:400 12px/1.45 Inter,system-ui,sans-serif;color:#A0A0A6');
+    c.id = 'waCard';
+    anchor.parentNode.insertBefore(c, anchor.parentNode.firstChild);
+    return c;
+  }
+  var LINK = 'background:none;border:0;padding:0;color:#A0A0A6;font:500 12px Inter,system-ui,sans-serif;cursor:pointer;text-decoration:none';
   function bar(cur) {
-    if (document.getElementById('waBar')) return;
-    var b = el('div', 'position:fixed;top:0;left:0;right:0;z-index:9000;background:#C8F135;color:#0A0A08;font:600 13px Inter,system-ui,sans-serif;'
-      + 'padding:calc(8px + env(safe-area-inset-top)) 16px 8px;display:flex;gap:12px;align-items:center;justify-content:center;flex-wrap:wrap');
-    b.id = 'waBar';
-    b.appendChild(el('span', '', 'You are working in ' + cur.name + "'s account. "
-      + (cur.mailbox ? 'Emails you approve send from ' + cur.mailbox + '.' : 'No mailbox is connected yet, so nothing can send.')));
-    var btn = 'padding:5px 12px;border-radius:999px;border:1px solid #0A0A08;background:transparent;color:#0A0A08;font:600 12px Inter,system-ui,sans-serif;cursor:pointer';
-    var sw = el('button', btn, 'Switch client'); sw.type = 'button'; sw.onclick = openList;
-    var back = el('button', btn + ';background:#0A0A08;color:#C8F135', 'Back to my account'); back.type = 'button';
+    var c = card(); if (!c || document.getElementById('waBar')) return;
+    var who = el('div', ''); who.id = 'waBar';
+    who.appendChild(el('div', 'font-size:11.5px;color:#6E6E75', 'Working in'));
+    who.appendChild(el('div', 'font-size:13px;font-weight:600;color:#EDEDEF;overflow:hidden;text-overflow:ellipsis;white-space:nowrap', cur.name));
+    var mb = el('div', 'margin-top:1px;overflow-wrap:anywhere;color:' + (cur.mailbox ? '#6E6E75' : '#FCA5A5'),
+      cur.mailbox ? 'Sends from ' + cur.mailbox : 'No mailbox connected, so nothing can send.');
+    who.appendChild(mb);
+    var row = el('div', 'display:flex;gap:6px;margin-top:10px');
+    var btn = 'flex:1;min-height:30px;padding:0 8px;border-radius:6px;border:1px solid #2A2A2E;background:transparent;color:#EDEDEF;font:500 12px Inter,system-ui,sans-serif;cursor:pointer';
+    var sw = el('button', btn, 'Switch'); sw.type = 'button'; sw.onclick = openList;
+    var back = el('button', btn + ';background:#F2F2F3;border-color:#F2F2F3;color:#0A0A0B;font-weight:600', 'My account'); back.type = 'button';
     back.onclick = function () {
       back.disabled = true; back.textContent = 'Going back...';
-      post('/api/admin/work-as/stop').then(function () { window.location.href = '/app'; }).catch(function () { back.disabled = false; back.textContent = 'Back to my account'; });
+      post('/api/admin/work-as/stop').then(function () { window.location.href = '/app'; }).catch(function () { back.disabled = false; back.textContent = 'My account'; });
     };
-    b.appendChild(sw); b.appendChild(back);
-    document.body.appendChild(b);
-    // The bar sits over the page: push the page down by its height.
-    var h = b.offsetHeight || 36;
-    document.body.style.paddingTop = h + 'px';
-    var sb = document.querySelector('.sidebar'); if (sb) sb.style.top = h + 'px';
-    var tb = document.querySelector('.topbar'); if (tb) tb.style.top = h + 'px';
+    row.appendChild(sw); row.appendChild(back); who.appendChild(row);
+    c.insertBefore(who, c.firstChild);
+    var links = document.getElementById('waLinks'); if (links) links.style.marginTop = '10px';
   }
 
   function sidebarButton() {
-    if (document.getElementById('waOpen')) return;
-    var anchor = document.getElementById('theme-toggle-btn');
-    if (!anchor || !anchor.parentNode) return;
-    var b = el('button', 'width:100%;padding:10px 16px;margin-bottom:8px;background:transparent;border:1px solid var(--border);border-radius:var(--r-sm);'
-      + 'color:var(--text);font-size:12px;font-weight:600;cursor:pointer;font-family:inherit', 'Client accounts');
-    b.id = 'waOpen'; b.type = 'button'; b.onclick = openList;
-    anchor.parentNode.insertBefore(b, anchor);
+    var c = card(); if (!c || document.getElementById('waLinks')) return;
+    var links = el('div', 'display:flex;flex-wrap:wrap;gap:4px 12px;padding-top:10px;border-top:1px solid #1F1F22'); links.id = 'waLinks';
+    if (!document.getElementById('waBar')) { links.style.paddingTop = '0'; links.style.borderTop = '0'; }
+    var o = el('button', LINK, 'Client accounts'); o.id = 'waOpen'; o.type = 'button'; o.onclick = openList;
     // His own pipeline and follow-ups (server/pages/crm.html).
-    var c = el('a', 'display:block;box-sizing:border-box;width:100%;padding:10px 16px;margin-bottom:8px;background:transparent;border:1px solid var(--border);border-radius:var(--r-sm);'
-      + 'color:var(--text);font-size:12px;font-weight:600;text-align:center;text-decoration:none;font-family:inherit', 'My CRM');
-    c.id = 'waCrm'; c.href = '/admin/crm';
-    anchor.parentNode.insertBefore(c, anchor);
+    var crm = el('a', LINK, 'My CRM'); crm.id = 'waCrm'; crm.href = '/admin/crm';
     // Follow-ups wait for him before they go anywhere (services/founderReview).
-    var f = el('a', c.style.cssText, 'Follow-ups to approve');
-    f.id = 'waFu'; f.href = '/admin/follow-ups';
-    anchor.parentNode.insertBefore(f, anchor);
+    var f = el('a', LINK, 'Follow-ups'); f.id = 'waFu'; f.href = '/admin/follow-ups';
+    links.appendChild(o); links.appendChild(crm); links.appendChild(f);
+    c.appendChild(links);
     fetch('/api/admin/follow-ups', { credentials: 'include' }).then(function (r) { return r.ok ? r.json() : null; }).then(function (d) {
-      if (d && d.count) { f.textContent = 'Follow-ups to approve (' + d.count + ')'; f.style.borderColor = '#C8F135'; f.style.color = '#C8F135'; }
+      if (d && d.count) { f.textContent = 'Follow-ups (' + d.count + ')'; f.style.color = '#EDEDEF'; }
     }).catch(function () {});
   }
 
@@ -184,8 +191,8 @@
     fetch('/api/admin/clients', { credentials: 'include' }).then(function (r) { return r.ok ? r.json() : null; }).then(function (d) {
       if (!d) return;                      // not the admin: nothing is drawn
       S.data = d;
-      sidebarButton();
       if (d.workingAs) bar(d.workingAs);
+      sidebarButton();
     }).catch(function () { S.asked = false; });
   }
 
