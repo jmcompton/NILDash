@@ -155,6 +155,13 @@ async function main() {
   ok('  and the preview shows the SERVER\'s version, not the textarea',
     /Echo the SERVER's normalised values back/.test(html2), null);
 
+  // Dec 21 2026 audit: a template signature's slots never reach a pitch.
+  {
+    const S = require(REPO + 'server/services/signature');
+    const t = S.signatureOf({ signature_text: 'Autumn Seldon\n[Full Name]\n[Job Title]\nMET Agency\n[Phone Number]\nmetagency.com [link]' }).text;
+    ok('a signature pasted from a template loses its slots, never the agent\'s own lines', t === 'Autumn Seldon\nMET Agency\nmetagency.com', t);
+    ok('  a signature with no slots is unchanged', S.signatureOf({ signature_text: 'Jo Reyes\nApex Sports\n(555) 010-0100' }).text === 'Jo Reyes\nApex Sports\n(555) 010-0100');
+  }
   OUT.push(''); OUT.push('failures: ' + F);
   console.log(OUT.join('\n'));
   await P.end();

@@ -37,10 +37,21 @@ function validSchedulingUrl(v) {
 // re-escaping on every save doubles the entities.
 const MAX_SIGNATURE_CHARS = 600;
 function cleanSignatureText(v) {
+  // A LINE THAT IS STILL A TEMPLATE SLOT IS DROPPED (Dec 21 2026 audit). A
+  // signature pasted from a template ("[Full Name]", "[Job Title]", "[Phone
+  // Number]") went at the bottom of every pitch it signed: the drafts' own
+  // placeholder check runs before the signature is added (services/placeholders).
+  // The slot itself is taken out; a line with nothing else on it goes.
+  let slots = null;
+  try { slots = require('./placeholders').find; } catch (_) { slots = null; }
+  const unslot = (l) => { if (!slots) return l; let x = l; for (const m of slots(l)) x = x.split(m).join(''); return x === l ? l : x.replace(/\s{2,}/g, ' ').replace(/\s+([,.;:])/g, '$1').trim(); };
   return String(v == null ? '' : v)
     .replace(/\r\n/g, '\n')
+    .split('\n').map((l) => l.replace(/[ \t]+$/, ''))
+    .map((l) => { const u = unslot(l); return u === l ? l : (/[A-Za-z0-9]{2,}/.test(u.replace(/^[\s|,.:;-]+|[\s|,.:;-]+$/g, '')) ? u.replace(/^[\s|,.:;-]+|[\s|,.:;-]+$/g, '') : null); })
+    .filter((l) => l !== null)
+    .join('\n')
     .replace(/\n{3,}/g, '\n\n')
-    .split('\n').map((l) => l.replace(/[ \t]+$/, '')).join('\n')
     .trim()
     .slice(0, MAX_SIGNATURE_CHARS);
 }

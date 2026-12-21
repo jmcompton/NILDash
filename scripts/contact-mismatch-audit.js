@@ -38,6 +38,22 @@ function htmlToText(html) {
     .replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'").trim();
 }
 
+// THE PERSON'S OWN SHORT ADDRESS (Dec 21 2026). rob@ for Robert Simon, ck@
+// for Christian Kinkela, toh@ for Thomas Oh, sl@ for Scott Lewandowski: the
+// named person's mailbox, written short. They were counted as "generic
+// inbox", so the audit reported twelve pitches to general inboxes that each
+// went to the person greeted. A role word (info, hello, sales) is never this.
+function shortFormOf(email, name) {
+  const local = String(email || '').toLowerCase().split('@')[0];
+  const w = String(name || '').toLowerCase().replace(/[^a-z\s'-]/g, ' ').split(/\s+/).map((x) => x.replace(/['-]/g, '')).filter((x) => x.length >= 2 && !/^(jr|sr|ii|iii|iv)$/.test(x));
+  if (!/^[a-z]{2,8}$/.test(local) || w.length < 2) return false;
+  if (/^(info|hello|hi|contact|sales|team|office|admin|support|help|mail|orders|marketing|events|press|media|hr|jobs|careers|billing|accounts|shop|store|service)$/.test(local)) return false;
+  const [f, l] = [w[0], w[w.length - 1]];
+  const initials = w.map((x) => x[0]).join('');
+  return local === initials || local === f[0] + l[0] || local === f[0] + l || local === f + l[0]
+    || (local.length >= 3 && f.startsWith(local)) || (local.length >= 3 && local.length <= 4 && local === f[0] + l.slice(0, local.length - 1));
+}
+
 async function main() {
   await new Promise((r) => setTimeout(r, INIT_WAIT_MS));
   const P = store.pool;
@@ -53,7 +69,7 @@ async function main() {
      WHERE q.contact_name IS NOT NULL AND COALESCE(l.sent_to_email, q.email) IS NOT NULL
        AND (q.state IN ('queued', 'sending') OR l.sent_at > NOW() - INTERVAL '30 days')
      ORDER BY u.name, q.created_at DESC`)).rows;
-  const bad = rows.map((r) => ({ ...r, kind: Q.addressKind(r.email, r.contact_name, r.brand_name) })).filter((r) => r.kind !== 'theirs');
+  const bad = rows.map((r) => ({ ...r, kind: shortFormOf(r.email, r.contact_name) ? 'theirs' : Q.addressKind(r.email, r.contact_name, r.brand_name) })).filter((r) => r.kind !== 'theirs');
   const onScreenAll = bad.filter((r) => r.state === 'queued' && !r.sent_at && !r.approved_at && r.log_status === 'draft');
   const going = bad.filter((r) => r.approved_at && !r.sent_at && !r.cadence_stopped_at);
   const sent = bad.filter((r) => r.sent_at);
