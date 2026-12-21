@@ -4341,6 +4341,12 @@ function inactiveSkip(agent, now) {
   // their pitches every morning never needs to sign in, and is filled nightly
   // like anyone who does; otherwise the 9:00 send would find a week-old queue.
   if (agent && agent.auto_send_on === true && require('../services/autoSend').ON()) return null;
+  // WE RUN THIS ACCOUNT (Dec 21 2026). A done-for-you client never signs in:
+  // NILDash sends for them (the auto-send pilot) or JohnMark works inside the
+  // account (managed). Zane Hampton's account was skipped as "dormant, last
+  // login 16 days ago" two nights running and would never have been filled
+  // again. An account we run is never dormant, whatever the switches say.
+  if (agent && agent.never_dormant === true) return null;
   const ref = now ? new Date(now) : new Date();
   const last = agent && agent.last_login ? new Date(agent.last_login) : null;
   if (last && !isNaN(last.getTime())) {
@@ -4361,7 +4367,7 @@ const UNWORKED_DAYS = parseInt(process.env.OUTREACH_QUEUE_UNWORKED_DAYS, 10) || 
 const UNWORKED_MIN_WAITING = parseInt(process.env.OUTREACH_QUEUE_UNWORKED_MIN_WAITING, 10) || 5;
 async function unworkedSkip(pool, agent) {
   if (process.env.OUTREACH_QUEUE_UNWORKED === '0') return null;
-  if (!agent || (agent.auto_send_on === true && require('../services/autoSend').ON())) return null;
+  if (!agent || agent.never_dormant === true || (agent.auto_send_on === true && require('../services/autoSend').ON())) return null;
   const r = (await pool.query(
     `SELECT (SELECT created_at FROM users WHERE id = $1) AS created_at,
             (SELECT MAX(GREATEST(COALESCE(approved_at, 'epoch'), COALESCE(sent_at, 'epoch'))) FROM outreach_logs WHERE agent_id = $1) AS last_log,
@@ -4448,6 +4454,12 @@ async function runAgents(opts = {}) {
     await require('../services/autoSend').ensureTables(pool);
     autoOn = new Set((await pool.query(`SELECT id FROM users WHERE auto_send_on = TRUE`)).rows.map((r) => String(r.id)));
   } catch (e) { console.error('[queue] auto-send flags not read (' + e.message + '); filling without them'); }
+  // The accounts we run: the auto-send pilot and managed (done-for-you) clients.
+  let weRun = new Set();
+  try {
+    await require('../services/managedClients').ensureColumns(pool);
+    weRun = new Set((await pool.query(`SELECT id FROM users WHERE auto_send_pilot = TRUE OR managed_since IS NOT NULL`)).rows.map((r) => String(r.id)));
+  } catch (e) { console.error('[queue] managed/pilot flags not read (' + e.message + '); filling without them'); }
   const agents = opts.agentId
     // signature_text / scheduling_url travel with the agent so fillAgent can read
     // them once rather than querying per business.
@@ -4461,7 +4473,7 @@ async function runAgents(opts = {}) {
         -- spent before the done-for-you accounts were reached (Zane: 0 of 50).
         -- The accounts we run for the client go first, then paying, then free.
         ORDER BY (managed_since IS NOT NULL) DESC, COALESCE(comped, FALSE) ASC, created_at ASC`)).rows;
-  for (const a of agents) a.auto_send_on = autoOn.has(String(a.id));
+  for (const a of agents) { a.auto_send_on = autoOn.has(String(a.id)); a.never_dormant = weRun.has(String(a.id)); }
   let filled = 0, spent = 0, skipped = 0;
   // Shared by every agent and athlete tonight: a market refreshed from Places
   // mid-run is refreshed once, and the run's allowance of refreshes holds.

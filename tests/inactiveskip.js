@@ -44,6 +44,13 @@ async function main() {
   const now = new Date('2026-09-15T08:00:00Z');
   ok('14 days is the line', Job.INACTIVE_AFTER_DAYS === 14, Job.INACTIVE_AFTER_DAYS);
   ok('a login 3 days ago is not skipped', Job.inactiveSkip({ last_login: new Date(now - 3 * DAY) }, now) === null);
+  // Dec 21 2026: a done-for-you client's account was skipped as dormant two nights running.
+  ok('an account we run is never dormant, even 60 days from its last login', Job.inactiveSkip({ last_login: new Date(now - 60 * DAY), never_dormant: true }, now) === null);
+  ok('  or if it never signed in at all', Job.inactiveSkip({ last_login: null, never_dormant: true }, now) === null);
+  ok('  the same account without the flag is still dormant', /last login 60 days ago/.test(Job.inactiveSkip({ last_login: new Date(now - 60 * DAY) }, now) || ''));
+  { const src = require('fs').readFileSync(require('path').join(__dirname, '..', 'server', 'jobs', 'outreachQueue.js'), 'utf8');
+    ok('  the night marks pilot and managed accounts as ours', /auto_send_pilot = TRUE OR managed_since IS NOT NULL/.test(src) && /a\.never_dormant = weRun\.has/.test(src));
+    ok('  and the no-activity rule skips them too', /if \(!agent \|\| agent\.never_dormant === true \|\|/.test(src)); }
   ok('a login exactly 14 days ago is not skipped', Job.inactiveSkip({ last_login: new Date(now - 14 * DAY) }, now) === null);
   const why15 = Job.inactiveSkip({ last_login: new Date(now - 15 * DAY) }, now);
   ok('a login 15 days ago is dormant, with the count and the date', /^last login 15 days ago \(2026-08-31\)/.test(why15), why15);
