@@ -25,7 +25,7 @@
   function bar(cur) {
     if (document.getElementById('waBar')) return;
     var b = el('div', 'position:fixed;top:0;left:0;right:0;z-index:9000;background:#C8F135;color:#0A0A08;font:600 13px Inter,system-ui,sans-serif;'
-      + 'padding:8px 16px;display:flex;gap:12px;align-items:center;justify-content:center;flex-wrap:wrap');
+      + 'padding:calc(8px + env(safe-area-inset-top)) 16px 8px;display:flex;gap:12px;align-items:center;justify-content:center;flex-wrap:wrap');
     b.id = 'waBar';
     b.appendChild(el('span', '', 'You are working in ' + cur.name + "'s account. "
       + (cur.mailbox ? 'Emails you approve send from ' + cur.mailbox + '.' : 'No mailbox is connected yet, so nothing can send.')));

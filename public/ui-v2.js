@@ -190,51 +190,123 @@
   }
 
 
-  // ── TODAY: a greeting and four numbers above the cards ───────────────────
-  // Every number comes from the same /api/agent/home answer the cards do
-  // (HQ.data), so the strip and the page can never disagree.
+  // ── TODAY: one sentence, one button, only the athletes who need the agent ──
+  // Dec 21 2026: the page said the same thing three times (four number boxes, a
+  // 30-day banner, a count on each of twelve athlete chips) and contradicted
+  // itself ("Nothing needs your OK" over an Approve button). Now: what needs the
+  // agent in one sentence, the one button for it, one quiet line for what goes
+  // out by itself, and a short list of the athletes with something waiting.
+  // Every number still comes from the one /api/agent/home answer (HQ.data).
+  var TD = { all: false, open: false };
+  window.v2Today = {
+    replies: function () { var b = navBtn('email-inbox'); if (b) b.click(); else if (window.showView) window.showView('email-inbox'); },
+    pick: function (id) {
+      // On an account that sends by itself, an athlete with replies opens their replies.
+      var d = (typeof HQ !== 'undefined' && HQ) ? HQ.data : null;
+      if (d && d.autoSend && d.autoSend.on && (d.replies || []).some(function (r) { return r.athleteId === id; }) && window.v2Inbox) {
+        window.v2Inbox.athlete(id); window.v2Today.replies(); return;
+      }
+      TD.open = true; if (typeof hqLoad === 'function') hqLoad(id); setTimeout(function () { var p = document.getElementById('home-panel'); if (p && p.scrollIntoView) p.scrollIntoView({ behavior: 'smooth', block: 'start' }); }, 450); },
+    all: function () { TD.all = !TD.all; todayHead(); },
+  };
   function todayHead() {
     var view = document.getElementById('view-home');
     var d = (typeof HQ !== 'undefined' && HQ) ? HQ.data : null;
     if (!view || !d || !built) return;
+    view.classList.add('v2-clean');
     var el = document.getElementById('v2TodayHead');
     if (!el) { el = document.createElement('div'); el.id = 'v2TodayHead'; view.insertBefore(el, view.firstChild); }
-    var s = d.sinceYesterday || {};
-    var ready = (d.athletes || []).reduce(function (n, a) { return n + (Number(a.pending) || 0); }, 0);
-    var withWork = (d.athletes || []).filter(function (a) { return Number(a.pending) > 0; }).length;
-    var reps = (d.replies || []).length;
+    var esc = window.escHtml || function (t) { return String(t == null ? '' : t).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); };
+    var pl = function (n, one, many) { return n + ' ' + (n === 1 ? one : many); };
+    var list = d.athletes || [];
+    var auto = d.autoSend && d.autoSend.on ? d.autoSend : null;
+    var hasSplit = list.some(function (a) { return a.followUps != null; });
+    var ready = list.reduce(function (n, a) { return n + (Number(a.pending) || 0); }, 0);
+    var fus = hasSplit ? list.reduce(function (n, a) { return n + (Number(a.followUps) || 0); }, 0) : (Number((d.sinceYesterday || {}).followUpsReady) || 0);
+    var pitches = hasSplit ? list.reduce(function (n, a) { return n + (Number(a.fresh) || 0); }, 0) : Math.max(0, ready - fus);
+    var reps = d.replies || [];
+    var byAth = {};
+    reps.forEach(function (r) { if (r.athleteId) byAth[r.athleteId] = (byAth[r.athleteId] || 0) + 1; });
     var h = new Date().getHours();
     var hello = h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening';
     var _me = (typeof currentUser !== 'undefined' && currentUser) ? ((currentUser.member && currentUser.member.name) || currentUser.displayName || currentUser.name) : '';
     var who = _me ? String(_me).split(/\s+/)[0] : '';
-    var esc = window.escHtml || function (t) { return String(t); };
-    var date = new Date().toLocaleDateString([], { weekday: 'long', month: 'long', day: 'numeric' });
-    var lede = ready ? ready + ' pitch' + (ready === 1 ? ' is' : 'es are') + ' ready across ' + withWork + ' athlete' + (withWork === 1 ? '' : 's') + '.'
-      : 'Nothing to approve right now. Tonight’s research fills this page by morning.';
-    // SENDING ON ITS OWN (services/autoSend, Dec 14 2026): nothing here waits
-    // on an approval, so the page says when it goes instead.
-    var auto = d.autoSend && d.autoSend.on ? d.autoSend : null;
-    var hasSplit = (d.athletes || []).some(function (a) { return a.followUps != null; });
-    var fus = hasSplit ? (d.athletes || []).reduce(function (n, a) { return n + (Number(a.followUps) || 0); }, 0) : (Number(s.followUpsReady) || 0);
-    var pitches = hasSplit ? (d.athletes || []).reduce(function (n, a) { return n + (Number(a.fresh) || 0); }, 0) : Math.max(0, ready - fus);
+
+    // The sentence: only what needs the agent.
+    var line;
+    if (reps.length && (auto || !ready)) line = '<b>' + pl(reps.length, 'business wrote back.', 'businesses wrote back.') + '</b> ' + (reps.length === 1 ? 'It is' : 'They are') + ' the only thing that needs you today.';
+    else if (reps.length) line = '<b>' + pl(reps.length, 'business wrote back', 'businesses wrote back') + '</b> and ' + pl(ready, 'pitch is', 'pitches are') + ' ready for your OK.';
+    else if (!auto && ready) line = '<b>' + pl(ready, 'pitch is', 'pitches are') + ' ready for your OK.</b>';
+    else line = 'Nothing needs you right now.';
+    // The one button. On an account that approves by hand, the approve bar at
+    // the bottom is the green button, so "Answer replies" steps back to plain.
+    var btn = reps.length ? '<button type="button" class="v2-tbtn' + (!auto && ready ? ' quiet' : '') + '" onclick="v2Inbox.athlete(null);v2Today.replies()">Answer replies</button>' : '';
+    // What goes out by itself, said once, quietly.
+    var queued = pitches + fus;
+    var quiet = '';
     if (auto) {
-      lede = (pitches || fus)
-        ? pitches + ' new pitch' + (pitches === 1 ? '' : 'es') + ' and ' + fus + ' follow-up' + (fus === 1 ? '' : 's') + ' go out automatically at ' + auto.at + ', one at a time. Nothing needs your OK.'
-        : 'Everything went out. Tonight’s research writes tomorrow’s pitches.';
+      quiet = queued
+        ? pl(queued, 'email is', 'emails are') + ' queued' + (pitches && fus ? ' (' + pl(pitches, 'new pitch', 'new pitches') + ', ' + pl(fus, 'follow-up', 'follow-ups') + ')' : '') + '. They go out on their own at ' + esc(auto.at) + '. Nothing to approve.'
+        : 'Everything went out. Tonight’s research writes the next pitches.';
     }
-    var stat = function (label, n, note, hi) {
-      return '<div class="v2-stat"><div class="l">' + label + '</div><div class="n' + (hi ? ' hi' : '') + '">' + n + '</div><div class="s">' + note + '</div></div>';
+
+    // The athletes: only the ones with something waiting. The rest are one line.
+    var paused = {};
+    (d.paused || []).forEach(function (p) { paused[p.athleteId] = 1; });
+    var count = function (a) { return (paused[a.id] ? 1 : 0) + (auto ? (byAth[a.id] || 0) : (Number(a.pending) || 0) + (byAth[a.id] || 0)); };
+    var note = function (a) {
+      var bits = [];
+      if (paused[a.id]) bits.push('Paused. Open to resume');
+      if (byAth[a.id]) bits.push(pl(byAth[a.id], 'reply', 'replies'));
+      if (!auto && Number(a.pending)) bits.push(pl(Number(a.pending), 'pitch to approve', 'pitches to approve'));
+      if (auto && TD.all) { var q = (Number(a.fresh) || 0) + (Number(a.followUps) || 0); if (q) bits.push(q + ' queued'); }
+      return bits.join(' · ') || 'Nothing waiting';
     };
+    var busy = list.filter(function (a) { return count(a) > 0; }).sort(function (x, y) { return count(y) - count(x); });
+    var shown = TD.all ? list : busy;
+    var initials = function (n) { return String(n || '?').split(/\s+/).filter(Boolean).slice(0, 2).map(function (w) { return w[0]; }).join('').toUpperCase(); };
+    var sel = TD.open || !auto ? d.selected : null;
+    var rows = shown.map(function (a) {
+      return '<button type="button" class="v2-arow' + (a.id === sel ? ' sel' : '') + '" onclick="v2Today.pick(\'' + esc(a.id) + '\')">'
+        + '<span class="av">' + esc(initials(a.name)) + '</span>'
+        + '<span class="nm">' + esc(a.name) + '<span>' + esc(note(a)) + '</span></span><span class="chev" aria-hidden="true">›</span></button>';
+    }).join('');
+    var rest = list.length - busy.length;
+    var more = TD.all
+      ? '<button type="button" class="v2-amore" onclick="v2Today.all()">Show only athletes with something waiting</button>'
+      : (rest > 0 ? '<button type="button" class="v2-amore" onclick="v2Today.all()">' + (busy.length ? pl(rest, 'other athlete has', 'other athletes have') + ' nothing waiting. Show all ' + list.length : 'Show all ' + pl(list.length, 'athlete', 'athletes')) + '</button>' : '');
+    var title = auto ? 'Replies by athlete' : 'Waiting on you';
+    var athBlock = list.length && (shown.length || more)
+      ? '<div class="v2-tath"><div class="v2-tath-h">' + (shown.length ? title : 'Your athletes') + '</div><div class="v2-alist">' + rows + more + '</div></div>'
+      : '';
+
+    el.innerHTML = '<div class="v2-today-h"><h1>' + hello + (who ? ', ' + esc(who) : '') + '</h1><p>' + line + '</p></div>'
+      + btn
+      + (quiet ? '<p class="v2-tquiet"><span class="dot" aria-hidden="true"></span>' + quiet + '</p>' : '')
+      + athBlock;
+
+    // On an account that sends by itself there is nothing to approve: no bar,
+    // and an athlete's own page opens only when the agent taps them.
+    view.classList.toggle('v2-auto', !!auto);
+    view.classList.toggle('v2-closed', !!auto && !TD.open);
+    var bar = document.getElementById('home-bar'); if (bar && auto) bar.hidden = true;
     var news = document.getElementById('home-news');
-    view.classList.toggle('v2-rail', !!(news && news.querySelector('.hq-replies, .hq-todo, .hq-faults')));
-    el.innerHTML = '<div class="v2-today-h"><h1>' + hello + (who ? ', ' + esc(who) : '') + '</h1><p>' + date + '. ' + lede + '</p></div>'
-      + '<div class="v2-stats">'
-      + (auto ? stat('New pitches', pitches, 'Send automatically at ' + auto.at, pitches > 0)
-             : stat('Ready to approve', ready, withWork ? 'Across ' + withWork + ' athlete' + (withWork === 1 ? '' : 's') : 'All caught up', ready > 0))
-      + stat('Replies waiting', reps, reps ? 'Answer these first' : 'None waiting', false)
-      + stat('Follow-ups ready', fus, auto ? 'Send automatically after the pitches' : 'Go out when you approve', false)
-      + stat('Sent since yesterday', Number(s.sent) || 0, (Number(s.signed) ? s.signed + ' deal' + (s.signed === 1 ? '' : 's') + ' signed' : 'From your inbox'), false)
-      + '</div>';
+    view.classList.toggle('v2-rail', false);
+    if (news) news.classList.toggle('v2-news-empty', !news.querySelector('.hq-faults, .hq-todo'));
+    brCollapse();
+  }
+  // Pitch a brand folds to one line until it is wanted.
+  function brCollapse() {
+    var card = document.getElementById('br-card');
+    if (!card || card.__v2) return;
+    card.__v2 = true;
+    card.classList.add('v2-br', 'shut');
+    var head = card.firstElementChild;
+    if (!head) return;
+    var t = document.createElement('button');
+    t.type = 'button'; t.className = 'v2-br-open'; t.textContent = 'Pitch a brand you saw';
+    t.onclick = function () { card.classList.remove('shut'); var i = document.getElementById('br-brand'); if (i) i.focus(); };
+    card.insertBefore(t, card.firstChild);
   }
   function installToday() {
     if (typeof window.hqRender !== 'function' || window.hqRender.__v2) return;
@@ -279,6 +351,7 @@
   window.v2Inbox = {
     pick: function (id) { IB.sel = id; ibRender(); },
     filter: function (f) { IB.filter = f; IB.sel = null; ibRender(); },
+    athlete: function (id) { IB.ath = id || null; IB.sel = null; IB.mode = 'replies'; ibRender(); },
     mode: function (m) { IB.mode = m; ibRender(); },
     handled: function (btn, id) { try { hqReplyHandled(btn, id); } catch (e) {} ibAfter(); },
     no: function (btn, card) { try { hqReplyNo(btn, card); } catch (e) {} ibAfter(); },
@@ -306,6 +379,9 @@
     if (IB.error) { box.innerHTML = modeTabs + head + '<div class="v2-ib-empty">' + ibEsc(IB.error) + '</div>'; return; }
     var all = IB.items || [];
     var list = IB.filter === 'needs' ? all.filter(function (i) { return i.needsReply; }) : all;
+    // Opened from an athlete on Today: only that athlete's replies, with a way back to all.
+    var athName = '';
+    if (IB.ath) { var _ofA = list.filter(function (i) { return i.athleteId === IB.ath; }); if (_ofA.length) { athName = _ofA[0].athlete || ''; list = _ofA; } else IB.ath = null; }
     var waiting = all.filter(function (i) { return i.needsReply; }).length;
     if (!all.length) {
       box.innerHTML = modeTabs + head + '<div class="v2-ib-empty"><b>No replies yet.</b><br>When a business answers a pitch, it shows up here with the pitch it answered.</div>';
@@ -342,7 +418,8 @@
       + '<div class="v2-ib">'
       + '<div class="v2-ib-list"><div class="v2-ib-filter">'
       + '<button type="button" aria-pressed="' + (IB.filter === 'needs') + '" onclick="v2Inbox.filter(\'needs\')">Needs reply <span>' + waiting + '</span></button>'
-      + '<button type="button" aria-pressed="' + (IB.filter === 'all') + '" onclick="v2Inbox.filter(\'all\')">All <span>' + all.length + '</span></button></div>'
+      + '<button type="button" aria-pressed="' + (IB.filter === 'all') + '" onclick="v2Inbox.filter(\'all\')">All <span>' + all.length + '</span></button>'
+      + (IB.ath ? '<button type="button" aria-pressed="true" title="Show every athlete" onclick="v2Inbox.athlete(null)">' + ibEsc(athName || 'One athlete') + ' &times;</button>' : '') + '</div>'
       + rows + '</div>'
       + '<div class="v2-ib-detail">' + (detail || '<div class="v2-ib-empty">Pick a reply on the left.</div>') + '</div>'
       + '</div>';
