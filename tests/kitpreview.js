@@ -147,7 +147,7 @@ async function main() {
         const page = await browser.newPage({ viewport: { width: 1100, height: 1400 } });
         const errors = []; page.on('pageerror', (e) => errors.push(e.message));
         await page.route('**/*', (r) => (new URL(r.request().url()).host !== `127.0.0.1:${port}` ? r.fulfill({ status: 204, body: '' }) : r.continue()));
-        await page.goto(`${base}/media-kit/${slug}`);
+        await page.goto(`${base}/media-kit/${slug}?classic=1`);   // the classic layout; the program layout is tests/kitprogram.js
         await page.waitForTimeout(900);
         const g = await page.evaluate(grab); await page.close();
         return { ...g, errors };
@@ -157,7 +157,7 @@ async function main() {
         const errors = []; page.on('pageerror', (e) => errors.push(e.message));
         const calls = []; page.on('request', (r) => { const u = new URL(r.url()); if (u.pathname.startsWith('/api/')) calls.push(u.pathname); });
         await page.route('**/*', (r) => (new URL(r.request().url()).host !== `127.0.0.1:${port}` ? r.fulfill({ status: 204, body: '' }) : r.continue()));
-        await page.goto(`${base}/media-kit/_preview?preview=1`);
+        await page.goto(`${base}/media-kit/_preview?preview=1&classic=1`);
         await page.waitForTimeout(300);
         await page.evaluate((k) => window.postMessage({ type: 'mk-preview', kit: k }, location.origin), kit);
         await page.waitForTimeout(500);

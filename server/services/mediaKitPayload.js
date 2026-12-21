@@ -171,6 +171,12 @@ async function payloadFor(pool, mk, opts = {}) {
     photo_hash_at_build: _e, year_at_build: _f, position_at_build: _g, school_at_build: _h, built_by: _i,
     track_hidden: _j, show_track_record: _k, ...pub
   } = mk;
+  // FROM THE ATHLETE'S OWN RECORD, for the kit's season and fact lines: what
+  // the agent entered or the lookup filled in. Shown as entered, with that
+  // said beside it; a kit field the agent set wins over these.
+  const recData = ath.data || {};
+  const trimTo = (v, n) => { const x = String(v == null ? '' : v).replace(/\s+/g, ' ').trim(); return x ? x.slice(0, n) : null; };
+  const fromRecord = { stats: trimTo(recData.stats, 400), year: trimTo(recData.year, 30), hometown: trimTo(recData.hometown, 80), jersey: trimTo(recData.number || recData.jersey || recData.jerseyNumber, 3) };
   delete ath.data;
   let trackRecord = null;
   try { trackRecord = await require('./trackRecord').forKit(pool, mk); }
@@ -186,6 +192,7 @@ async function payloadFor(pool, mk, opts = {}) {
     worked_with: Array.isArray(mk.worked_with) ? mk.worked_with : null,
     track_record: trackRecord,
     variant,
+    record: fromRecord,
   };
 }
 

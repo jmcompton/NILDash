@@ -109,7 +109,7 @@ async function main() {
           if (u.host !== `127.0.0.1:${port}`) return route.fulfill({ status: 204, body: '' });
           return route.continue();
         });
-        await page.goto(`${base}/media-kit/${slug}`);
+        await page.goto(`${base}/media-kit/${slug}?classic=1`);   // the classic layout; the program layout is tests/kitprogram.js
         await page.waitForTimeout(1200);
         const g = await page.evaluate(() => {
           const vis = (id) => { const e = document.getElementById(id); return !!(e && e.offsetParent !== null && getComputedStyle(e).display !== 'none'); };

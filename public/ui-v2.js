@@ -28,6 +28,7 @@
     settings: '<path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/>',
     growth: '<path d="M4 16l5-5 4 4 7-7"/><path d="M15 8h5v5"/>',
     plus: '<path d="M12 5v14M5 12h14"/>',
+    kit: '<rect x="4.5" y="3.5" width="15" height="17" rx="2"/><circle cx="12" cy="9.5" r="2.4"/><path d="M8 16.5c.6-2 2.1-3 4-3s3.4 1 4 3"/>',
     guide: '<path d="M5 4.5h9.5a3 3 0 0 1 3 3V20H8a3 3 0 0 1-3-3z"/><path d="M5 17a3 3 0 0 1 3-3h9.5M9 8.5h5"/>',
   };
   var svg = function (k) { return '<svg class="v2-ic" viewBox="0 0 24 24" aria-hidden="true">' + ICON[k] + '</svg>'; };
@@ -35,7 +36,7 @@
   // view id -> the place it lives in
   var PLACE = {
     home: 'home', command: 'home', 'shift-detail': 'home',
-    roster: 'roster', marketing: 'roster', 'add-athlete': 'roster', 'athlete-portals': 'roster',
+    roster: 'roster', marketing: 'marketing', 'add-athlete': 'roster', 'athlete-portals': 'roster',
     deals: 'deals', brands: 'deals', outreach: 'deals', programs: 'deals', rate: 'deals', negotiate: 'deals',
     pipeline: 'pipeline', 'deal-close': 'pipeline', nilgo: 'pipeline',
     calendar: 'calendar', contract: 'calendar',
@@ -46,7 +47,8 @@
   // the tab row each place shows: [view id, label]
   var TABS = {
     deals: [['deals', 'Search'], ['brands', 'Saved brands'], ['outreach', 'Outreach']],
-    roster: [['roster', 'Athletes'], ['marketing', 'Media kits'], ['add-athlete', 'Add athlete']],
+    // Media kits has its own place in the sidebar (Dec 21 2026: agents asked for it).
+    roster: [['roster', 'Athletes'], ['add-athlete', 'Add athlete']],
     calendar: [['calendar', 'Deliverables'], ['contract', 'Contracts']],
     analytics: [['analytics', 'Overview'], ['commission', 'Commission'], ['gifts', 'Gifts & reports']],
     // NIL Go and Gifts & Reports shipped after the redesign and had no place,
@@ -54,7 +56,7 @@
     pipeline: [['pipeline', 'Pipeline'], ['nilgo', 'NIL Go']],
   };
   // the sidebar, in order: [view id or 'portal', label, icon]
-  var NAV = [['home', 'Today', 'today'], ['roster', 'Roster', 'roster'], ['deals', 'Find brands', 'find'],
+  var NAV = [['home', 'Today', 'today'], ['roster', 'Roster', 'roster'], ['marketing', 'Media kits', 'kit'], ['deals', 'Find brands', 'find'],
     ['pipeline', 'Pipeline', 'pipeline'], ['calendar', 'Deliverables', 'deliv'], ['email-inbox', 'Inbox', 'inbox'],
     ['portal', 'Portal Room', 'portal'], ['analytics', 'Reports', 'reports'], ['growth', 'Growth', 'growth']];
 

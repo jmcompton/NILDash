@@ -4092,6 +4092,9 @@ tbody td{padding:11px 14px;vertical-align:middle}
           <div id="amk-athlete-status" style="font-size:12px;color:var(--muted);padding-top:18px">Select an athlete above to load or build their media kit.</div>
         </div>
 
+        <!-- Where this kit's data comes from, and how to get more (amkRenderSources) -->
+        <div id="amk-sources" style="display:none;margin-bottom:20px"></div>
+
         <!-- Builder (shown after athlete selected) -->
         <div id="amk-builder" style="display:none">
           <div style="display:grid;grid-template-columns:45% 1fr;gap:24px;align-items:start">
@@ -7718,6 +7721,66 @@ async function igInvite(id, how, btn) {
     await loadIgStatus(); renderRoster(); if (_editingAthleteId === id) renderIgConnectPanel(id);
   } catch (e) { showToast('Could not create the link: ' + e.message); }
   finally { if (btn) btn.textContent = old; }
+}
+
+// ── WHERE THIS KIT'S DATA COMES FROM (Dec 21 2026) ──────────────────────────
+// JohnMark: "we need to let the agent know where we get this data and how
+// they can get more data on the media kit through connecting the instagram."
+// One card above the builder: how much of the kit is filled in, where each
+// part comes from, and, when the athlete's Instagram is not connected, what
+// connecting it adds and the three steps to do it. Read from what the page
+// already holds (the athlete, the saved kit, the Instagram status): no call.
+function amkRenderSources(athleteId, mk) {
+  var el = document.getElementById('amk-sources');
+  if (!el) return;
+  var ath = (window.athletes || (typeof athletes !== 'undefined' ? athletes : []) || []).find(function (a) { return String(a.id) === String(athleteId); });
+  if (!ath) { el.style.display = 'none'; return; }
+  var d = ath.data || ath, k = mk || {};
+  var first = String(d.name || 'the athlete').trim().split(/\s+/)[0];
+  var ig = (typeof igStatus !== 'undefined' && igStatus[athleteId]) || { status: 'not_connected' };
+  var connected = ig.status === 'connected' && ig.display !== 'needs_new_link' && ig.display !== 'personal_account';
+  var has = function (v) { return Array.isArray(v) ? v.filter(Boolean).length > 0 : !!String(v == null ? '' : v).trim(); };
+  var typedIg = Number(String(k.instagram_followers || d.instagram || '').replace(/[^0-9.]/g, '')) > 0;
+  var rows = [
+    { t: 'Name, sport, position, school', on: has(d.name) && has(d.school), from: 'From ' + first + "'s profile on your roster.", fix: 'Fill in the profile on the Roster tab.' },
+    { t: 'Year and hometown', on: has(k.class_year || d.year) || has(k.hometown || d.hometown), from: 'From the profile, or what you type below.', fix: 'Add them below or on the profile.' },
+    { t: 'Season stats', on: has(d.stats), from: 'From the Stats box on the profile. The kit shows the newest season and says they were entered by you.', fix: 'Add stats on the profile (Look up can fill them).' },
+    { t: 'Photo', on: has(k.headshot_url) || has(k.action_shot_data), from: 'The photo you upload below.', fix: 'Upload a headshot or an action shot below.' },
+    { t: 'Follower counts', on: connected || typedIg, from: connected ? 'Pulled from ' + first + "'s connected Instagram. The kit says Verified by Instagram, with the date." : 'Typed in. The kit labels these Self-reported until Instagram is connected.', fix: 'Type them below, or connect Instagram.' },
+    { t: 'Where the followers live, their ages, people reached per post', on: connected, from: 'Only Instagram has this, and only the athlete can share it.', fix: 'Connect ' + first + "'s Instagram (below).", ig: true },
+    { t: 'Story and a line in their own words', on: has(k.bio) || has(k.bio_line), from: 'What you write below.', fix: 'Add a short story below.' },
+    { t: 'What a partner can get', on: has(k.deliverables), from: 'The list you pick below. The kit never shows a price.', fix: 'Pick what a partner can get below.' },
+  ];
+  var done = rows.filter(function (r) { return r.on; }).length, pct = Math.round(done / rows.length * 100);
+  var esc = window.escHtml || function (t) { return String(t == null ? '' : t); };
+  var pill = function (on, igRow) { return on ? '<span style="display:inline-block;font-size:11px;font-weight:700;padding:2px 9px;border-radius:999px;background:rgba(132,204,22,0.14);color:var(--accent)">On the kit</span>'
+    : '<span style="display:inline-block;font-size:11px;font-weight:700;padding:2px 9px;border-radius:999px;background:rgba(245,158,11,0.14);color:#f59e0b">' + (igRow ? 'Needs Instagram' : 'Missing') + '</span>'; };
+  var html = '<div class="card" style="padding:18px 20px">'
+    + '<div style="display:flex;align-items:baseline;gap:12px;flex-wrap:wrap"><div style="font-size:30px;font-weight:800;color:var(--accent);line-height:1">' + pct + '%</div>'
+    + '<div style="font-size:14px;font-weight:700;color:var(--text)">of ' + esc(first) + "'s kit is filled in</div></div>"
+    + '<div style="height:8px;background:var(--surface2);border-radius:4px;margin-top:10px"><div style="height:8px;width:' + pct + '%;background:var(--accent);border-radius:4px"></div></div>'
+    + '<div style="font-size:12px;color:var(--muted);margin-top:8px">A part with no data is left off the kit. Nothing is estimated.</div>'
+    + '<details style="margin-top:12px"><summary style="cursor:pointer;font-size:12px;font-weight:700;color:var(--text)">Where each part comes from</summary>'
+    + rows.map(function (r) { return '<div style="border-top:1px solid var(--border);padding:10px 0;margin-top:8px"><div style="display:flex;justify-content:space-between;gap:10px;align-items:flex-start"><b style="font-size:13px;color:var(--text)">' + esc(r.t) + '</b>' + pill(r.on, r.ig) + '</div>'
+        + '<div style="font-size:12px;color:var(--muted);margin-top:3px">' + esc(r.on ? r.from : r.from + ' ' + r.fix) + '</div></div>'; }).join('')
+    + '</details>';
+  if (!connected) {
+    var again = ig.display === 'needs_new_link' || ig.status === 'expired';
+    html += '<div style="border:2px solid var(--accent);border-radius:var(--r);padding:16px;margin-top:16px">'
+      + '<div style="font-size:16px;font-weight:800;color:var(--text)">' + (again ? 'Reconnect ' : 'Connect ') + esc(first) + "'s Instagram to get more on this kit</div>"
+      + '<div style="font-size:13px;color:var(--muted);margin-top:6px">It adds what a local business cares about most: how many followers live near campus, their top cities, their ages, and how many people each post really reaches.</div>'
+      + (ig.display === 'personal_account' ? '<div style="font-size:13px;color:#f59e0b;margin-top:8px;font-weight:600">' + esc(first) + "'s account is a personal one. Instagram only shares these numbers from a Creator or Business account. Ask them to switch first: Instagram, Settings, Account type and tools.</div>" : '')
+      + '<ol style="margin:12px 0 0 18px;padding:0;font-size:13px;color:var(--text);line-height:1.7"><li>Tap the button. NILDash writes a text with a link for ' + esc(first) + '.</li><li>They open it and sign in to Instagram. About a minute, one time.</li><li>The kit fills in and stays up to date.</li></ol>'
+      + '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px">'
+      + '<button class="run-btn" onclick="igInvite(\'' + String(athleteId).replace(/'/g, '') + '\',\'text\',this)">Text ' + esc(first) + ' the link</button>'
+      + '<button class="run-btn" style="background:var(--surface2);color:var(--text);border:1px solid var(--border2)" onclick="igInvite(\'' + String(athleteId).replace(/'/g, '') + '\',\'copy\',this)">Copy the message</button></div>'
+      + (ig.inviteExpiresAt ? '<div style="font-size:12px;color:var(--muted);margin-top:8px">A link was already sent. It is good until ' + esc(igWhen(ig.inviteExpiresAt)) + '.</div>' : '')
+      + '<div style="font-size:12px;color:var(--muted);margin-top:10px">NILDash only reads the numbers. It cannot post, message or change anything on the account, and they can disconnect any time.</div></div>';
+  } else {
+    html += '<div style="font-size:12px;color:var(--muted);margin-top:12px"><b style="color:var(--accent)">Instagram connected</b>' + (ig.lastSyncedAt ? ', last updated ' + esc(igWhen(ig.lastSyncedAt)) : '') + '. The numbers refresh by themselves.</div>';
+  }
+  el.innerHTML = html + '</div>';
+  el.style.display = '';
 }
 
 async function editAthlete(id) {
@@ -22325,10 +22388,11 @@ async function amkLoadForAthlete(athleteId) {
 
     if (statusEl) {
       statusEl.innerHTML = hasKit
-        ? '<span style="background:rgba(132,204,22,0.12);color:var(--accent);border:1px solid rgba(132,204,22,0.3);padding:3px 10px;border-radius:20px;font-size:11px;font-weight:700">Media Kit Complete</span>'
+        ? '<span style="background:rgba(132,204,22,0.12);color:var(--accent);border:1px solid rgba(132,204,22,0.3);padding:3px 10px;border-radius:20px;font-size:11px;font-weight:700">Kit saved</span>'
         : '<span style="background:rgba(100,116,139,0.12);color:var(--muted);border:1px solid var(--border);padding:3px 10px;border-radius:20px;font-size:11px;font-weight:600">No Media Kit Yet</span>';
     }
 
+    try { amkRenderSources(athleteId, data.mediaKit || null); } catch (e) { console.error('[media kit sources]', e); }
     if (window.KitBuilder) { mkUpdatePreview(); KitBuilder.fill(data.mediaKit || {}); }
     if (data.mediaKit) {
       var mk = data.mediaKit;

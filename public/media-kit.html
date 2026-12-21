@@ -204,6 +204,86 @@ body{font-family:'DM Sans',sans-serif;background:#EEF1F6;min-height:100vh;color:
   *{-webkit-print-color-adjust:exact!important;print-color-adjust:exact!important}
   @page{size:letter portrait;margin:0.45in}
 }
+
+/* ── THE PROGRAM KIT (Dec 21 2026): the layout JohnMark approved. Every block
+   shows only what we hold, with where it came from beside it. ── */
+.pk{--pri:#0F2247;--pri2:#1B356B;--deep:#0A1730;--acc:#F2B632;--on-acc:#0A1730;--mute:#55627A;--line:#E3E6EC;--soft:#F3F4F7;
+  max-width:620px;margin:0 auto;background:#fff;overflow:hidden;border-radius:18px;color:var(--pri);font:16px/1.55 'DM Sans',system-ui,-apple-system,sans-serif;
+  box-shadow:0 30px 70px -30px rgba(15,23,42,0.45),0 2px 8px rgba(15,23,42,0.06)}
+.pk .disp{font-family:Anton,Impact,'Arial Narrow',sans-serif;font-weight:400;text-transform:uppercase;letter-spacing:.01em;line-height:.95}
+.pk section{padding:34px 20px}
+.pk .kick{font-size:12px;font-weight:800;letter-spacing:.14em;text-transform:uppercase;color:var(--mute)}
+.pk h2{margin:6px 0 4px;font-size:34px;color:var(--pri)}
+.pk .src{font-size:13px;color:var(--mute);margin:0 0 16px}
+.pk p{margin:10px 0 0}
+.pk-hero{position:relative;background:var(--pri);color:#fff;padding:22px 20px 70px;clip-path:polygon(0 0,100% 0,100% calc(100% - 44px),0 100%)}
+.pk-bar{position:relative;z-index:2;display:flex;justify-content:space-between;align-items:center;gap:10px;font-size:12px;font-weight:800;letter-spacing:.12em;text-transform:uppercase}
+.pk-bar span:last-child{background:var(--acc);color:var(--on-acc);padding:5px 9px;border-radius:3px;white-space:nowrap}
+.pk-agency{display:flex;align-items:center;gap:10px;min-width:0}
+.pk-agency img{max-height:38px;max-width:150px;background:#fff;border-radius:4px;padding:3px}
+.pk-agency b{font-weight:800;overflow:hidden;text-overflow:ellipsis}
+.pk-num{position:absolute;right:-6px;top:84px;font-size:210px;color:var(--pri2);line-height:.8;pointer-events:none}
+.pk-photo{position:relative;margin-top:22px;width:72%;aspect-ratio:4/5;background:var(--pri2) center/cover no-repeat;border:3px solid var(--acc);border-radius:6px;display:flex;align-items:center;justify-content:center;font-size:120px;color:rgba(255,255,255,.16)}
+.pk-name{position:relative;margin:-58px 0 0;font-size:clamp(52px,17vw,76px);color:#fff;word-break:break-word}
+.pk-name em{display:block;font-style:normal;color:var(--acc)}
+.pk-sub{position:relative;margin-top:12px;font-weight:600;font-size:17px}
+.pk-chips{position:relative;display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}
+.pk-chips span{border:1.5px solid rgba(255,255,255,.45);border-radius:999px;padding:5px 12px;font-size:13px;font-weight:600}
+.pk-for{position:relative;margin-top:16px;font-size:14px;font-weight:700;color:var(--acc)}
+.pk-glance{padding-top:18px!important}
+.pk-tiles{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:16px}
+.pk-tile{background:var(--pri);color:#fff;border-radius:10px;padding:16px 14px 14px;border-bottom:5px solid var(--acc)}
+.pk-tile b{display:block;font-size:46px;color:var(--acc)}
+.pk-tile span{display:block;font-weight:700;font-size:14px;margin-top:6px}
+.pk-tile small{display:block;font-size:12px;color:rgba(255,255,255,.75);margin-top:2px}
+.pk-tile.alt{background:var(--acc);color:var(--on-acc);border-bottom-color:var(--pri)}
+.pk-tile.alt b{color:var(--on-acc)}
+.pk-tile.alt small{color:var(--on-acc);opacity:.8}
+.pk-field{background:var(--soft)}
+.pk-line{display:flex;align-items:baseline;gap:14px;padding:12px 0;border-bottom:2px solid #D9DDE6}
+.pk-line b{flex:0 0 118px;font-size:52px;color:var(--pri)}
+.pk-line span{font-weight:700;font-size:17px;text-transform:capitalize}
+.pk-reach{background:var(--pri);color:#fff;clip-path:polygon(0 34px,100% 0,100% 100%,0 100%);padding-top:64px!important}
+.pk-reach h2{color:#fff}
+.pk-reach .kick{color:var(--acc)}
+.pk-reach .src{color:rgba(255,255,255,.75)}
+.pk-ring{display:flex;align-items:center;gap:18px;margin-top:8px}
+.pk-ring svg{flex:0 0 150px;width:150px;height:150px}
+.pk-ring div{font-size:17px;font-weight:600;line-height:1.4}
+.pk-cities{display:flex;flex-wrap:wrap;gap:8px;margin-top:18px}
+.pk-cities span{background:var(--pri2);border-radius:999px;padding:6px 12px;font-size:13px;font-weight:600}
+.pk-callout{margin-top:18px;background:var(--acc);color:var(--on-acc);border-radius:8px;padding:14px 16px;font-weight:700}
+.pk-plat{display:grid;grid-template-columns:repeat(auto-fit,minmax(104px,1fr));gap:8px}
+.pk-plat div{border:2px solid var(--pri);border-radius:10px;padding:12px 10px;text-align:center}
+.pk-plat b{display:block;font-size:30px}
+.pk-plat span{display:block;font-size:13px;font-weight:700}
+.pk-plat small{display:block;font-size:12px;color:var(--mute);margin-top:2px}
+.pk-age{display:flex;align-items:center;gap:10px;margin-top:10px;font-size:14px;font-weight:600}
+.pk-age span:first-child{flex:0 0 84px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pk-age span:last-child{flex:0 0 44px;text-align:right}
+.pk-track{flex:1;height:18px;background:#E9ECF2;border-radius:4px}
+.pk-track u{display:block;height:18px;background:var(--pri);border-radius:4px}
+.pk-track u.top{background:var(--acc)}
+.pk-story{background:var(--soft)}
+.pk-quote{font-size:30px;line-height:1.08;color:var(--pri);margin:14px 0 0}
+.pk-fitchips{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}
+.pk-fitchips span{background:var(--pri);color:#fff;font-size:13px;font-weight:700;padding:6px 12px;border-radius:4px}
+.pk-worked{margin-top:16px;background:var(--pri);color:#fff;border-radius:8px;padding:14px 16px;font-size:15px}
+.pk-worked b{color:var(--acc)}
+.pk-partner{padding:12px 0;border-bottom:1px solid var(--line)}
+.pk-partner b{display:block;font-size:17px}
+.pk-partner span,.pk-partner a{font-size:14px;color:var(--mute)}
+.pk-get{background:var(--acc);color:var(--on-acc)}
+.pk-get h2,.pk-get .kick{color:var(--on-acc)}
+.pk-get ul{list-style:none;margin:14px 0 0;padding:0}
+.pk-get li{font-weight:700;font-size:17px;padding:11px 0;border-bottom:2px solid rgba(0,0,0,.18)}
+.pk-cta{background:var(--pri);color:#fff;text-align:center}
+.pk-cta h2{font-size:40px;color:#fff}
+.pk-cta p{color:rgba(255,255,255,.85)}
+.pk-btn{display:block;width:100%;background:var(--acc);color:var(--on-acc);font:800 17px 'DM Sans',system-ui,sans-serif;padding:16px;border:0;border-radius:8px;margin-top:18px;cursor:pointer}
+.pk-pow{margin-top:18px;font-size:12px;color:rgba(255,255,255,.7)}
+.pk-pow a{color:inherit}
+@media print{.pk{box-shadow:none;border-radius:0;max-width:none}.pk-hero,.pk-reach{clip-path:none}.pk section{break-inside:avoid}}
 </style>
 </head>
 <body>
@@ -513,7 +593,194 @@ function renderAgency(a){
   }
 }
 
+
+// ── THE PROGRAM KIT (Dec 21 2026) ───────────────────────────────────────────
+// JohnMark: "the important thing is we get as much accurate data as we can on
+// it", then of this layout: "Yes that is awesome." A block appears only when
+// we hold its data, and says where the data came from: Instagram (connected,
+// with the date), the athlete's screenshot, or typed in. Nothing is estimated
+// and there is no price anywhere. ?classic=1 shows the old layout.
+function _lum(hex){
+  var h = String(hex||'').replace('#',''); if (h.length === 3) h = h.replace(/(.)/g,'$1$1');
+  if (!/^[0-9a-fA-F]{6}$/.test(h)) return null;
+  var c = [0,2,4].map(function(i){ var v = parseInt(h.substr(i,2),16)/255; return v <= 0.03928 ? v/12.92 : Math.pow((v+0.055)/1.055, 2.4); });
+  return 0.2126*c[0] + 0.7152*c[1] + 0.0722*c[2];
+}
+function _contrast(a, b){ var x = _lum(a), y = _lum(b); if (x === null || y === null) return 0; var hi = Math.max(x,y), lo = Math.min(x,y); return (hi+0.05)/(lo+0.05); }
+// The kit's two colours: a dark ground for white type and an accent that
+// stands out on it. School or agency colours when they can do that job.
+function pkColors(data){
+  var agency = data.agency || {};
+  if (data.theme === 'nildash') return { pri:'#0B1220', acc:'#A3E635' };
+  var a = (data.theme === 'agency' && agency.accent) || data.primary_color || agency.accent || '', b = data.secondary_color || '';
+  var la = _lum(a), lb = _lum(b);
+  var pri = (la !== null && la < 0.2) ? a : (lb !== null && lb < 0.2) ? b : '#0F2247';
+  var cand = [a, b].filter(function(c){ return c && c.toLowerCase() !== pri.toLowerCase() && _contrast(c, pri) >= 3; });
+  return { pri: pri, acc: cand[0] || '#F2B632' };
+}
+// "54 rec, 812 yds, 7 TD (2024)" or "2024: 312 yards | 2025: 847 yards, 9 TDs"
+// -> { season, lines: [{ n, label }] }. The newest season only. Fewer than two
+// readable numbers: null, and the text is shown as entered.
+function pkStats(text){
+  var t = String(text||'').trim(); if (!t) return null;
+  var segs = t.split(/\s*[|;\n]\s*/).filter(Boolean);
+  var best = null;
+  segs.forEach(function(sg){ var y = (sg.match(/\b(20\d\d)\b/g) || []).map(Number); var yr = y.length ? Math.max.apply(null, y) : 0; if (!best || yr >= best.yr) best = { yr: yr, sg: sg }; });
+  var body = best.sg.replace(/\(?\b20\d\d\b(\s*season)?\)?\s*:?/gi, ' ');
+  var WORDS = { rec:'receptions', recs:'receptions', yds:'yards', yd:'yards', td:'touchdowns', tds:'touchdowns', ppg:'points per game', rpg:'rebounds per game', apg:'assists per game',
+    avg:'batting average', hr:'home runs', rbi:'RBI', int:'interceptions', ints:'interceptions', tkl:'tackles', tkls:'tackles', pts:'points', reb:'rebounds', ast:'assists', gp:'games played', gs:'games started', era:'ERA', k:'strikeouts', ks:'strikeouts', sb:'stolen bases', g:'goals', a:'assists' };
+  var lines = [];
+  body.split(/\s*,\s*/).forEach(function(part){
+    var m = part.trim().match(/^(\.?\d[\d,.]*%?)\s+([A-Za-z][A-Za-z .\/'-]{0,28})$/) || part.trim().match(/^([A-Za-z][A-Za-z .\/'-]{0,28}?)\s*:?\s+(\.?\d[\d,.]*%?)$/);
+    if (!m) return;
+    var num = /^\.?\d/.test(m[1]) ? m[1] : m[2], lab = /^\.?\d/.test(m[1]) ? m[2] : m[1];
+    lab = lab.trim().split(/\s+/).map(function(w){ return WORDS[w.toLowerCase()] || w; }).join(' ');
+    lines.push({ n: num, label: lab });
+  });
+  return lines.length >= 2 ? { season: best.yr || null, lines: lines.slice(0, 5) } : null;
+}
+function renderProgram(data){
+  kitData = data;
+  var agency = data.agency || {}, rec = data.record || {};
+  var name = data.athlete_name || 'Athlete', parts = name.trim().split(/\s+/), first = parts[0] || name, last = parts.slice(1).join(' ');
+  var c = pkColors(data);
+  var det = data.instagram_detail || null;
+  var aud = Array.isArray(data.audience) ? data.audience.filter(function(a){ return a && Number(a.followers) > 0; }) : [];
+  var ig = aud.filter(function(a){ return a.platform === 'instagram'; })[0] || null;
+  var LABELS = { instagram:'Instagram', tiktok:'TikTok', twitter:'X' };
+  var stateWord = function(a){ return a.state === 'verified' ? 'Verified by Instagram' + (a.fetchedAt ? ', ' + fmtDate(a.fetchedAt) : '') : a.state === 'screenshot' ? 'From a screenshot' + (a.fetchedAt ? ', ' + fmtDate(a.fetchedAt) : '') : 'Self-reported'; };
+  var igSrc = det ? (det.source === 'screenshot' ? first + "'s screenshot of Instagram Insights" : first + "'s connected Instagram") + (det.asOf ? ', ' + fmtDate(det.asOf) : '') : '';
+  var H = [];
+  document.title = name + ' - NIL Media Kit';
+
+  // ── Hero ────────────────────────────────────────────────────────────────
+  var photo = (data.action_shot_data && String(data.action_shot_data).indexOf('data:') === 0) ? data.action_shot_data : (data.headshot_url && String(data.headshot_url).indexOf('data:') === 0) ? data.headshot_url : null;
+  var initials = parts.map(function(w){ return w[0] || ''; }).join('').slice(0,2).toUpperCase();
+  var chips = [data.class_year || rec.year, (data.hometown || rec.hometown), data.major ? data.major + ' major' : ''].filter(Boolean);
+  var variant = data.variant || null;
+  var hasLogo = !!(agency.logo && /^data:image\/(png|jpeg|webp);base64,/.test(agency.logo));
+  H.push('<header class="pk-hero">' +
+    // The agency's own mark first: its logo when it has one, else its name.
+    '<div class="pk-bar"><span class="pk-agency">' + (hasLogo ? '<img id="pk-agency-logo" src="' + agency.logo + '" alt="' + esc(agency.name || '') + '">' : '') + '<b>' + esc(agency.name || '') + '</b></span><span>Media kit ' + new Date().getFullYear() + '</span></div>' +
+    (rec.jersey ? '<div class="pk-num disp" aria-hidden="true">' + esc(rec.jersey) + '</div>' : '') +
+    '<div class="pk-photo disp"' + (photo ? ' style="background-image:url(' + photo + ')" role="img" aria-label="' + esc(name) + '"' : '') + '>' + (photo ? '' : esc(initials)) + '</div>' +
+    '<h1 class="pk-name disp">' + esc(first) + (last ? '<em>' + esc(last) + '</em>' : '') + '</h1>' +
+    '<div class="pk-sub">' + esc([data.position, data.school].filter(Boolean).join('. ')) + ([data.position, data.school].filter(Boolean).length ? '.' : '') + '</div>' +
+    (chips.length ? '<div class="pk-chips">' + chips.map(function(x){ return '<span>' + esc(x) + '</span>'; }).join('') + '</div>' : '') +
+    (variant && variant.brand ? '<div class="pk-for">Prepared for ' + esc(variant.brand) + '</div>' : '') +
+  '</header>');
+
+  // ── At a glance: up to four numbers we actually hold ────────────────────
+  var total = aud.reduce(function(s2, a){ return s2 + Number(a.followers); }, 0);
+  var allVerified = aud.length && aud.every(function(a){ return a.state === 'verified'; });
+  var tiles = [];
+  if (det && det.local && det.local.pct) tiles.push({ alt: 1, n: Math.round(det.local.pct) + '%', l: 'Followers in ' + det.local.city, s: 'Instagram audience data' });
+  if (total) tiles.push({ n: fmtFollowers(total), l: aud.length > 1 ? 'Total followers' : (LABELS[aud[0].platform] || '') + ' followers', s: aud.length > 1 ? aud.map(function(a){ return LABELS[a.platform] || a.platform; }).join(', ') + (allVerified ? '' : ' (includes self-reported)') : stateWord(aud[0]) });
+  if (det && det.avgReachPerPost) tiles.push({ n: fmtFollowers(det.avgReachPerPost), l: 'People reached per post', s: 'Instagram, last 30 days' });
+  if (ig && ig.engagement) tiles.push({ n: ig.engagement + '%', l: 'Instagram engagement', s: stateWord(ig) });
+  if (det && det.avgViewsPerPost && tiles.length < 4) tiles.push({ n: fmtFollowers(det.avgViewsPerPost), l: 'Average views per post', s: 'Instagram, last 30 days' });
+  tiles = tiles.slice(0, 4);
+  if (tiles.length) H.push('<section class="pk-glance"><div class="kick">At a glance</div><h2 class="disp">Why a business says yes</h2><div class="pk-tiles">' +
+    tiles.map(function(t, i){ return '<div class="pk-tile' + (t.alt || (i === 0 && tiles.length > 1) ? ' alt' : '') + '"><b class="disp">' + esc(t.n) + '</b><span>' + esc(t.l) + '</span><small>' + esc(t.s) + '</small></div>'; }).join('') + '</div></section>');
+
+  // ── The season, from the athlete's record ───────────────────────────────
+  var st = pkStats(rec.stats);
+  if (st) H.push('<section class="pk-field"><div class="kick">' + esc(data.sport || 'On the field') + '</div><h2 class="disp">' + (st.season ? st.season + ' season' : 'By the numbers') + '</h2>' +
+    '<p class="src">As entered on ' + esc(first) + "'s profile by " + esc(agency.name || 'the agent') + '.</p>' +
+    st.lines.map(function(x){ return '<div class="pk-line"><b class="disp">' + esc(x.n) + '</b><span>' + esc(x.label) + '</span></div>'; }).join('') + '</section>');
+  else if (rec.stats) H.push('<section class="pk-field"><div class="kick">' + esc(data.sport || 'On the field') + '</div><h2 class="disp">By the numbers</h2><p style="font-weight:700;font-size:18px">' + esc(rec.stats) + '</p>' +
+    '<p class="src" style="margin-top:8px">As entered on ' + esc(first) + "'s profile.</p></section>");
+
+  // ── Local reach: only from Instagram's own city data ────────────────────
+  if (det && det.local && det.local.pct) {
+    var pct = Math.max(0, Math.min(100, det.local.pct)), circ = 2 * Math.PI * 48, on = circ * pct / 100;
+    var near = ig ? Math.round(Number(ig.followers) * pct / 100) : null;
+    var cities = (det.topCities || []).slice(0, 5).map(function(r){ return '<span>' + esc(String(r.label).split(',')[0]) + (r.pct !== null ? ' ' + esc(r.pct) + '%' : '') + '</span>'; }).join('');
+    H.push('<section class="pk-reach"><div class="kick">Local reach</div><h2 class="disp">Where the followers are</h2><p class="src">Source: ' + esc(igSrc) + '.</p>' +
+      '<div class="pk-ring"><svg viewBox="0 0 120 120" role="img" aria-label="' + Math.round(pct) + ' percent of followers are in ' + esc(det.local.city) + '">' +
+        '<circle cx="60" cy="60" r="48" fill="none" stroke="' + esc(adjustColor(c.pri, 34)) + '" stroke-width="16"/>' +
+        '<circle cx="60" cy="60" r="48" fill="none" stroke="' + esc(c.acc) + '" stroke-width="16" stroke-dasharray="' + on.toFixed(1) + ' ' + (circ - on).toFixed(1) + '" transform="rotate(-90 60 60)"/>' +
+        '<text x="60" y="71" text-anchor="middle" font-family="Anton,Impact,sans-serif" font-size="32" fill="#fff">' + Math.round(pct) + '%</text></svg>' +
+        '<div>of ' + esc(first) + "'s Instagram followers are in " + esc(det.local.city) + '.</div></div>' +
+      (cities ? '<div class="pk-cities">' + cities + '</div>' : '') +
+      (near && near >= 50 ? '<div class="pk-callout">About ' + esc(near.toLocaleString('en-US')) + ' people in ' + esc(det.local.city) + ' already follow ' + esc(first) + '.</div>' : '') + '</section>');
+  }
+
+  // ── Audience ────────────────────────────────────────────────────────────
+  if (aud.length || (det && (det.ages || det.gender))) {
+    var a2 = '<section><div class="kick">Audience</div><h2 class="disp">Who follows ' + esc(first) + '</h2>';
+    if (aud.length) a2 += '<div class="pk-plat" style="margin-top:14px">' + aud.map(function(a){ return '<div><b class="disp">' + esc(fmtFollowers(a.followers)) + '</b><span>' + esc(LABELS[a.platform] || a.platform) + '</span>' +
+      (a.handle ? '<small>@' + esc(a.handle) + '</small>' : '') + '<small>' + esc(stateWord(a)) + '</small></div>'; }).join('') + '</div>';
+    var bars = function(title, rows){ if (!rows || !rows.length) return ''; var mx = Math.max.apply(null, rows.map(function(r){ return Number(r.pct) || 0; }));
+      return '<p style="font-weight:700;margin-top:22px">' + esc(title) + '</p>' + rows.slice(0, 7).map(function(r){ var p2 = Number(r.pct) || 0; return '<div class="pk-age"><span>' + esc(String(r.label).replace(/^F$/, 'Women').replace(/^M$/, 'Men').replace(/^U$/, 'Not stated')) + '</span><div class="pk-track"><u' + (p2 === mx ? ' class="top"' : '') + ' style="width:' + Math.min(100, p2) + '%"></u></div><span>' + esc(p2) + '%</span></div>'; }).join(''); };
+    // No share for the school's own city: the cities Instagram does give, as a list.
+    var showCities = det && !(det.local && det.local.pct) && det.topCities && det.topCities.length;
+    if (det) { a2 += (showCities ? bars('Top cities', det.topCities.map(function(r){ return { label: String(r.label).split(',')[0], pct: r.pct }; })) : '') + bars('Age of followers', det.ages) + bars('Gender of followers', det.gender); if (showCities || det.ages || det.gender) a2 += '<p class="src" style="margin-top:14px">Source: ' + esc(igSrc) + '.</p>'; }
+    H.push(a2 + '</section>');
+  }
+
+  // ── Who they are ────────────────────────────────────────────────────────
+  var story = '';
+  if (data.bio_line) story += '<p class="pk-quote disp">&ldquo;' + esc(String(data.bio_line).replace(/^["\u201c]+|["\u201d]+$/g, '')) + '&rdquo;</p>';
+  if (variant && variant.opener) story += '<p style="font-weight:700">' + esc(variant.opener) + '</p>';
+  if (data.bio) story += '<p>' + esc(data.bio) + '</p>';
+  if (variant && variant.matchedTags && variant.matchedTags.length) story += '<p style="font-weight:700;margin-top:18px">Why ' + esc(first) + ' fits ' + esc(variant.brand) + '</p><div class="pk-fitchips">' + variant.matchedTags.map(function(t){ return '<span>' + esc(t) + '</span>'; }).join('') + '</div>';
+  if (story) H.push('<section class="pk-story"><div class="kick">Off the field</div><h2 class="disp">Who ' + esc(first) + ' is</h2>' + story + '</section>');
+
+  // ── Track record: what the agent recorded. Never an amount. ─────────────
+  var tr = data.track_record || null, ww = Array.isArray(data.worked_with) ? data.worked_with.filter(Boolean).slice(0, 3) : [];
+  if (tr && ((tr.partners && tr.partners.length) || (tr.delivered && tr.delivered.total))) {
+    var t3 = '<section><div class="kick">Track record</div><h2 class="disp">Brands ' + esc(first) + ' has worked with</h2><p class="src">From the deals and posts recorded by ' + esc(agency.name || 'the agent') + '.</p>';
+    if (tr.delivered && tr.delivered.total) t3 += '<div class="pk-plat"><div><b class="disp">' + esc(tr.delivered.total) + '</b><span>Posts delivered</span></div><div><b class="disp">' + esc(tr.delivered.onTime) + ' of ' + esc(tr.delivered.total) + '</b><span>On time</span></div></div>';
+    t3 += (tr.partners || []).map(function(p){ var when = ''; if (p.month) { var d = new Date(p.month + '-15T12:00:00Z'); if (!isNaN(d)) when = d.toLocaleDateString('en-US', { month: 'short', year: 'numeric', timeZone: 'UTC' }); }
+      var sub = [when, p.platform].filter(Boolean).map(esc).join(' &middot; ');
+      if (p.postUrl && /^https:\/\//i.test(p.postUrl)) sub += (sub ? ' &middot; ' : '') + '<a href="' + esc(p.postUrl) + '" target="_blank" rel="noopener nofollow">See the post</a>';
+      return '<div class="pk-partner"><b>' + esc(p.brand) + '</b>' + (sub ? '<span>' + sub + '</span>' : '') + '</div>'; }).join('');
+    H.push(t3 + '</section>');
+  } else if (ww.length) H.push('<section><div class="pk-worked"><b>Has worked with:</b> ' + ww.map(esc).join(', ') + '.</div></section>');
+
+  // ── What a partner can get. No price: that is the agent's conversation. ─
+  var dl = Array.isArray(data.deliverables) ? data.deliverables.filter(Boolean) : [];
+  if (dl.length || data.ask_line) H.push('<section class="pk-get"><div class="kick">The offer</div><h2 class="disp">What a partner can get</h2>' +
+    (dl.length ? '<ul>' + dl.map(function(d){ return '<li>' + esc(d) + '</li>'; }).join('') + '</ul>' : '') + (data.ask_line ? '<p style="font-weight:700">' + esc(data.ask_line) + '</p>' : '') + '</section>');
+
+  // ── Contact ─────────────────────────────────────────────────────────────
+  var who = [agency.contactName, agency.name].filter(function(x, i, arr){ return x && arr.indexOf(x) === i; }).join(', ');
+  var reach = [agency.contactEmail, agency.contactPhone].filter(Boolean).join(' \u00b7 ');
+  H.push('<section class="pk-cta"><h2 class="disp">Work with ' + esc(first) + '</h2>' + (who || reach ? '<p>' + esc(who) + (who && reach ? '<br>' : '') + esc(reach) + '</p>' : '') +
+    '<button class="pk-btn print-hide" id="mk-contact-btn" onclick="openContactModal()">Contact ' + esc(first) + "'s agent</button>" +
+    (agency.contactLine ? '<p style="font-size:13px">' + esc(agency.contactLine) + '</p>' : '') +
+    (agency.showPoweredBy === false ? '' : '<div class="pk-pow" id="mk-powered">Powered by <a id="mk-powered-link" href="https://mynildash.com" target="_blank" rel="noopener">NILDash</a></div>') + '</section>');
+
+  var old = document.getElementById('mk-card');
+  var root = document.getElementById('pk-root');
+  if (!old) throw new Error('the kit card is missing');
+  if (!root) { root = document.createElement('div'); root.id = 'pk-root'; root.className = 'pk'; old.parentNode.insertBefore(root, old); }
+  root.style.setProperty('--pri', c.pri); root.style.setProperty('--pri2', adjustColor(c.pri, 34)); root.style.setProperty('--deep', adjustColor(c.pri, -20));
+  root.style.setProperty('--acc', c.acc); root.style.setProperty('--on-acc', isLight(c.acc) ? '#0A1730' : '#ffffff');
+  root.innerHTML = H.join('');
+  // The old card goes: its ids (the contact button, the footer credit) are the
+  // new layout's now, so renderAgency below writes to these.
+  old.parentNode.removeChild(old);
+  document.body.style.background = adjustColor(c.pri, -20);
+  // The agency's header, tab icon and footer credit, as before.
+  try { renderAgency(agency); } catch (e) { if (window.console) console.error('media kit agency', e); }
+  var modalName = document.getElementById('modal-athlete-name'); if (modalName) modalName.textContent = name;
+}
 function render(data){
+  var classic = new URLSearchParams(window.location.search).get('classic') === '1';
+  if (!classic) {
+    try { renderProgram(data); }
+    catch (err) { if (window.console && console.error) console.error('media kit program render error', err); var r0 = document.getElementById('pk-root'); if (r0) r0.remove(); if (document.getElementById('mk-card')) return renderClassic(data); }
+    document.getElementById('state-loading').style.display = 'none';
+    document.getElementById('mk-content').style.display = 'block';
+    if (!PREVIEW && window.location.search.indexOf('print=1') !== -1) setTimeout(function(){ window.print(); }, 1000);
+    return;
+  }
+  renderClassic(data);
+}
+
+function renderClassic(data){
   kitData = data;
   try {
   var card = document.getElementById('mk-card');

@@ -1861,6 +1861,11 @@
       "failed": 0,
       "total": 20,
       "fault": null
+    },
+    "kitprogram.js": {
+      "failed": 0,
+      "total": 21,
+      "fault": null
     }
   }
 }
