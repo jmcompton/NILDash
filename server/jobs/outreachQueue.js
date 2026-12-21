@@ -1103,6 +1103,8 @@ async function isManagedAgent(pool, agentId) {
 const SOCIAL_ROUNDS = 3;
 // Asks of the brand library per fill (services/brandLibrary), after the social side.
 const LIBRARY_ROUNDS = parseInt(process.env.BRAND_LIBRARY_ROUNDS, 10) || 3;
+// Read from the library per ask; the twelve the seat's size rule accepts are tried.
+const LIBRARY_PULL = 36;
 async function retireMisfits(pool, { agentId, athleteId, localOnly, allowNational, noOffer, sport, gender }) {
   const PF = require('../services/poorFit');
   const rows = (await pool.query(
@@ -2007,7 +2009,12 @@ async function _fillAthlete(pool, ctx, nightFaults) {
       // already verified for another athlete costs nothing to pitch again.
       else if (name === 'social' || name === 'national') {
         fire(name);
-        if (name === 'national' && mixSeats().national > 0) got = await libraryFallback({ early: true });
+        if (_mix && name === 'national' && mixSeats().national > 0) got = await libraryFallback({ early: true });
+        // AND SO DOES A SOCIAL SEAT (Dec 21 2026, JohnMark: "prioritize getting
+        // the social media brands and other types of businesses"). A Local Star
+        // and a Rising athlete have social seats and no national ones, so the
+        // library never reached them until every local source was spent.
+        else if (_mix && name === 'social' && mixSeats().social > 0) got = await libraryFallback({ early: true, lane: 'social' });
         if (!got.length) got = await laneRung(name);
       }
       else if (name === 'hometown') { fire(name); got = await hometownRung(); }
@@ -2074,18 +2081,34 @@ async function _fillAthlete(pool, ctx, nightFaults) {
   // rule the brand lanes keep still applies to each one; the address is
   // verified again before the card is placed. For every athlete: college, high
   // school (the compliance screen rules on age) and pro.
-  let _libraryRounds = 0, _libraryEarly = false;
-  async function libraryFallback({ early = false } = {}) {
+  let _libraryRounds = 0;
+  const _libraryEarly = {};
+  // A library brand takes the seat it is offered for. One from the wider pool
+  // (services/brandPool: 11 to 500 people) is small or mid-size, whichever
+  // the tier's seat takes; one the seat's size rule refuses is not offered.
+  const _librarySeat = (c, lane) => {
+    const allowed = (DM.SIZES[_mix.tier] || DM.SIZES.local_star)[lane] || [];
+    const x = { ...c, lane };
+    if (c.wide) x.brandSize = allowed.includes('small') ? 'small' : 'mid';
+    return DM.seatOk(_mix.tier, x).ok ? x : null;
+  };
+  async function libraryFallback({ early = false, lane = 'national' } = {}) {
     // The early pull for the brand seats (Dec 17 2026) is its own one round,
     // so the library is still there later for seats the local side leaves open.
-    if (early) { if (_libraryEarly) return []; _libraryEarly = true; _libraryRounds--; }
+    if (early) { if (_libraryEarly[lane]) return []; _libraryEarly[lane] = true; _libraryRounds--; }
     if (!_mix || dry || _retrying || _libraryRounds >= LIBRARY_ROUNDS) { if (early) _libraryRounds++; return []; }
     if (!require('../services/brandLibrary').ON()) return [];
-    const openLocal = _mix.quota.local - _mix.placed.local;
-    if (mixSeats().national <= 0) {
+    // EVERY OPEN LOCAL SEAT, the tier's own and the brand seats that were
+    // backfilled to local earlier in the pass (Dec 21 2026: those were left
+    // out, so an athlete whose social seats went back to a spent local market
+    // ended the night short with the library untouched).
+    const openOwn = Math.max(0, _mix.quota.local - _mix.placed.local);
+    const openBack = Math.max(0, _mix.backfill.seats - _mix.backfill.placed);
+    const openLocal = openOwn + openBack;
+    if (lane === 'national' && mixSeats().national <= 0) {
       if (openLocal <= 0) return [];
-      _mix.quota.local -= openLocal; _mix.quota.national += openLocal;
-      if (_mix.seats) { _mix.seats.local -= openLocal; _mix.seats.national = (_mix.seats.national || 0) + openLocal; }
+      _mix.quota.local -= openOwn; _mix.backfill.seats -= openBack; _mix.quota.national += openLocal;
+      if (_mix.seats) { _mix.seats.local -= openOwn; _mix.seats.national = (_mix.seats.national || 0) + openLocal; }
       _mix.libraryFallback = { seats: openLocal, from: _mix.tier };
       if (!_proAthlete) _mix.tier = 'local_named';     // brand seats that take a named brand of any size
       say(`${athleteName}: every other source is spent with ${openLocal} seat(s) open; going to the brand library`);
@@ -2094,8 +2117,8 @@ async function _fillAthlete(pool, ctx, nightFaults) {
     try {
       const held = (await pool.query(`SELECT DISTINCT brand_name FROM outreach_queue WHERE athlete_id = $1`, [athleteId]).catch(() => ({ rows: [] }))).rows.map((r) => r.brand_name).filter(Boolean);
       const got = (await require('../services/brandLibrary').candidates(pool, {
-        agentId, athleteId, athlete: _fitAthlete, exclude: [...held, ...knownBrands, ...(await _triedAll())], limit: 12,
-      })).filter((c) => !knownBrands.has(bk(c.brand_name)));
+        agentId, athleteId, athlete: _fitAthlete, exclude: [...held, ...knownBrands, ...(await _triedAll())], limit: LIBRARY_PULL,
+      })).filter((c) => !knownBrands.has(bk(c.brand_name))).map((c) => _librarySeat(c, lane)).filter(Boolean).slice(0, 12);
       for (const c of got) knownBrands.add(bk(c.brand_name));
       if (got.length) say(`${athleteName}: ${got.length} brands from the library to try (${got.slice(0, 6).map((t) => t.brand_name).join(', ')}${got.length > 6 ? ', …' : ''})`);
       else say(`${athleteName}: the brand library has nothing new for this athlete tonight`);

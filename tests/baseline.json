@@ -1846,6 +1846,11 @@
       "failed": 0,
       "total": 20,
       "fault": null
+    },
+    "brandpool.js": {
+      "failed": 0,
+      "total": 37,
+      "fault": null
     }
   }
 }

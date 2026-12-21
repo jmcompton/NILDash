@@ -6542,8 +6542,11 @@ app.get('/api/admin/brand-library', requireAuth, async (req, res) => {
     const user = await store.getUser(_realId(req));
     if (!user || user.email !== ADMIN_EMAIL) return res.status(403).json({ error: 'Forbidden' });
     const B = require('./services/brandLibraryBuilder');
-    res.json({ built: await B.summary(store.pool), fromCards: await require('./services/brandLibrary').size(store.pool),
-      last: _libraryBuild || null });
+    // total: every reachable brand (those built, and those reached on a card).
+    const total = await require('./services/brandLibrary').size(store.pool);
+    let poolSum = null; try { poolSum = await require('./services/brandPool').summary(store.pool); } catch (_) { poolSum = null; }
+    res.json({ built: await B.summary(store.pool), total, fromCards: total, pool: poolSum,
+      whys: req.query.whys ? await B.whys(store.pool) : undefined, last: _libraryBuild || null });
   } catch (e) { res.status(500).json({ error: e.message }); }
 });
 let _libraryBuild = null;
@@ -6551,12 +6554,32 @@ app.post('/api/admin/brand-library/build', requireAuth, async (req, res) => {
   try {
     const user = await store.getUser(_realId(req));
     if (!user || user.email !== ADMIN_EMAIL) return res.status(403).json({ error: 'Forbidden' });
-    const limit = Math.max(1, Math.min(60, parseInt((req.body || {}).limit, 10) || 20));
+    const limit = Math.max(1, Math.min(300, parseInt((req.body || {}).limit, 10) || 20));
+    if (_libraryBuild && _libraryBuild.running) return res.json({ started: false, running: true, since: _libraryBuild.startedAt });
     _libraryBuild = { startedAt: new Date(), running: true, limit };
-    require('./services/brandLibraryBuilder').build(store.pool, { limit })
+    // The wider pool is topped up first (free at Hunter), so there are brands to try.
+    require('./services/brandPool').refill(store.pool, { target: limit * 2 }).catch((e) => ({ error: e.message }))
+      .then((rf) => { _libraryBuild.refill = rf ? { added: rf.added, waiting: rf.waiting, pages: (rf.pages || []).length, error: rf.error || ((rf.pages || []).find((x) => x.error) || {}).error || null } : null;
+        return require('./services/brandLibraryBuilder').build(store.pool, { limit }); })
       .then((r) => { _libraryBuild = { ..._libraryBuild, running: false, finishedAt: new Date(), result: r }; })
       .catch((e) => { _libraryBuild = { ..._libraryBuild, running: false, error: e.message }; });
     res.json({ started: true, limit });
+  } catch (e) { res.status(500).json({ error: e.message }); }
+});
+
+// ── THE WIDER BRAND POOL (services/brandPool) ───────────────────────────────
+// POST /discover {segment, dry?, offset?}: one page of one segment from
+// Hunter's company database. Free at Hunter, no AI. dry: shows what would be
+// kept and stores nothing.
+app.post('/api/admin/brand-pool/discover', requireAuth, async (req, res) => {
+  try {
+    const user = await store.getUser(_realId(req));
+    if (!user || user.email !== ADMIN_EMAIL) return res.status(403).json({ error: 'Forbidden' });
+    const BP = require('./services/brandPool');
+    const b = req.body || {};
+    const seg = BP.segmentOf(String(b.segment || ''));
+    if (!seg) return res.status(400).json({ error: 'unknown segment', segments: BP.SEGMENTS.map((s) => s.key) });
+    res.json(await BP.page(store.pool, seg, { dry: b.dry !== false, offset: Number.isFinite(parseInt(b.offset, 10)) ? parseInt(b.offset, 10) : null }));
   } catch (e) { res.status(500).json({ error: e.message }); }
 });
 

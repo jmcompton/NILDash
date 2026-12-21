@@ -27,9 +27,30 @@
 // KEPT CHEAP: PER_DAY brands a weekday, stopped early when the AI and search
 // spend since the job started passes DAILY_USD. BRAND_LIBRARY_BUILD_ON=off
 // stops it.
+//
+// ── THE PROOF RULE IS GONE (Dec 21 2026) ────────────────────────────────────
+// JohnMark: "we need a wider pool and we need to eliminate that rule." The
+// three proof lists above hold about 460 brands; all were tried within a week
+// (67 reached) and the library stopped growing. Brands with proof still go
+// first. After them: consumer brands from the wider pool (services/brandPool,
+// Hunter's company database, free to search, no AI). Such a brand already
+// carries its site and what it sells, so nothing is asked of the AI for it.
+//
+// AND THE SEARCH FOR ITS PERSON asks for marketing and communications people
+// (hunterLookup, marketing: true), not "two senior people of any department":
+// that is why 284 of 463 ended with no lead. Rows tried the old way and left
+// without a lead are tried once more the new way (METHOD).
+//
+// THE NIGHT COMES FIRST: the build stops while Hunter still holds NIGHT_KEEP
+// credits for every night left before the reset.
 
 const ON = () => !/^(0|false|off|no)$/i.test(String(process.env.BRAND_LIBRARY_BUILD_ON || '').trim());
-const PER_DAY = Math.max(1, Math.min(150, parseInt(process.env.BRAND_LIBRARY_PER_DAY, 10) || 80));   // Dec 18 2026: 30 -> 80; leads come from Hunter now
+const PER_DAY = Math.max(1, Math.min(1500, parseInt(process.env.BRAND_LIBRARY_PER_DAY, 10) || 80));   // Dec 18 2026: 30 -> 80; leads come from Hunter now
+// How the lead is searched for. 1: two senior people of any department.
+// 2 (Dec 21 2026): marketing and communications people.
+const METHOD = 2;
+// Hunter credits left alone for each night still to run before the reset.
+const NIGHT_KEEP = parseInt(process.env.BRAND_LIBRARY_NIGHT_KEEP, 10) || 900;
 const DAILY_USD = parseFloat(process.env.BRAND_LIBRARY_DAILY_USD) || 2;
 const RETRY_DAYS = parseInt(process.env.BRAND_LIBRARY_RETRY_DAYS, 10) || 45;
 const RUN_HOUR = parseInt(process.env.BRAND_LIBRARY_HOUR, 10) || 11;   // Central
@@ -47,11 +68,15 @@ function ensureTable(pool) {
       brand_key TEXT PRIMARY KEY, brand_name TEXT NOT NULL, website TEXT, category TEXT,
       contact_name TEXT, contact_title TEXT, email TEXT, status TEXT NOT NULL, why TEXT,
       source TEXT, verified_at TIMESTAMPTZ, tried_at TIMESTAMPTZ NOT NULL DEFAULT NOW())`)
+    .then(() => pool.query(`ALTER TABLE brand_library ADD COLUMN IF NOT EXISTS sells TEXT, ADD COLUMN IF NOT EXISTS segment TEXT,
+                             ADD COLUMN IF NOT EXISTS method INT NOT NULL DEFAULT 1`))
     .catch((e) => { _table = null; throw e; });
   return _table;
 }
 
-// Brands with public proof, not yet tried (or due a retry). -> [{ brand, source }]
+// Brands not yet tried (or due a retry): those with public proof first, then
+// the ones the old search left without a lead, then the wider pool.
+// -> [{ brand, source, website?, category?, sells?, segment? }]
 async function due(pool, limit) {
   await ensureTable(pool);
   const rows = [];
@@ -88,6 +113,32 @@ async function due(pool, limit) {
     out.push(r);
     if (out.length >= limit) break;
   }
+  if (out.length >= limit) return out;
+  // TRIED THE OLD WAY, NO LEAD FOUND: once more, asking for marketing people.
+  // Only a brand whose site we already hold (nothing is asked of the AI).
+  const again = (await pool.query(
+    `SELECT brand_name, website, category, source, sells, segment FROM brand_library
+      WHERE status = 'no_contact' AND method < $1 AND COALESCE(website, '') <> '' ORDER BY tried_at LIMIT $2`, [METHOD, limit * 2])
+    .catch(() => ({ rows: [] }))).rows;
+  const take = (r) => {
+    const k = key(r.brand);
+    if (!k || seen.has(k) || SE.incumbent(r.brand) || PB.refused(r.brand, null) || RESTRICTED.test(r.brand)) return;
+    seen.add(k);
+    out.push(r);
+  };
+  for (const r of again) {
+    if (out.length >= limit) break;
+    take({ brand: r.brand_name, website: String(r.website).replace(/^https?:\/\//, '').replace(/^www\./, ''), category: r.category, sells: r.sells, segment: r.segment, source: r.source, again: true });
+  }
+  if (out.length >= limit) return out;
+  // THE WIDER POOL. Never one the reach table already calls unreachable.
+  let wide = [];
+  try { wide = await require('./brandPool').due(pool, (limit - out.length) * 2); } catch (e) { console.error('[brand-library-build] pool: ' + e.message); wide = []; }
+  for (const r of wide) {
+    if (out.length >= limit) break;
+    if (done.has(key(r.brand)) || bad.has(key(r.brand))) continue;
+    take(r);
+  }
   return out;
 }
 
@@ -101,6 +152,9 @@ async function save(pool, row) {
        verified_at = COALESCE(EXCLUDED.verified_at, brand_library.verified_at), tried_at = NOW()`,
     [key(row.brand), row.brand, row.website || null, row.category || null, row.name || null, row.title || null, row.email || null,
       row.status, row.why || null, row.source || null, row.status === 'verified' ? new Date() : null]);
+  // What it sells, where it came from in the pool, and how its lead was asked for.
+  await pool.query(`UPDATE brand_library SET sells = COALESCE($2, sells), segment = COALESCE($3, segment), method = $4 WHERE brand_key = $1`,
+    [key(row.brand), row.sells || null, row.segment || null, METHOD]);
 }
 
 // One brand: its site, its lead, that lead's verified address. deps for tests.
@@ -118,8 +172,21 @@ function brandLead(emails) {
 }
 
 async function research(pool, item, deps = {}) {
+  const r = await _research(pool, item, deps);
+  // What the pool says it sells goes with the row, whatever the outcome.
+  if (r && item.sells && !r.sells) r.sells = item.sells;
+  if (r && item.segment && !r.segment) r.segment = item.segment;
+  if (r && item.category && !r.category) r.category = item.category;
+  return r;
+}
+async function _research(pool, item, deps = {}) {
   const BRQ = require('./brandRequest');
-  const ident = deps.identify ? await deps.identify(item.brand) : await BRQ.identify(item.brand);
+  // A brand that comes with its site (the wider pool, a second try) is not
+  // looked up again: nothing is asked of the AI for it.
+  const site = String(item.website || '').toLowerCase().replace(/^https?:\/\//, '').replace(/^www\./, '').replace(/\/.*$/, '');
+  const ident = /^[a-z0-9.-]+\.[a-z]{2,}$/.test(site)
+    ? { found: true, name: item.brand, website: site, category: item.category || null }
+    : (deps.identify ? await deps.identify(item.brand) : await BRQ.identify(item.brand));
   const brand = (ident && ident.found && ident.name) || item.brand;
   const website = (ident && ident.website) || null;
   if (RESTRICTED.test(String((ident && ident.category) || '')) || RESTRICTED.test(brand)) {
@@ -134,7 +201,7 @@ async function research(pool, item, deps = {}) {
   // credit only when it returns someone. That person is asked first.
   let person = null;
   if (deps.hunterPeople !== null) {
-    const look = deps.hunterPeople || ((d) => require('./hunterLookup').findDomainEmails(d, { people: true }));
+    const look = deps.hunterPeople || ((d) => require('./hunterLookup').findDomainEmails(d, { marketing: true }));
     let hs = null;
     try { hs = await look(String(website).replace(/^www\./, '')); } catch (_) { hs = null; }
     const lead = brandLead(hs && hs.emails);
@@ -170,8 +237,16 @@ async function build(pool, opts = {}) {
   const out = { tried: 0, verified: 0, results: [] };
   try {
     const list = await due(pool, opts.limit || PER_DAY);
+    const room = opts.room || (opts.deps ? null : creditRoom);
+    let n = 0;
     for (const item of list) {
       if (!opts.deps && (await spentSince(pool, startedAt)) >= (opts.budget || DAILY_USD)) { out.stoppedFor = 'budget'; break; }
+      // THE NIGHT COMES FIRST. Read from Hunter itself (free), every 20 brands.
+      if (room && n++ % 20 === 0) {
+        const cr = await room().catch(() => null);
+        if (cr) { out.credits = out.credits || { before: cr.left }; out.credits.after = cr.left; out.credits.kept = cr.keep; }
+        if (cr && !cr.ok) { out.stoppedFor = 'night-credits'; out.stoppedWhy = cr.why; break; }
+      }
       let res;
       try { res = await research(pool, item, opts.deps || {}); }
       catch (e) { res = { brand: item.brand, status: 'error', why: e.message, source: item.source }; }
@@ -183,12 +258,33 @@ async function build(pool, opts = {}) {
       } else if (['catch_all', 'unverifiable', 'no_contact'].includes(res.status)) {
         require('./brandReach').record(pool, { brand: res.brand, domain: res.website, status: res.status, why: res.why }).catch(() => {});
       }
-      out.results.push({ brand: res.brand, status: res.status, why: res.why || null });
+      out.results.push({ brand: res.brand, status: res.status, why: res.why || null, source: res.source || item.source || null });
       console.log(`[brand-library-build] ${res.brand}: ${res.status}${res.why ? ' (' + String(res.why).slice(0, 120) + ')' : ''}`);
     }
     out.spent = opts.deps ? 0 : await spentSince(pool, startedAt);
+    if (room && out.credits) { const cr = await room().catch(() => null); if (cr) out.credits.after = cr.left; }
+    out.bySource = {};
+    for (const x of out.results) { const b = (out.bySource[x.source || '?'] = out.bySource[x.source || '?'] || { tried: 0, verified: 0 }); b.tried++; if (x.status === 'verified') b.verified++; }
     return out;
   } finally { _busy = false; }
+}
+
+// What Hunter holds now, and whether the build may spend any of it: the
+// credits left, less NIGHT_KEEP for every night before the reset. Pure given
+// the account (acct, today) for tests. -> { ok, left, keep, nights, why }
+function roomFrom(acct, today) {
+  if (!acct || !acct.ok) return { ok: false, left: null, keep: null, why: 'could not read the Hunter account, so nothing is spent' };
+  const HP = require('./hunterPace');
+  const nights = HP.nightsUntil(acct.resetDate, today);
+  const p = acct.credits || acct.searches;
+  if (!p) return { ok: false, left: null, keep: null, why: 'the Hunter account shows no credits' };
+  const keep = NIGHT_KEEP * nights;
+  return { ok: p.left > keep, left: p.left, keep, nights,
+    why: p.left > keep ? null : `${p.left} Hunter credits left and ${keep} are kept for the ${nights} night(s) before the reset` };
+}
+async function creditRoom() {
+  const HP = require('./hunterPace');
+  return roomFrom(await HP.readAccount(), HP.centralDate ? HP.centralDate() : new Date().toISOString().slice(0, 10));
 }
 
 async function spentSince(pool, since) {
@@ -202,10 +298,39 @@ async function spentSince(pool, since) {
 async function verified(pool, { days = 120, limit = 400 } = {}) {
   await ensureTable(pool);
   return (await pool.query(
-    `SELECT brand_name, website, category, contact_name, contact_title, email, source, verified_at FROM brand_library
+    `SELECT brand_name, website, category, contact_name, contact_title, email, source, verified_at, sells, segment FROM brand_library
       WHERE status = 'verified' AND COALESCE(email, '') <> '' AND COALESCE(contact_name, '') <> ''
         AND verified_at > NOW() - ($1 || ' days')::interval ORDER BY verified_at DESC LIMIT $2`, [String(days), limit])
     .catch(() => ({ rows: [] }))).rows;
+}
+
+// The verified rows ONE AGENT can still be offered: never a brand that agent
+// already holds or pitched (one brand per agent), never a person anyone here
+// emailed inside the cooldown. Brands with public proof first; the rest in an
+// order that differs by athlete, so a roster filled in one night is not all
+// handed the same twelve brands.
+async function available(pool, { agentId, athleteId, days = 120, cooldownDays = 14, limit = 300 } = {}) {
+  await ensureTable(pool);
+  return (await pool.query(
+    `SELECT b.brand_name, b.website, b.category, b.contact_name, b.contact_title, b.email, b.source, b.verified_at, b.sells, b.segment
+       FROM brand_library b
+      WHERE b.status = 'verified' AND COALESCE(b.email, '') <> '' AND COALESCE(b.contact_name, '') <> ''
+        AND b.verified_at > NOW() - ($1 || ' days')::interval
+        AND NOT EXISTS (SELECT 1 FROM outreach_queue m WHERE m.agent_id = $2
+              AND regexp_replace(lower(m.brand_name), '[^a-z0-9]', '', 'g') = b.brand_key)
+        AND NOT EXISTS (SELECT 1 FROM outreach_logs l WHERE lower(l.sent_to_email) = lower(b.email)
+              AND l.sent_at > NOW() - ($3 || ' days')::interval)
+      ORDER BY (COALESCE(b.source, '') <> 'wider-pool') DESC, md5(b.brand_key || $4) LIMIT $5`,
+    [String(days), String(agentId || ''), String(cooldownDays), String(athleteId || ''), limit])
+    .catch((e) => { console.error('[brand-library] available: ' + e.message); return { rows: [] }; })).rows;
+}
+
+// Why the brands we could not reach were not reached, most common first.
+async function whys(pool) {
+  await ensureTable(pool);
+  return (await pool.query(
+    `SELECT status, COALESCE(source, '?') AS source, method, left(regexp_replace(COALESCE(why, ''), '[^a-zA-Z ,]', '', 'g'), 60) AS why, COUNT(*)::int AS n
+       FROM brand_library GROUP BY 1, 2, 3, 4 ORDER BY n DESC LIMIT 40`).catch(() => ({ rows: [] }))).rows;
 }
 
 async function summary(pool) {
@@ -227,7 +352,9 @@ function start(pool) {
     const c = _central(Date.now());
     if (c.weekday === 'Sat' || c.weekday === 'Sun' || c.hour < RUN_HOUR || c.day === _lastDay) return;
     _lastDay = c.day;
-    build(pool).then((r) => console.log(`[brand-library-build] ${c.day}: tried ${r.tried}, verified ${r.verified}`))
+    // The wider pool is topped up first (free), so the build has brands to try.
+    require('./brandPool').refill(pool, { target: PER_DAY * 3 }).catch((e) => { console.error('[brand-pool] refill: ' + e.message); return null; })
+      .then(() => build(pool)).then((r) => console.log(`[brand-library-build] ${c.day}: tried ${r.tried}, verified ${r.verified}`))
       .catch((e) => console.error('[brand-library-build] failed: ' + e.message));
   }, 10 * 60 * 1000);
   if (t.unref) t.unref();
@@ -236,4 +363,4 @@ function start(pool) {
 
 function _reset() { _busy = false; _lastDay = null; _table = null; }
 
-module.exports = { brandLead, RESTRICTED, ON, PER_DAY, DAILY_USD, RETRY_DAYS, ensureTable, due, research, build, verified, summary, start, _reset };
+module.exports = { brandLead, RESTRICTED, ON, PER_DAY, DAILY_USD, RETRY_DAYS, METHOD, NIGHT_KEEP, roomFrom, creditRoom, ensureTable, due, research, build, verified, available, whys, summary, start, _reset };

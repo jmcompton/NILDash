@@ -69,6 +69,9 @@ const CACHE_DAYS = parseInt(process.env.HUNTER_CACHE_DAYS, 10) || 30;
 // rules, checked Dec 9 2026): at 5 a search cost up to 5 credits. Two is
 // enough to read the domain's pattern and one named person.
 const LIMIT = parseInt(process.env.HUNTER_DOMAIN_LIMIT, 10) || 2;
+// The marketing search reads a few more, so the one with a partnerships title
+// is among them.
+const MARKETING_LIMIT = parseInt(process.env.HUNTER_MARKETING_LIMIT, 10) || 5;
 const LANE = 'hunter';
 
 // ── Monthly credit budget ────────────────────────────────────────────────────
@@ -478,7 +481,13 @@ async function findDomainEmails(domain, opts = {}) {
   // THE PEOPLE SEARCH (Dec 14 2026, services/hunterFirst): the same call asking
   // only for named people in charge (personal addresses, senior or executive).
   // Its own cache row, so it never answers for, or is answered by, the plain one.
-  const key = opts.people ? dom + '|people' : dom;
+  // THE MARKETING SEARCH (Dec 21 2026, services/brandLibraryBuilder): a brand's
+  // marketing and communications people only, whatever their seniority. The
+  // people search above asks for two senior people of ANY department, and at a
+  // company of a hundred those two are rarely the ones who sign a partnership:
+  // 284 of 463 brands ended "no marketing or partnerships lead found". Its own
+  // cache row, like the people search.
+  const key = opts.marketing ? dom + '|marketing' : opts.people ? dom + '|people' : dom;
 
   const apiKey = process.env.HUNTER_API_KEY;
   if (!apiKey) {
@@ -530,8 +539,9 @@ async function findDomainEmails(domain, opts = {}) {
     return null;
   }
 
-  const params = new URLSearchParams({ domain: dom, limit: String(LIMIT), api_key: apiKey });
-  if (opts.people) { params.set('type', 'personal'); params.set('seniority', 'senior,executive'); }
+  const params = new URLSearchParams({ domain: dom, limit: String(opts.marketing ? MARKETING_LIMIT : LIMIT), api_key: apiKey });
+  if (opts.marketing) { params.set('type', 'personal'); params.set('department', 'marketing,communication'); params.set('required_field', 'full_name,position'); }
+  else if (opts.people) { params.set('type', 'personal'); params.set('seniority', 'senior,executive'); }
   let resp;
   try {
     resp = await _call('domain-search', SEARCH_URL + '?' + params.toString(), { timeoutMs: TIMEOUT_MS, fetchImpl: opts.fetchImpl });

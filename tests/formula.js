@@ -68,7 +68,7 @@ const ok = (n, c, g) => { T++; if (c) OUT.push('PASS ' + n); else { F++; OUT.pus
   const J = fs.readFileSync(REPO + 'server/jobs/outreachQueue.js', 'utf8');
   ok('the fill skips a declined brand before any lookup', /brandDeclines'\)\.blocks\(pool, cand\)/.test(J));
   ok('hometown businesses go on the slate early', /hometown business\(es\) on the slate/.test(J));
-  ok('a brand seat tries the brand library first', /name === 'national' && mixSeats\(\)\.national > 0\) got = await libraryFallback\(\{ early: true \}\)/.test(J));
+  ok('a brand seat tries the brand library first', /_mix && name === 'national' && mixSeats\(\)\.national > 0\) got = await libraryFallback\(\{ early: true \}\)/.test(J));
 
   // ── 5. THE WEBSITE NAMES THE OWNER, HUNTER'S EMAIL FINDER FINDS THEM ─────
   const HF = require(REPO + 'server/services/hunterFirst.js');

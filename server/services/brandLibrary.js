@@ -72,23 +72,18 @@ async function candidates(pool, opts = {}) {
     [String(LOOKBACK_DAYS), String(opts.athleteId || ''), String(opts.agentId || ''), String(COOLDOWN_DAYS)]).catch((e) => {
       console.error('[brand-library] read failed: ' + e.message); return { rows: [] };
     })).rows;
-  // THE BUILT LIBRARY (services/brandLibraryBuilder): brands with public proof
-  // they work with athletes, whose marketing or partnerships lead verified.
+  // THE BUILT LIBRARY (services/brandLibraryBuilder): brands whose marketing or
+  // partnerships lead verified. Those with public proof they work with
+  // athletes, and (Dec 21 2026) consumer brands from the wider pool
+  // (services/brandPool), which carry what they sell and no claim about
+  // athletes. Read per agent: never a brand this agent holds, never a person
+  // emailed inside the cooldown.
   let built = [];
-  try { built = await require('./brandLibraryBuilder').verified(pool, { days: LOOKBACK_DAYS }); } catch (_) { built = []; }
-  const taken = new Set();
-  if (built.length) {
-    const mine = (await pool.query(`SELECT DISTINCT regexp_replace(lower(brand_name), '[^a-z0-9]', '', 'g') AS k FROM outreach_queue WHERE agent_id = $1`,
-      [String(opts.agentId || '')]).catch(() => ({ rows: [] }))).rows.map((r) => r.k);
-    for (const k of mine) taken.add(k);
-    const cooled = new Set((await pool.query(`SELECT DISTINCT lower(sent_to_email) AS e FROM outreach_logs WHERE sent_at > NOW() - ($1 || ' days')::interval AND sent_to_email = ANY($2::text[])`,
-      [String(COOLDOWN_DAYS), built.map((r) => String(r.email || '').toLowerCase())]).catch(() => ({ rows: [] }))).rows.map((r) => r.e));
-    for (const r of built) {
-      if (taken.has(key(r.brand_name)) || cooled.has(String(r.email || '').toLowerCase())) continue;
-      rows.push({ brand_name: r.brand_name, contact_name: r.contact_name, contact_title: r.contact_title, email: r.email,
-        business_category: r.category, brand_size: 'national', lane: 'national', created_at: r.verified_at, signing_evidence: null, built: true,
-        website: r.website });
-    }
+  try { built = await require('./brandLibraryBuilder').available(pool, { agentId: opts.agentId, athleteId: opts.athleteId, days: LOOKBACK_DAYS, cooldownDays: COOLDOWN_DAYS }); } catch (_) { built = []; }
+  for (const r of built) {
+    rows.push({ brand_name: r.brand_name, contact_name: r.contact_name, contact_title: r.contact_title, email: r.email,
+      business_category: r.category, brand_size: 'national', lane: 'national', created_at: r.verified_at, signing_evidence: null, built: true,
+      website: r.website, sells: r.sells || null, segment: r.segment || null, wide: r.source === 'wider-pool' });
   }
   // A LOCAL SPONSOR STAYS LOCAL (Dec 14 2026). A brand whose only proof of
   // paying athletes is in one state (services/payingBrands) goes only to an
@@ -120,7 +115,8 @@ async function candidates(pool, opts = {}) {
     rows.sort((a, b) => new Date(b.created_at) - new Date(a.created_at));
     let looked = 0;
     for (const r of rows) {
-      if (evOf(r).length || skip.has(key(r.brand_name))) continue;
+      // A wider-pool brand holds no athlete deal by construction: not asked.
+      if (evOf(r).length || skip.has(key(r.brand_name)) || r.wide) continue;
       if (++looked > 80) break;      // database reads only, but bounded
       try { const ev = await SE.forBrand(pool, r.brand_name, opts.athlete); if (ev && ev.ok) r.signing_evidence = ev.evidence; } catch (_) { /* no evidence */ }
       // Dec 11 2026 (JohnMark: "whatever works best ... 5 quality deals all
@@ -132,7 +128,12 @@ async function candidates(pool, opts = {}) {
       if (!evOf(r).length) { try { const any = await anyProof(pool, r.brand_name, opts.athlete); if (any.length) r.signing_evidence = any; } catch (_) { /* none */ } }
     }
   }
-  rows.sort((a, b) => (evOf(b).length > 0) - (evOf(a).length > 0) || new Date(b.created_at) - new Date(a.created_at));
+  // Brands with proof first. The rest in an order of this athlete's own, so
+  // the athletes of one roster, filled side by side, do not all reach for the
+  // same twelve brands and leave each other short (Dec 21 2026).
+  const _h = (r) => require('crypto').createHash('md5').update(key(r.brand_name) + '|' + String(opts.athleteId || '')).digest('hex');
+  rows.sort((a, b) => (evOf(b).length > 0) - (evOf(a).length > 0)
+    || (evOf(a).length ? new Date(b.created_at) - new Date(a.created_at) : (_h(a) < _h(b) ? -1 : 1)));
   const seen = new Set();
   for (const r of rows) {
     const k = key(r.brand_name);
@@ -143,8 +144,13 @@ async function candidates(pool, opts = {}) {
       brand_key: k, brand_name: r.brand_name, lane: 'national', pool: 'library',
       brandSize: r.brand_size === 'regional' ? 'regional' : 'national',
       website: dom ? 'https://' + dom : null, category: r.business_category || null,
-      why: 'A brand that has worked with athletes, with a marketing contact we reached before',
+      // Said only of a brand we hold proof for. A wider-pool brand says what it sells.
+      why: (r.wide && !evOf(r).length) ? `A brand that sells ${r.sells || 'consumer products'}, with a marketing contact we verified`
+        : 'A brand that has worked with athletes, with a marketing contact we reached before',
       signingEvidence: evOf(r).length ? evOf(r) : undefined,
+      // What it sells, in plain words: the one thing a pitch may say about a
+      // brand with no athlete deal on record (services/fitReasons).
+      sells: r.sells || undefined, segment: r.segment || undefined, wide: (r.wide && !evOf(r).length) || undefined,
       knownPerson: { name: r.contact_name, title: r.contact_title || '', query: 'library', sourceUrl: null, confidence: 'high' },
     });
     if (out.length >= limit) break;
@@ -191,7 +197,7 @@ async function size(pool) {
         AND COALESCE(contact_name, '') <> '' AND (lane IN ('national', 'social') OR brand_size IN ('national', 'regional'))
         AND created_at > NOW() - ($1 || ' days')::interval`, [String(LOOKBACK_DAYS)]).catch(() => ({ rows: [{ n: 0 }] }))).rows[0];
   let built = 0;
-  try { built = (await require('./brandLibraryBuilder').verified(pool, { days: LOOKBACK_DAYS })).length; } catch (_) { built = 0; }
+  try { built = (await require('./brandLibraryBuilder').verified(pool, { days: LOOKBACK_DAYS, limit: 100000 })).length; } catch (_) { built = 0; }
   return ((r && r.n) || 0) + built;
 }
 

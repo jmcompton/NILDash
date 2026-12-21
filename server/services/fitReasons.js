@@ -13,6 +13,8 @@
 //                   an athlete in it
 //   region          the brand signed an athlete at a school in the athlete's
 //                   state, or company research places it there
+//   category        (Dec 21 2026) none of the above on record: what the brand
+//                   sells, from its company listing. No claim about athletes.
 //
 // Two outputs. `lines` are facts about the BRAND, handed to the writer as its
 // evidence (pitchWriter: the only things a message may say about a business,
@@ -119,6 +121,18 @@ function build(cand, athlete, extra = {}) {
   // ── THEIR OFFER, AS THE PROGRAM PAGE STATES IT ──────────────────────────
   if (typeof c.offerSummary === 'string' && c.offerSummary.trim() && !/\d{1,3}(,\d{3})+|\d{4,}/.test(c.offerSummary)) {
     push(c.offerSummary.trim().replace(/[.;\s]+$/, ''), null, null);
+  }
+  // ── NO ATHLETE DEAL ON RECORD: WHAT THEY SELL (Dec 21 2026) ─────────────
+  // JohnMark: "we need a wider pool and we need to eliminate that rule." A
+  // brand from the wider pool (services/brandPool) has no campaign, program,
+  // sport or region fact, and used to be refused for it. It is pitched on the
+  // one thing we do know: what it sells, as its company listing states. The
+  // line makes no claim that the brand works with athletes, and the card
+  // tells the agent so.
+  if (!kinds.size && typeof c.sells === 'string' && c.sells.trim()) {
+    const sells = c.sells.trim().replace(/[.;\s]+$/, '');
+    push(`Sells ${sells}`,
+      `What they sell: ${sells} (company listing). No athlete deal on record for this brand yet`, 'category');
   }
   // ── THE ATHLETE'S SIDE ──────────────────────────────────────────────────
   const v = extra.verifiedIg;
