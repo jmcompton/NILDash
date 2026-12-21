@@ -848,7 +848,9 @@ async function naStart(autoOpenAllowed) {
   // took a third of the screen and pushed the day's pitches out of sight. It
   // opens by itself only on a wide screen with a mouse; elsewhere, on a tap.
   var _touch = false; try { _touch = window.matchMedia('(pointer: coarse)').matches; } catch (_) {}
-  var eager = !NA.onboarding && autoOpenAllowed && NA.autoOpen && !sessionStorage.getItem(NA_SESSION_KEY) && window.innerWidth >= 1400 && !_touch;
+  // NEVER BY ITSELF (Dec 21 2026, JohnMark: the app looked cluttered; the open
+  // panel took a third of every screen). It opens when the agent taps it.
+  var eager = false && !NA.onboarding && autoOpenAllowed && NA.autoOpen && !sessionStorage.getItem(NA_SESSION_KEY) && window.innerWidth >= 1400 && !_touch;
   if (eager) {
     try { sessionStorage.setItem(NA_SESSION_KEY, '1'); } catch (_) {}
     naOpen();

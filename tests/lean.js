@@ -42,7 +42,7 @@ console.log('-- WHY THE PANEL OPENED LATE: the decision was a guess --');
   ok('init stores it before starting', /NA\.autoOpen = !\(opts && opts\.autoOpen === false\);/.test(CL));
   ok('and stores it BEFORE naStart runs',
     CLC.indexOf('NA.autoOpen = !(opts') < CLC.indexOf('naStart(true);'), null);
-  ok('the eager gate reads the real flag, not a cache (and never during first-login onboarding)', /var eager = !NA\.onboarding && autoOpenAllowed && NA\.autoOpen &&/.test(CLC));
+  ok('the assistant never opens by itself (Dec 21 2026: it took a third of the screen); the old gate stays behind it', /var eager = false && !NA\.onboarding && autoOpenAllowed && NA\.autoOpen &&/.test(CLC));
 
   // The late-open fallback is GONE. There is now no path that opens the panel after
   // the response, so the bug cannot come back through a stale guess.

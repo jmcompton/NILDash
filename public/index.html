@@ -9689,7 +9689,7 @@ function _dsRenderAll() {
       // we never contradict it with "Try Refresh".
       var emptyLine = _dsLaneNote[lane]
         ? ''
-        : '<div class="ds-lane-empty">No ' + esc(_dsLaneMeta[lane].label.toLowerCase()) + ' matches found right now. Try Refresh.</div>';
+        : '<div class="ds-lane-empty">No ' + esc(_dsLaneMeta[lane].label.toLowerCase()) + ' matches yet for this athlete.</div>';
       body.innerHTML = topNote + emptyLine;
       return;
     }
@@ -11434,7 +11434,9 @@ function dsToggleWhy(i) {
   panel.style.display = 'block';
 }
 
-function runDealScan()    { return _dsRunScan(false); }
+// ONE BUTTON (Dec 21 2026): "Search" runs the first search and, once results
+// are on the page, a fresh one. The separate Refresh button is gone.
+function runDealScan()    { var l = document.getElementById('ds-lanes'); return _dsRunScan(!!(l && l.style.display !== 'none')); }
 
 // Run a scan for a NAMED athlete. The assistant calls this; it selects the athlete
 // the same way the picker does, then runs the same scan the button runs. No second
@@ -16531,7 +16533,11 @@ async function checkDeadlineNotifications() {
   }
   renderNotifPanel();
 }
-setTimeout(function(){ checkDeadlineNotifications(); setInterval(checkDeadlineNotifications, 30*60*1000); }, 3000);
+// The old deadline bell is gone (Dec 21 2026): its deadlines were guesses
+// ("counter offer due 2 days after Negotiating"), it fetched every athlete's
+// deals every 30 minutes, and on screen it was a bare number by the search.
+// Real dates live on Deliverables.
+// setTimeout(function(){ checkDeadlineNotifications(); setInterval(checkDeadlineNotifications, 30*60*1000); }, 3000);
 renderNotifPanel();
 
 // ── CSV Export helpers ────────────────────────────────────────────────────
@@ -20653,9 +20659,11 @@ async function promptBusinessAddress() {
     var bar = document.createElement('div');
     bar.id = 'bizAddressBanner';
     bar.setAttribute('role', 'alert');
-    bar.style.cssText = 'margin:12px 16px 0;padding:12px 14px;border:1px solid #f59e0b;border-radius:10px;background:rgba(245,158,11,0.08);color:var(--text);font-size:13px;line-height:1.5;display:flex;gap:12px;align-items:center;flex-wrap:wrap';
-    bar.innerHTML = '<div style="flex:1;min-width:220px"><b>Add your business address.</b> <span class="bab-long">The law (CAN-SPAM) requires a mailing address at the bottom of every outreach email, and it should be yours. Until it is set, your first email cannot go out.</span><span class="bab-short">Your first email cannot go out until it is set.</span></div>'
-      + '<button class="run-btn" style="padding:7px 14px">Add it in Settings</button>';
+    // ONE SLIM LINE (Dec 21 2026): it stays until the address is set, but it no
+    // longer takes the top third of a phone.
+    bar.style.cssText = 'margin:10px 16px 0;padding:8px 12px;border:1px solid rgba(245,158,11,0.55);border-radius:10px;background:rgba(245,158,11,0.07);color:var(--text);font-size:12.5px;line-height:1.4;display:flex;gap:10px;align-items:center';
+    bar.innerHTML = '<div style="flex:1;min-width:0"><b>Add your business address.</b> <span style="color:var(--muted)">Your first email can\'t go out until it\'s set (CAN-SPAM).</span></div>'
+      + '<button class="run-btn" style="padding:6px 12px;font-size:12px;white-space:nowrap">Add it</button>';
     bar.querySelector('button').onclick = function () { try { showView('settings', null); } catch (e) {} setTimeout(function () { var c = document.getElementById('biz-address-card'); if (c) c.scrollIntoView({ behavior: 'smooth', block: 'start' }); }, 150); };
     var host = document.querySelector('#appScreen .main') || document.getElementById('appScreen');
     if (host) host.insertBefore(bar, host.firstChild);
@@ -22205,10 +22213,12 @@ async function loadHomeIgLine() {
     var el = document.createElement('div');
     el.id = 'home-ig-line';
     el.style.cssText = 'padding:0 2px';
-    var needs = Object.keys(igStatus).filter(function(id){ var d = igStatus[id].display; return d === 'needs_new_link' || d === 'personal_account' || d === 'not_connected'; })
-      .map(function(id){ var x = igStatus[id]; return escHtml(String(x.athleteName || '').split(' ')[0] || 'An athlete') + ' (' + ({ needs_new_link: 'needs new link', personal_account: 'personal account', not_connected: 'not connected' })[x.display] + ')'; });
-    el.innerHTML = igCountLine().replace('margin:0 0 12px', 'margin:0 0 4px')
-      + (needs.length ? '<div style="font-size:11px;color:var(--muted);margin:0 0 12px">' + needs.slice(0, 6).join(' · ') + (needs.length > 6 ? ' · and ' + (needs.length - 6) + ' more' : '') + ' <a href="#" onclick="showView(\'roster\', null);return false" style="color:var(--accent)">Send links</a></div>' : '');
+    // ONE LINE, NAMING ONLY THE BROKEN ONES (Dec 21 2026): the tally and the
+    // list of every unconnected athlete sat above the greeting.
+    var broke = Object.keys(igStatus).filter(function(id){ var d = igStatus[id].display; return d === 'needs_new_link' || d === 'personal_account'; })
+      .map(function(id){ return escHtml(String(igStatus[id].athleteName || '').split(' ')[0] || 'An athlete'); });
+    el.innerHTML = '<div style="font-size:12px;color:var(--muted);margin:0 0 10px">Instagram: ' + broke.slice(0, 3).join(', ') + (broke.length > 3 ? ' and ' + (broke.length - 3) + ' more' : '')
+      + (broke.length === 1 ? ' needs' : ' need') + ' a new link. <a href="#" onclick="showView(\'roster\');return false" style="color:var(--accent)">Send it</a></div>';
     home.insertBefore(el, home.firstElementChild);
   } catch (e) { /* Home works without it */ }
 }
@@ -23250,8 +23260,11 @@ function hqRender() {
   var emails = (d.cards || []).filter(function (c) { return c.channel === 'email'; }).length;
   var others = (d.cards || []).length - emails;
   if (d.blocker) {
+    // The notice above already says what is wrong and how to fix it; a large
+    // disabled button repeating "Blocked" is only clutter (Dec 21 2026).
     btn.textContent = 'Blocked for ' + String(d.athlete.name).split(' ')[0];
     btn.disabled = true;
+    bar.hidden = true;
   } else if (!emails) {
     btn.textContent = others ? 'Nothing to approve — work these on the cards' : 'Nothing to approve';
     btn.disabled = true;

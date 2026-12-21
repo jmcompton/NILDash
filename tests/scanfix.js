@@ -126,7 +126,7 @@ console.log('\n-- 4. THE PANEL OPENS BEFORE THE GREETING, NOT AFTER --');
     /if \(log\) log\.innerHTML = '';/.test(stc) || /thinking\.remove\(\)/.test(stc));
   // Was a cached guess; now the server's real answer, read from /api/auth/me before
   // the greeting request. lean.js owns the detail.
-  ok('the eager open is gated on the real server decision', /var eager = !NA\.onboarding && autoOpenAllowed && NA\.autoOpen &&/.test(stc));
+  ok('the assistant never opens by itself (Dec 21 2026: it took a third of the screen); the old gate stays behind it', /var eager = false && !NA\.onboarding && autoOpenAllowed && NA\.autoOpen &&/.test(stc));
   ok('and on the once-per-browser-session flag', /!sessionStorage\.getItem\(NA_SESSION_KEY\)/.test(stc));
   ok('a resumed conversation is closed again', /if \(eager && j\.resumed\) naClose\(\)/.test(stc));
   ok('with naClose, NOT naDismiss: the agent did not close it',

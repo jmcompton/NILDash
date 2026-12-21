@@ -463,7 +463,10 @@
       // First-visit tooltip: once per tool per user.
       getState().then(function (st) {
         var seen = st && st.tooltipsSeen && st.tooltipsSeen[viewId];
-        if (!seen) setTimeout(function () { showTooltip(viewId); }, 400);
+        // No first-visit tooltip (Dec 21 2026): it sat over the very buttons it
+        // pointed at, and told an agent with an athlete picked to pick one. The
+        // "?" on each page still explains the tool.
+        if (false && !seen) setTimeout(function () { showTooltip(viewId); }, 400);
       });
     });
   }

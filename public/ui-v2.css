@@ -325,3 +325,31 @@ html[data-ui="v2"]:not([data-v2nav]) .sidebar-nav{visibility:hidden;animation:v2
   html[data-ui="v2"] .v2-rr > :nth-child(2),html[data-ui="v2"] .v2-rr > :nth-child(3),html[data-ui="v2"] .v2-rr > :nth-child(4){display:none}
   html[data-ui="v2"] .v2-acts .v2-b:nth-of-type(2){display:none}
 }
+
+/* ── LESS ON SCREEN (Dec 21 2026) ─────────────────────────────────────────
+   JohnMark: "it looks cluttered ... simple and not complex." */
+/* The old deadline bell: a bare number by the search box. */
+#notifBell, #notifPanel { display: none !important; }
+/* Find brands: one Search button. */
+#deals-refresh-btn { display: none !important; }
+/* The foot of the sidebar: the account, then Subscribe, then two quiet
+   links side by side instead of three stacked boxes. */
+.sidebar-bottom { display: grid !important; grid-template-columns: 1fr 1fr; gap: 6px; }
+.sidebar-bottom > .user-card, .sidebar-bottom > #adminModeSwitcher, .sidebar-bottom > #agentSubscribeBtn { grid-column: 1 / -1; }
+.sidebar-bottom > .user-card { order: 1; } .sidebar-bottom > #adminModeSwitcher { order: 2; }
+.sidebar-bottom > #agentSubscribeBtn { order: 3; }
+.sidebar-bottom > #theme-toggle-btn, .sidebar-bottom > .logout-btn { order: 4; width: auto !important; margin: 0 !important;
+  padding: 6px 4px !important; border: none !important; background: transparent !important; color: var(--muted) !important;
+  font-size: 11.5px !important; text-transform: none !important; letter-spacing: 0 !important; font-family: inherit !important; text-align: center; }
+.sidebar-bottom > #theme-toggle-btn:hover, .sidebar-bottom > .logout-btn:hover { color: var(--text) !important; }
+/* Phones: the assistant is a small round button in the corner, and the page
+   leaves room for it, so it never sits on a card or a button. */
+@media (max-width: 760px) {
+  body:not(.na-open) #na-tab { bottom: 14px !important; right: 14px !important; padding: 9px !important; border-radius: 999px !important; box-shadow: 0 6px 18px rgba(0,0,0,.35); }
+  body:not(.na-open) #na-tab > span:not(.na-mark) { display: none !important; }
+  #appScreen .main .content { padding-bottom: 84px !important; }
+}
+/* The address notice on a phone: text first, a small button beside it. */
+#bizAddressBanner { flex-wrap: nowrap; }
+#bizAddressBanner > div { min-width: 0; }
+#bizAddressBanner .run-btn { width: auto !important; flex: 0 0 auto !important; margin: 0 !important; }
