@@ -409,18 +409,15 @@
     };
     next(); next(); next();
   }
-  // Pitch a brand folds to one line until it is wanted.
+  // PITCH A BRAND LIVES ON FIND BRANDS (Dec 21 2026). It was a card at the
+  // foot of Today, where JohnMark found it in the way and agents did not look
+  // for it. Finding a brand is what Find brands is for, so it moves there, at
+  // the top, open.
   function brCollapse() {
-    var card = document.getElementById('br-card');
-    if (!card || card.__v2) return;
-    card.__v2 = true;
-    card.classList.add('v2-br', 'shut');
-    var head = card.firstElementChild;
-    if (!head) return;
-    var t = document.createElement('button');
-    t.type = 'button'; t.className = 'v2-br-open'; t.textContent = 'Pitch a brand you saw';
-    t.onclick = function () { card.classList.remove('shut'); var i = document.getElementById('br-brand'); if (i) i.focus(); };
-    card.insertBefore(t, card.firstChild);
+    var card = document.getElementById('br-card'), deals = document.getElementById('view-deals');
+    if (!card || !deals || deals.contains(card)) return;
+    card.classList.add('v2-br-moved');
+    deals.insertBefore(card, deals.firstChild);
   }
   function installToday() {
     if (typeof window.hqRender !== 'function' || window.hqRender.__v2) return;

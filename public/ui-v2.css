@@ -486,3 +486,6 @@ html[data-ui="v2"] .v2t-card .v2t-see:hover{background:#17171A}
 #v2Out .to{font-size:12px;color:#6E6E75;margin-top:10px}
 #v2Out .sj{font-weight:600;margin:4px 0 8px}
 #v2Out .tx{white-space:pre-wrap;color:#C8C8CC;font-size:13px}
+/* Pitch a brand, at the top of Find brands (Dec 21 2026) */
+html[data-ui="v2"] #view-deals #br-card{background:#111112!important;border:1px solid #1F1F22!important;border-radius:10px!important;padding:16px!important;margin-bottom:18px!important}
+html[data-ui="v2"] #view-deals #br-card > div:first-child{font-size:15px!important;font-weight:600!important;color:#EDEDEF!important}

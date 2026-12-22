@@ -24456,7 +24456,8 @@ document.addEventListener("DOMContentLoaded", function () {
   var Q = '(max-width:1024px), (pointer: coarse)';
   function place() {
     var card = document.getElementById('br-card'), home = document.getElementById('view-home'), panel = document.getElementById('home-panel');
-    if (!card || !home || !panel) return;
+    // Pitch a brand moved to Find brands (ui-v2.js): nothing to place on Today.
+    if (!card || !home || !panel || !home.contains(card)) return;
     var phone = window.matchMedia && window.matchMedia(Q).matches;
     var tabs = document.getElementById('home-tabs'), news = document.getElementById('home-news');
     var par = panel.parentNode;
