@@ -158,8 +158,19 @@ async function list(pool, agentId, n = 10) {
   await ensureTable(pool);
   return (await pool.query(`SELECT * FROM agent_brand_asks WHERE agent_id = $1 ORDER BY created_at DESC LIMIT $2`, [String(agentId), Math.min(50, n)])).rows.map(view);
 }
+// A MESSAGE SAVED BEFORE THE RULE (Dec 21 2026). Asks refused before Dec 20
+// kept "tonight's AI ceiling is reached ($2.83 of $2.50)" as their saved
+// message, and the list kept serving it: the customer-error guard caught it 24
+// times an hour (X Shadyside). Every saved message is read through the same
+// rule as a new one, so our costs and limits never leave the server.
+const INTERNAL = /\$\s?\d|ceiling|\bcap\b|budget|allowance|credits?\b|pot is spent|NIGHT_AI|_USD\b|stack|undefined|ECONN|ETIMEDOUT|status code \d{3}/i;
+function plainMessage(brand, msg) {
+  if (!msg) return null;
+  if (!INTERNAL.test(String(msg))) return msg;
+  return `Something on our side stopped the research on ${brand || 'that brand'} before it finished. Nothing was sent. Try again.`;
+}
 function view(r) {
-  return { id: r.id, brand: r.brand, status: r.status, message: r.message || null, athlete: r.athlete_name || null, contact: r.contact || null,
+  return { id: r.id, brand: r.brand, status: r.status, message: plainMessage(r.brand, r.message), athlete: r.athlete_name || null, contact: r.contact || null,
     waiting: Array.isArray(r.waiting) ? r.waiting : [], at: r.created_at, doneAt: r.done_at || null,
     // Where to look the person up when no email could be used.
     lookup: r.status === 'not_possible' && r.detail && r.detail.person && r.detail.person.name
@@ -326,4 +337,4 @@ async function defaultFill(pool, agentId, athlete, cand, brand) {
   });
 }
 
-module.exports = { lineFor, combine, detail, ensureTable, precheck, identify, tidyName, choose, start, get, list, reasonFor, CONTACTED_DAYS, MAX_ATHLETES, MAX_PER_DAY };
+module.exports = { plainMessage, lineFor, combine, detail, ensureTable, precheck, identify, tidyName, choose, start, get, list, reasonFor, CONTACTED_DAYS, MAX_ATHLETES, MAX_PER_DAY };

@@ -52,7 +52,8 @@ function holiday(date) {
   const d = typeof date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(date) ? date : centralDate(date);
   const extra = String(process.env.NO_SEND_DAYS || '').split(',').map((s) => s.trim()).filter(Boolean);
   if (extra.includes(d)) return 'a day set as no-send';
-  return daysOf(Number(d.slice(0, 4))).get(d) || null;
+  // THE HOLIDAY BREAK (services/holidayBreak, Dec 21 2026), after the named days.
+  return daysOf(Number(d.slice(0, 4))).get(d) || (require('./holidayBreak').sendOff(d) ? 'the holiday break' : null);
 }
 
 module.exports = { ON, holiday, centralDate, daysOf, nthWeekday };

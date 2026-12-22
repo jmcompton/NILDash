@@ -1,3 +1,4 @@
+process.env.HOLIDAY_BREAK = 'off';   // dates here are not the Dec 2026 break (tests/holidaybreak.js covers it)
 // Follow-ups on an automatic account (Dec 14 2026).
 //   written in the approved wording only: day 4 points back at the first email,
 //     day 11 is the last note with an easy no; no stats, no writer

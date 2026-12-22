@@ -597,7 +597,11 @@ async function runAgent(pool, agent, { date, deps = {} } = {}) {
     const F = await followUpPass(pool, agent.id, Closer, nowMs, deps)
       .catch((e) => { console.error('[auto-send] follow-ups:', e.message); return { list: [], stops: [], offered: 0, approved: 0, error: e.message }; });
     // ── THEN THE NEW PITCHES, IN THE ROOM THAT IS LEFT ───────────────────
-    const P = await pitchPass(pool, agent, Closer, deps, { afterFollowUps: true });
+    // THE HOLIDAY BREAK (services/holidayBreak): the last morning before it
+    // sends follow-ups only, no new pitch.
+    const _hb = deps.pitchesOff != null ? deps.pitchesOff : require('./holidayBreak').pitchesOff(nowMs);
+    const P = _hb ? { approved: 0, offered: 0, list: [], waiting: [], skipped: [], note: 'follow-ups only before the holiday break', blocked: false }
+      : await pitchPass(pool, agent, Closer, deps, { afterFollowUps: true });
     const approved = P.approved + F.approved;
     const offered = P.offered + F.offered;
     const note = P.approved || !F.approved ? P.note

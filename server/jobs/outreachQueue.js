@@ -282,6 +282,8 @@ function today(ms) {
 // anything. Double-fire safety inside the window is claimNight()'s job, not this
 // function's -- see the scheduler comment in server/index.js.
 function nightlyWindowOpen(ms) {
+  // THE HOLIDAY BREAK (services/holidayBreak): no overnight search.
+  if (require('../services/holidayBreak').nightOff(ms == null ? Date.now() : ms)) return false;
   const h = centralParts(ms == null ? Date.now() : ms).hour;
   return h >= WINDOW_START_HOUR && h < WINDOW_END_HOUR;
 }
@@ -4772,6 +4774,7 @@ async function topUp(pool, opts = {}) {
 // 5:00 to 7:00am Central, after the night's window closes: each pass takes the
 // athletes whose agent's run has finished and who were not topped up yet.
 function topUpWindowOpen(ms) {
+  if (require('../services/holidayBreak').nightOff(ms == null ? Date.now() : ms)) return false;
   const p = centralParts(ms == null ? Date.now() : ms);
   return p.hour >= WINDOW_END_HOUR && p.hour < WINDOW_END_HOUR + 2;
 }

@@ -18297,7 +18297,7 @@ try {
   if (!MP.enabled()) {
     console.log('[market-pools] scheduled pool build is OFF (MARKET_POOL_SCHEDULE=off or no GOOGLE_PLACES_API_KEY)');
   } else {
-    const mpTick = () => { MP.tick(store.pool).catch((e) => console.error('[market-pools] tick failed:', e.message)); };
+    const mpTick = () => { if (require('./services/holidayBreak').nightOff()) return; MP.tick(store.pool).catch((e) => console.error('[market-pools] tick failed:', e.message)); };
     setTimeout(mpTick, 3 * 60 * 1000);
     setInterval(mpTick, 15 * 60 * 1000);
     console.log(`[market-pools] scheduled: once a night ${MP.WINDOW_START_HOUR}:00-midnight Central, target ${MP.TARGET} usable a market`);
@@ -18339,7 +18339,7 @@ try {
 // 'nightly-floor' fault naming it, read by the morning alert.
 try {
   const CN = require('./services/campusNightly');
-  const cnTick = () => { CN.tick(store.pool).catch((e) => console.error('[campus-nightly] tick failed:', e.message)); };
+  const cnTick = () => { if (require('./services/holidayBreak').nightOff()) return; CN.tick(store.pool).catch((e) => console.error('[campus-nightly] tick failed:', e.message)); };
   setTimeout(cnTick, 5 * 60 * 1000);
   setInterval(cnTick, 15 * 60 * 1000);
   console.log(`[campus-nightly] scheduled: ${CN.PER_TEAM} cards a team once a night ${CN.WINDOW_START_HOUR}-${CN.WINDOW_END_HOUR}am Central`);
@@ -18355,7 +18355,7 @@ try {
 // on the same services.
 try {
   const PF = require('./services/preflight');
-  const pfTick = () => { PF.ensureTonight(store.pool).catch((e) => console.error('[preflight] tick failed:', e.message)); };
+  const pfTick = () => { if (require('./services/holidayBreak').nightOff()) return; PF.ensureTonight(store.pool).catch((e) => console.error('[preflight] tick failed:', e.message)); };
   setTimeout(pfTick, 90 * 1000);
   setInterval(pfTick, 5 * 60 * 1000);
   console.log('[preflight] scheduled: 00:30 Central before each nightly run, once a night');
@@ -18388,6 +18388,8 @@ if (String(process.env.SEND_FAULTS || 'on').toLowerCase() !== 'off') {
 try {
   const MA = require('./services/morningAlert');
   const alertTick = () => {
+    // THE HOLIDAY BREAK: no night ran, so there is no morning to report on.
+    if (require('./services/holidayBreak').nightOff()) return;
     MA.runOnce(store.pool).catch((e) => console.error('[morning-alert] tick failed:', e.message));
   };
   setTimeout(alertTick, 3 * 60 * 1000);
@@ -18437,7 +18439,7 @@ try { require('./services/readiness').start(store.pool); } catch (e) { console.e
 // while the switch is off or before 5:30.
 try {
   const S5 = require('./services/shortOfFive');
-  const s5Tick = () => { S5.runOnce(store.pool).catch((e) => console.error('[short-of-five] tick failed:', e.message)); };
+  const s5Tick = () => { if (require('./services/holidayBreak').nightOff()) return; S5.runOnce(store.pool).catch((e) => console.error('[short-of-five] tick failed:', e.message)); };
   setTimeout(s5Tick, 4 * 60 * 1000);
   setInterval(s5Tick, 5 * 60 * 1000);
 } catch (e) {

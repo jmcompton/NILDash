@@ -1872,6 +1872,12 @@
       "failed": 0,
       "total": 20,
       "fault": null
+    },
+    "holidaybreak": {
+      "passed": 15,
+      "failed": 0,
+      "total": 15,
+      "fault": null
     }
   }
 }

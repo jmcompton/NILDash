@@ -1,3 +1,4 @@
+process.env.HOLIDAY_BREAK = 'off';   // the Dec 2026 break is covered by tests/holidaybreak.js
 'use strict';
 // ── THE TOP-UP BEFORE MORNING (Dec 21 2026) ──   node tests/topup.js
 // JohnMark: "what i want is there to be 5 brands every morning."

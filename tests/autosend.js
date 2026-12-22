@@ -1,4 +1,5 @@
 'use strict';
+process.env.HOLIDAY_BREAK = 'off';   // dates here are not the Dec 2026 break (tests/holidaybreak.js covers it)
 // ── DONE FOR YOU: SEND MY PITCHES EVERY MORNING (services/autoSend) ─────────
 // Runs against the local test Postgres. The Closer's batch, its approval and
 // the note email are stand-ins; what is under test is who gets run, when,

@@ -225,7 +225,7 @@ async function spentSinceWindow(pool, now) {
 }
 
 function start(pool) {
-  const t = setInterval(() => { tick(pool).catch((e) => console.error('[five-keeper] tick failed: ' + e.message)); }, TICK_MINUTES * 60 * 1000);
+  const t = setInterval(() => { if (require('./holidayBreak').nightOff()) return; tick(pool).catch((e) => console.error('[five-keeper] tick failed: ' + e.message)); }, TICK_MINUTES * 60 * 1000);
   if (t.unref) t.unref();
   return t;
 }

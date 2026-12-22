@@ -1,3 +1,4 @@
+process.env.HOLIDAY_BREAK = 'off';   // the Dec 2026 break is covered by tests/holidaybreak.js
 'use strict';
 // Needs the test Postgres. Sends nothing.
 //
@@ -37,7 +38,7 @@ const XMAS = Date.parse('2026-12-25T16:00:00Z');
   ok(ND.holiday('2027-09-06') === 'Labor Day', 'Labor Day 2027 is Sept 6');
   ok(ND.holiday('2027-11-25') === 'Thanksgiving' && ND.holiday('2027-11-26') === 'the day after Thanksgiving', 'Thanksgiving 2027 is Nov 25, and the Friday after');
   ok(ND.holiday('2026-11-26') === 'Thanksgiving', 'Thanksgiving 2026 is Nov 26');
-  ok(ND.holiday('2026-12-23') === null && ND.holiday('2026-12-28') === null && ND.holiday('2027-01-04') === null, 'ordinary days are not');
+  ok(ND.holiday('2026-12-21') === null && ND.holiday('2026-12-22') === null && ND.holiday('2027-01-04') === null, 'ordinary days are not (Dec 23 to Jan 3 is the holiday break, tests/holidaybreak.js)');
   ok(ND.holiday(XMAS) === 'Christmas Day', 'a moment is read as its Central date');
   ok(ND.holiday(Date.parse('2026-12-25T05:30:00Z')) === 'Christmas Eve', '  11:30pm Christmas Eve Central is still Christmas Eve');
   process.env.NO_SEND_DAYS = '2027-03-01';
