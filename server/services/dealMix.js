@@ -228,11 +228,27 @@ const NOT_A_LEAD = /\b(intern|internship|student|volunteer|trainee|apprentice)\b
 // A brand the agent named (services/proBrands) may be a ten-person company
 // whose founder signs every partnership: there, the owner is the right person.
 const OWNER_TITLE = /\b(founder|co-?founder|owner|ceo|chief executive|president|principal|managing (director|partner))\b/i;
-function contactTitleOk(title, { owner = false } = {}) {
+// ── SOMEONE WHO CAN CONNECT US (Dec 21 2026) ─────────────────────────────────
+// Pitch a brand, when the brand has no partnerships or marketing person on
+// record: JohnMark, "just because there's no marketing or partnership contact
+// doesn't mean we can't get another contact that can connect us to them". A
+// connector gets a short note asking them to pass it on. Anyone in
+// communications, PR, community, social, events, sales or business
+// development, an owner or executive, or a senior person in another team; never
+// engineering, finance, legal, HR, IT, support or a junior role.
+const NOT_A_CONNECTOR = /\b(engineer\w*|software|developer|devops|data scien\w*|finance|financial|accounting|accountant|payroll|controller|legal|counsel|attorney|paralegal|compliance|human resources|hr|recruit\w*|talent acquisition|it|information technology|security|warehouse|logistics|driver|technician|mechanic|nurse|clinical|medical|assistant|associate|clerk|cashier|receptionist|customer service|support|billing|collections?|procurement|purchasing|quality|maintenance|facilities)\b/i;
+function connectorTitleOk(title) {
+  const t = String(title || '').trim();
+  if (!t) return { ok: false, why: 'no title recorded for the contact' };
+  if (NOT_A_LEAD.test(t) || NOT_A_CONNECTOR.test(t)) return { ok: false, why: `"${t}" is not someone who can pass a partnership along` };
+  return { ok: true, why: null };
+}
+function contactTitleOk(title, { owner = false, connector = false } = {}) {
   const t = String(title || '').trim();
   if (!t) return { ok: false, why: 'no title recorded for the contact' };
   if (NOT_A_LEAD.test(t)) return { ok: false, why: `"${t}" is not a lead who can sign a partnership` };
   if (owner && OWNER_TITLE.test(t)) return { ok: true, why: null };
+  if (connector && !CONTACT_TITLE.test(t)) return connectorTitleOk(t);
   if (!CONTACT_TITLE.test(t)) return { ok: false, why: `"${t}" is not a partnerships, influencer or marketing contact` };
   return { ok: true, why: null };
 }
@@ -280,6 +296,6 @@ function describe(tier, rem) {
 
 module.exports = { notABrand,
   ON, MIX, SIZES, LANES, TIER_LABEL, mixFor, laneOf, lanesFor, remaining, sizeOf, seatOk,
-  isOfficialProgramPage, officialPageOf, contactTitleOk, holdsUnderMix, heldByLane, describe, ensureColumns,
+  isOfficialProgramPage, officialPageOf, contactTitleOk, connectorTitleOk, holdsUnderMix, heldByLane, describe, ensureColumns,
   PROGRAM_HOSTS, PROGRAM_PATH, CONTACT_TITLE,
 };

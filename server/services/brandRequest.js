@@ -179,6 +179,8 @@ async function step(pool, id, text) {
 // The research's own progress line -> the step an agent reads, or null.
 function stepOf(msg, brand) {
   const m = String(msg || '');
+  const c = m.match(/no partnerships or marketing person on record; (.+?) \(([^)]*)\) can connect us/i);
+  if (c) return `No partnerships person on record. Found ${c[1].trim()}${c[2] && !/^no title$/i.test(c[2]) ? ', ' + c[2].trim() : ''}, who can pass it along`;
   let p = m.match(/(?:its own website names|its website names, and Hunter found the email of,|Hunter has) (.+?)(?: \(([^)]*)\))?(?:;|,) no search/i)
     || m.match(/search found (.+?) \(([^)]*)\)/i);
   if (p) return `Found ${p[1].trim()}${p[2] && !/^no title$/i.test(p[2]) ? ', ' + p[2].trim() : ''}`;
@@ -269,7 +271,10 @@ function view(r) {
     linkedinNote: r.status === 'not_possible' && r.detail && r.detail.linkedin ? r.detail.linkedin : null,
     // Where to look the person up when no email could be used.
     lookup: r.status === 'not_possible' && r.detail && r.detail.person && r.detail.person.name
-      ? 'https://www.linkedin.com/search/results/people/?keywords=' + encodeURIComponent(r.detail.person.name + ' ' + r.brand) : null };
+      ? 'https://www.linkedin.com/search/results/people/?keywords=' + encodeURIComponent(r.detail.person.name + ' ' + r.brand)
+      // Nobody on record at all: the brand's partnerships people on LinkedIn.
+      : r.status === 'not_possible' && r.detail && r.detail.lookupBrand
+        ? 'https://www.linkedin.com/search/results/people/?keywords=' + encodeURIComponent(r.brand + ' partnerships') : null };
 }
 const finish = (pool, id, status, message, extra = {}) => pool.query(
   `UPDATE agent_brand_asks SET status = $2, message = $3, athlete_id = COALESCE($4, athlete_id), athlete_name = COALESCE($5, athlete_name), contact = $6, waiting = $7::jsonb, detail = $8::jsonb, done_at = NOW() WHERE id = $1`,
@@ -351,17 +356,28 @@ async function work(pool, agentId, id, pre, deps) {
       `SELECT contact_name, contact_title, channel, email_label FROM outreach_queue WHERE athlete_id = $1 AND state = 'queued' AND LOWER(brand_name) = LOWER($2) ORDER BY created_at DESC LIMIT 1`, [String(lead.id), cand.brand_name])
       .catch(() => ({ rows: [] }))).rows[0] || {};
     const who = card.contact_name ? `${card.contact_name}${card.contact_title ? ', ' + card.contact_title : ''}` : null;
+    // SOMEONE WHO CAN CONNECT US (Dec 21 2026): not the partnerships or
+    // marketing person, so the pitch asks them to pass it on, and says so.
+    const DM = require('./dealMix');
+    const connector = !!(card.contact_title && !DM.contactTitleOk(card.contact_title, { owner: true }).ok);
+    if (connector) await passAlong(pool, lead.id, cand.brand_name).catch((e) => console.error('[brand-request] pass-along: ' + e.message));
     const both = included.length ? ` One email names ${[lead, ...included].map((x) => first(x.name)).join(' and ')}.` : '';
     const more = left.length ? ` ${left.map((w) => first(w.name)).join(' and ')} ${left.length === 1 ? 'is' : 'are'} next in line for ${brand}: one brand gets one email at a time, so they are offered once this one is answered or runs its course.` : '';
     const unsure = /not confirmed/i.test(String(card.email_label || '')) ? ` Their email was found but ${brand}'s mail server will not confirm any address, so the card is marked "Found, not confirmed".` : '';
-    return finish(pool, id, 'ready', `A pitch to ${brand} for ${[lead, ...included].map((x) => x.name).join(' and ')}${who ? ', written to ' + who : ''}, is waiting for your approval.${both}${lead._chosenWhy ? ' Chosen because: ' + lead._chosenWhy : ''}${unsure}${more}`,
+    const names = [lead, ...included].map((x) => x.name).join(' and ');
+    const head = connector
+      ? `A pitch to ${brand} for ${names}, written to ${who}, is waiting for your approval. ${brand} has no partnerships or marketing person on record, so the email asks ${first(card.contact_name)} to pass it to whoever handles partnerships.`
+      : `A pitch to ${brand} for ${names}${who ? ', written to ' + who : ''}, is waiting for your approval.`;
+    return finish(pool, id, 'ready', `${head}${both}${lead._chosenWhy ? ' Chosen because: ' + lead._chosenWhy : ''}${unsure}${more}`,
       { athleteId: lead.id, athleteName: lead.name, contact: who, waiting: left, detail: { channel: card.channel || null, included: included.map((x) => x.name) } });
   }
   // NEVER EMPTY-HANDED. No email NILDash will stand behind is not the end:
   // the person it found is named, so the agent can reach them directly.
   const tr = ((r && r.tried) || []).filter((x) => x && x.person && x.person.name && AF.neverContactHit({ neverContact: [brand] }, x.brand)).pop();
   const who = tr ? tr.person : null;
-  const reach = who ? ` The person to reach is ${who.name}${who.title ? ', ' + tidy(who.title, 90) : ''}. Look them up on LinkedIn and send them the message below.` : '';
+  const _big = /national|large/i.test(String((cand && (cand.brandSize || cand.lane)) || '')) || /\b(inc|corp|company|brands)\b/i.test(String(ident.parent || ''));
+  const reach = who ? ` The person to reach is ${who.name}${who.title ? ', ' + tidy(who.title, 90) : ''}. Look them up on LinkedIn and send them the message below.`
+    : ` Find ${brand}'s partnerships people on LinkedIn with the link below.${_big ? ` Big brands often run athlete deals through an agency, so their agency may be the better door.` : ''}`;
   let linkedin = null;
   if (who) {
     const ag = (await pool.query(`SELECT name FROM users WHERE id = $1`, [String(agentId)]).catch(() => ({ rows: [] }))).rows[0] || {};
@@ -369,7 +385,23 @@ async function work(pool, agentId, id, pre, deps) {
   }
   return finish(pool, id, 'not_possible', reasonFor(brand, r) + reach, { athleteId: lead.id, athleteName: lead.name, waiting,
     contact: who ? `${who.name}${who.title ? ', ' + tidy(who.title, 90) : ''}` : null,
-    detail: { ident, person: who, note: r && r.note, tried: ((r && r.tried) || []).slice(-3), linkedin } });
+    detail: { ident, person: who, note: r && r.note, tried: ((r && r.tried) || []).slice(-3), linkedin, lookupBrand: !who } });
+}
+
+// The pass-along line, once, before the sign-off of the pitch waiting for approval.
+const PASS_ALONG = "If partnerships aren't your area, I'd be grateful if you could pass this along to whoever handles them.";
+async function passAlong(pool, athleteId, brand) {
+  const d = (await pool.query(
+    `SELECT l.id, l.body_html FROM outreach_queue q JOIN outreach_logs l ON l.id = q.outreach_log_id
+      WHERE q.athlete_id = $1 AND q.state = 'queued' AND LOWER(q.brand_name) = LOWER($2) AND l.status = 'draft' AND l.sent_at IS NULL
+      ORDER BY q.created_at DESC LIMIT 1`, [String(athleteId), brand])).rows[0];
+  if (!d || !d.body_html || d.body_html.includes('pass this along')) return false;
+  const paras = String(d.body_html).split(/(?=<p[ >])/i);
+  let at = paras.findIndex((p) => /^<p[^>]*>\s*(thanks|thank you|best|cheers|sincerely|regards|talk soon|looking forward)/i.test(p));
+  if (at < 0) at = Math.max(0, paras.length - 1);
+  paras.splice(at, 0, `<p>${PASS_ALONG}</p>`);
+  await pool.query(`UPDATE outreach_logs SET body_html = $2, updated_at = NOW() WHERE id = $1 AND sent_at IS NULL`, [d.id, paras.join('')]);
+  return true;
 }
 
 // The other athletes, added to the first one's pitch. -> [{ id, name }] added.
@@ -443,4 +475,4 @@ async function defaultFill(pool, agentId, athlete, cand, brand, hooks = {}) {
   });
 }
 
-module.exports = { plainMessage, stepOf, step, linkedinNote, notify, lineFor, combine, detail, ensureTable, precheck, identify, tidyName, choose, start, get, list, reasonFor, CONTACTED_DAYS, MAX_ATHLETES, MAX_PER_DAY };
+module.exports = { passAlong, PASS_ALONG, plainMessage, stepOf, step, linkedinNote, notify, lineFor, combine, detail, ensureTable, precheck, identify, tidyName, choose, start, get, list, reasonFor, CONTACTED_DAYS, MAX_ATHLETES, MAX_PER_DAY };

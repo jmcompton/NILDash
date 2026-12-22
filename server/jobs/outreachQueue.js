@@ -754,7 +754,7 @@ async function insertCard(pool, { agentId, athleteId, slot, card, marketKey, res
       return false;
     }
     if (card.lane && card.lane !== 'local' && card.lane !== 'hometown' && card.contactTitle) {
-      const t = require('../services/dealMix').contactTitleOk(card.contactTitle, { owner: true });
+      const t = require('../services/dealMix').contactTitleOk(card.contactTitle, { owner: true, connector: !!card.connector });
       if (!t.ok) {
         card._complianceRejected = t.why;
         console.log(`[queue] athlete=${athleteId} "${card.brandName}": not written, ${t.why}`);
@@ -2772,11 +2772,16 @@ async function _fillAthlete(pool, ctx, nightFaults) {
           // marketing person comes from Hunter on the brand's own domain.
           let _h = null;
           try {
-            _h = HF.ON() ? await HF.classify({ brand: cand.brand_name, website: cand.website || null }, { ...HF.liveDeps(), corporate: () => null }) : null;
+            // A BRAND ASKED FOR BY NAME (Pitch a brand): the ladder, right
+            // person first, then someone who can connect us (HF.classifyRequested).
+            _h = !HF.ON() ? null : _request
+              ? await HF.classifyRequested({ brand: cand.brand_name, website: cand.website || null, altDomains: cand.altDomains || [] }, HF.requestedDeps())
+              : await HF.classify({ brand: cand.brand_name, website: cand.website || null }, { ...HF.liveDeps(), corporate: () => null });
           } catch (e) { _h = null; }
           if (_h && _h.result === 'hit' && _h.person && _h.person.name) {
-            pperson = { name: _h.person.name, title: _h.person.title || null, query: 'Hunter', email: _h.person.email || null };
-            say(`${cand.brand_name}: ${_h.from === 'website' ? 'its own website names' : 'Hunter has'} ${pperson.name} (${pperson.title || 'no title'}), no search spent`);
+            pperson = { name: _h.person.name, title: _h.person.title || null, query: 'Hunter', email: _h.person.email || null, connector: !!_h.connector };
+            if (_h.connector) { cand.connectorOk = true; say(`${cand.brand_name}: no partnerships or marketing person on record; ${pperson.name} (${pperson.title || 'no title'}) can connect us`); }
+            else say(`${cand.brand_name}: ${_h.from === 'website' ? 'its own website names' : 'Hunter has'} ${pperson.name} (${pperson.title || 'no title'}), no search spent`);
           } else {
             const reason = 'no partnerships or marketing contact on Hunter or the brand website';
             say(`${cand.brand_name}: skipped, ${reason}`);
@@ -2933,6 +2938,8 @@ async function _fillAthlete(pool, ctx, nightFaults) {
         // regenerated or re-saved draft cannot end up signed twice.
         if (ppitch && ppitch.message) ppitch.message = SIG.appendText(ppitch.message, signature);
         const pcard = Q.buildProgramCard(cand, ppitch, athleteName, pig, pperson);
+        // Someone who can connect us (Pitch a brand): their title is allowed through.
+        if (pperson && pperson.connector) pcard.connector = true;
         // The deal mix's email route: the same pitch, addressed to the named
         // contact's verified address (an email card, not a form).
         if (_mixContact) Object.assign(pcard, Q.buildCard({ brandKey: cand.brand_key, brand: cand.brand_name, rationale: null, athleteName, pitch: ppitch }, _mixContact.ladder, null));

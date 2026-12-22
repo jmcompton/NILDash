@@ -16,7 +16,7 @@
 const store = require('../server/store');
 const INIT_WAIT_MS = parseInt(process.env.INIT_WAIT_MS, 10) || 3000;
 const APPLY = process.argv.includes('--apply');
-const RETRYABLE = /catch-all|ceiling|could not be verified|no verified address|failed on our side|on our side|budget|allowance/i;
+const RETRYABLE = /catch-all|ceiling|could not be verified|no verified address|failed on our side|on our side|budget|allowance|no partnerships or marketing contact|no named contact|no marketing or partnerships contact/i;
 (async () => {
   await new Promise((r) => setTimeout(r, INIT_WAIT_MS));
   const pool = store.pool;

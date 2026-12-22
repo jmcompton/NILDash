@@ -88,7 +88,8 @@ async function _oneAddress({ pool, person, cand, agentId, athleteId, more, noAlt
   const Q = require('./outreachQueue');
   const ONS = require('./ownerNameSearch');
   const _owner = !!(cand && cand.agentTarget) && !noAlt;   // a stand-in is never accepted on an owner's title
-  const t = DM.contactTitleOk(person && person.title, { owner: _owner });
+  const _conn = !!(cand && cand.connectorOk) && !noAlt;   // someone who can connect us (Pitch a brand)
+  const t = DM.contactTitleOk(person && person.title, { owner: _owner, connector: _conn });
   if (!t.ok) return { ok: false, stage: 'title', why: `${(person && person.name) || 'the contact'}: ${t.why}` };
   const ladder = ONS.attachToLadder({ tiers: [] }, person);
   let fin = null;
@@ -116,7 +117,7 @@ async function _oneAddress({ pool, person, cand, agentId, athleteId, more, noAlt
       why: `no verified address for ${person.name} (${person.title}) at ${f.domain || cand.website || 'the brand\'s domain'}: `
         + (f.stop || (fin && fin.verify && fin.verify.why) || 'nothing passed') };
   }
-  const gt = DM.contactTitleOk(g.title, { owner: _owner });
+  const gt = DM.contactTitleOk(g.title, { owner: _owner, connector: _conn });
   if (!gt.ok) return { ok: false, stage: 'title', ladder, fin, why: `${g.name}: ${gt.why}` };
   // Found, not confirmed: written down, so the send gate knows this address was let through on purpose.
   if (g.emailVerify && g.emailVerify.unconfirmed) {

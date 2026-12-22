@@ -154,6 +154,66 @@ async function classify({ brand, website }, deps) {
   return { result: 'hit', domain, pattern, person: contacts[0], out };
 }
 
+// ── A BRAND THE AGENT ASKED FOR BY NAME: THE LADDER (Dec 21 2026) ──────────
+// 23 of 24 Pitch a brand asks in December ended with no pitch. The people
+// search asks Hunter for two SENIOR people of any department, and at Discover
+// or Dr Pepper those two are a CFO and a general counsel, so "no partnerships
+// or marketing contact" was the answer every time. Now, on the brand's domain
+// and then its parent's:
+//   1. the marketing and communications search: a partnerships, influencer,
+//      marketing or brand person (dealMix.contactTitleOk) is the right person;
+//   2. the senior people search: the same, or an owner (a small brand's
+//      founder signs its partnerships);
+//   3. nobody right: someone who can connect us (dealMix.connectorTitleOk),
+//      communications and PR first, then community, social, events, sales,
+//      business development, then an executive. They get a short note asking
+//      them to pass it on (person.connector = true).
+// Every person needs a name, a title and an address at that domain.
+const CONNECT_ORDER = [
+  /\b(communications?|public relations|pr|media relations|press)\b/i,
+  /\b(community|social media|social|content|digital|events?|promotions?)\b/i,
+  /\b(business development|partnership|sales|growth|commercial|retail|account)\b/i,
+  /\b(founder|co-?founder|owner|ceo|chief|president|vice president|vp|general manager|head of|director)\b/i,
+];
+function connectRank(title) { const t = String(title || ''); for (let i = 0; i < CONNECT_ORDER.length; i++) if (CONNECT_ORDER[i].test(t)) return i; return CONNECT_ORDER.length; }
+async function classifyRequested({ brand, website, altDomains }, deps) {
+  const DM = deps.dealMix || require('./dealMix');
+  const domains = [...new Set([rootDomainOf(website), ...((altDomains || []).map(rootDomainOf))].filter((d) => d && !isPlatform(d)))];
+  if (!domains.length) return { result: 'no-domain', domain: null };
+  const toPerson = (e, domain, how) => ({ name: fullName(e), title: e.position || null, email: String(e.email).toLowerCase(),
+    emailSource: 'hunter', emailSourceUrl: e.sourceUrl || null, emailScore: e.confidence || null, source: 'hunter', sources: ['hunter'],
+    sourceUrl: e.sourceUrl || null, domain, how });
+  const connectors = [];
+  let pattern = null, seen = 0;
+  for (const domain of domains) {
+    for (const how of ['marketing', 'people']) {
+      let h = null;
+      try { h = how === 'marketing' ? await deps.marketingSearch(domain) : await deps.peopleSearch(domain); } catch (e) { h = null; }
+      if (h && h.fault) continue;
+      if (h && h.pattern && !pattern) pattern = { domain, pattern: h.pattern, from: 'hunter' };
+      const list = ((h && Array.isArray(h.emails)) ? h.emails : [])
+        .filter((e) => e && e.email && e.type !== 'generic' && fullName(e) && e.position && String(e.email).toLowerCase().endsWith('@' + domain))
+        .sort((a, b) => (b.confidence || 0) - (a.confidence || 0));
+      seen += list.length;
+      const right = list.find((e) => DM.contactTitleOk(e.position, { owner: true }).ok);
+      if (right) return { result: 'hit', domain, pattern, person: toPerson(right, domain, how), connector: false };
+      for (const e of list) if (DM.connectorTitleOk(e.position).ok && !connectors.some((c) => c.email === String(e.email).toLowerCase())) connectors.push(toPerson(e, domain, how));
+    }
+  }
+  if (connectors.length) {
+    connectors.sort((a, b) => connectRank(a.title) - connectRank(b.title) || (b.emailScore || 0) - (a.emailScore || 0));
+    return { result: 'hit', domain: connectors[0].domain, pattern, person: { ...connectors[0], connector: true }, connector: true, others: connectors.slice(1, 3) };
+  }
+  return { result: pattern ? 'pattern' : 'empty', domain: domains[0], pattern, seen };
+}
+function requestedDeps() {
+  const H = require('./hunterLookup');
+  return {
+    marketingSearch: (domain) => H.findDomainEmails(domain, { marketing: true, withPattern: true }),
+    peopleSearch: (domain) => H.findDomainEmails(domain, { people: true, withPattern: true }),
+  };
+}
+
 // SITE_FIRST_ON=off asks Hunter first again.
 const SITE_FIRST = () => !/^(0|false|off|no)$/i.test(String(process.env.SITE_FIRST_ON || 'true').trim());
 
@@ -218,4 +278,4 @@ const ON = () => !/^(0|false|off|no)$/i.test(String(process.env.HUNTER_FIRST_ON 
 // On (approved Dec 14 2026); HUNTER_FIRST_SKIP_EMPTY=off runs the ladder there.
 const SKIP_EMPTY = () => !/^(0|false|off|no)$/i.test(String(process.env.HUNTER_FIRST_SKIP_EMPTY || 'true').trim());
 
-module.exports = { SKIP_EMPTY, SITE_FIRST, SITE_FINDER, FINDER_MIN_SCORE, sitePeople, siteHit, classify, liveDeps, rootDomainOf, isPlatform, rankOf, MIN_CONF, ON };
+module.exports = { classifyRequested, requestedDeps, connectRank, SKIP_EMPTY, SITE_FIRST, SITE_FINDER, FINDER_MIN_SCORE, sitePeople, siteHit, classify, liveDeps, rootDomainOf, isPlatform, rankOf, MIN_CONF, ON };

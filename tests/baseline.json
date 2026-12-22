@@ -1878,6 +1878,12 @@
       "failed": 0,
       "total": 15,
       "fault": null
+    },
+    "brandladder": {
+      "passed": 11,
+      "failed": 0,
+      "total": 11,
+      "fault": null
     }
   }
 }
