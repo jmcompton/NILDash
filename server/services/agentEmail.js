@@ -31,6 +31,14 @@ const SENDS = Object.freeze({
   // agent asked for it and waits on it, so they hear once, when it is ready or
   // when no email could be confirmed (with who to reach on LinkedIn).
   brandRequestDone: true,
+  // ONCE A WEEK, NOT EVERY DAY (Dec 21 2026). JohnMark: "I just want to do it
+  // once a week, not every single day". An account that sends by itself got
+  // "NILDash sent 25 pitches and 33 follow-ups this morning" every weekday,
+  // and a nightly "pitches ready" it had nothing to do with. Both are off for
+  // those accounts; the Monday report (weeklyReport) is their one email about
+  // the work. A reply from a business still reaches them the moment it lands.
+  autoSendNote: false,
+  nightlyDigestForAuto: false,
 });
 
 function enabled(kind) { return SENDS[kind] === true; }

@@ -378,6 +378,12 @@ const CLAIM_CONFLICT = `ON CONFLICT (agent_id, run_date) DO UPDATE SET status = 
 
 // A failure anywhere after the claim is ours: the row says 'failed' with the
 // reason (never stuck at 'claimed'), and it is recorded as a fault.
+async function _sendsItself(pool, agentId) {
+  try {
+    const r = (await pool.query(`SELECT (auto_send_on IS TRUE AND managed_since IS NULL) OR auto_send_pilot IS TRUE AS auto FROM users WHERE id = $1`, [agentId])).rows[0];
+    return !!(r && r.auto);
+  } catch (_) { return false; }   // columns missing: never stop a digest on a guess
+}
 async function _failClaim(pool, id, e, who) {
   const why = String((e && e.message) || e).slice(0, 500);
   await pool.query(`UPDATE nightly_digest_sends SET status = 'failed', error = $2 WHERE id = $1`, [id, why]).catch(() => {});
@@ -396,6 +402,9 @@ async function sendForRun(pool, { agentId, runDate, details }, opts = {}) {
   if (!u || !u.email) return { sent: false, reason: 'no such agent, or no email', athletes: rows.length, cards };
   if (u.archived === true) return { sent: false, reason: 'archived', athletes: rows.length, cards };
   if (u.digest_unsubscribed === true) return { sent: false, reason: 'unsubscribed', athletes: rows.length, cards };
+  // An account that sends by itself is not asked to approve anything: no
+  // nightly email, the Monday report instead (services/agentEmail).
+  if (!opts.send && !require('./agentEmail').enabled('nightlyDigestForAuto') && await _sendsItself(pool, agentId)) return { sent: false, reason: 'sends by itself: weekly report only', athletes: rows.length, cards };
   // The suppression list stops everything, this included.
   const rule = await require('./sendRules').check(pool, { email: u.email, subject: subjectFor(cards), system: 'nightly-digest' });
   if (!rule.ok) return { sent: false, reason: 'suppressed: ' + rule.reason, athletes: rows.length, cards };
@@ -493,6 +502,7 @@ async function sendWaiting(pool, { agentId, runDate }, opts = {}) {
   if (!u || !u.email) return { sent: false, reason: 'no such agent, or no email', athletes: groups.length, cards };
   if (u.archived === true) return { sent: false, reason: 'archived', athletes: groups.length, cards };
   if (u.digest_unsubscribed === true) return { sent: false, reason: 'unsubscribed', athletes: groups.length, cards };
+  if (!opts.send && !require('./agentEmail').enabled('nightlyDigestForAuto') && await _sendsItself(pool, agentId)) return { sent: false, reason: 'sends by itself: weekly report only', athletes: groups.length, cards };
 
   // THE THREE-DAY FLOOR, against every digest, not just waiting ones.
   // opts.force skips it and the once-per-night claim below. It is reachable

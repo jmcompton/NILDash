@@ -648,6 +648,8 @@ async function notes(pool, { now, deps = {} } = {}) {
     if (!claim.rowCount) continue;
     const waiting = (run.detail && Array.isArray(run.detail.waiting)) ? run.detail.waiting : [];
     if (!sent.length && !waiting.length) { out.push({ agentId: run.agent_id, sent: 0, held }); continue; }
+    // ONCE A WEEK (services/agentEmail.autoSendNote): the Monday report says it.
+    if (!deps.send && !require('./agentEmail').enabled('autoSendNote')) { out.push({ agentId: run.agent_id, sent: sent.length, held, emailed: false, why: 'weekly report only' }); continue; }
     try {
       const offUrl = deps.offUrl !== undefined ? deps.offUrl : await offUrlFor(pool, run.agent_id).catch(() => null);
       const msg = noteFor(run, sent, held, pending, { waiting, offUrl });
