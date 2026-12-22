@@ -71,7 +71,7 @@ ok('no personal address anywhere on the page', !/jmcompton04/.test(HTML));
 const mailtos = [...HTML.matchAll(/mailto:([^"?&'\s]+)/g)].map((m) => m[1]);
 ok('every email link on the page is contact@mynildash.com', mailtos.length >= 5 && mailtos.every((m) => m === 'contact@mynildash.com'), mailtos);
 ok('  the contact card and the questions box say it too', /Questions\? Contact us at any time at contact@mynildash\.com/.test(TEXT) && /please contact us: contact@mynildash\.com/.test(TEXT));
-ok('the "last updated" date is the day the Instagram section was added', /Last updated: October 21, 2026/.test(TEXT));
+ok('the "last updated" date is set (updated Dec 22 2026 for the AI and data providers)', /Last updated: December 22, 2026/.test(TEXT));
 ok('no em dash in the new section', !/—|&mdash;/.test(SEC_HTML));
 ok('no em dash anywhere on the page, the older sections and the title included', !/—|&mdash;|&#8212;/.test(HTML) && /<title>Privacy Policy \| NILDash<\/title>/.test(HTML));
 ok('  the list labels read "Label: text" instead', /<strong>Platform functionality<\/strong>: to authenticate users/.test(HTML) && /<strong>Deletion<\/strong>: you may request deletion/.test(HTML)
