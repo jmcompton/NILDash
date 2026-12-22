@@ -2790,11 +2790,36 @@ async function _fillAthlete(pool, ctx, nightFaults) {
             if (_h.connector) { cand.connectorOk = true; say(`${cand.brand_name}: no partnerships or marketing person on record; ${pperson.name} (${pperson.title || 'no title'}) can connect us`); }
             else say(`${cand.brand_name}: ${_h.from === 'website' ? 'its own website names' : 'Hunter has'} ${pperson.name} (${pperson.title || 'no title'}), no search spent`);
           } else {
+            // A BRAND THE AGENT ASKED FOR BY NAME IS NOT GIVEN UP ON HERE
+            // (Dec 22 2026). MET Agency asked for six small and local
+            // businesses (an auto center, an injury clinic, a Pittsburgh
+            // apparel brand) and Hunter knew no one at any of them, so every
+            // one ended "could not be pitched". JohnMark: "if they're looking
+            // for any sort of company ... we need to allow it and try to find
+            // the contacts for them." Asks are a handful a day, so the web
+            // search the night skips is spent here: the marketing or
+            // partnerships lead first, then the owner or general manager.
+            let _fb = null;
+            if (_request) {
+              say(`${cand.brand_name}: nobody on Hunter or its website; searching the web for its marketing lead or owner`);
+              const _city = String(cand.region || region || '').split(',')[0].trim();
+              try {
+                _fb = await finalNameFor(cand.brand_name, '', { agentId, athleteId, say, large: true })
+                  || await finalNameFor(cand.brand_name, _city, { agentId, athleteId, say, large: false });
+              } catch (e) { say(`${cand.brand_name}: web search failed on our side (${e.message})`); _fb = null; }
+            }
+            if (_fb && _fb.name) {
+              const _right = DM.contactTitleOk(_fb.title || '', { owner: true }).ok;
+              pperson = { ..._fb, connector: !_right };
+              if (!_right) cand.connectorOk = true;
+              say(`${cand.brand_name}: the web search found ${pperson.name} (${pperson.title || 'no title'})${_right ? '' : ', who can connect us'}`);
+            } else {
             const reason = 'no partnerships or marketing contact on Hunter or the brand website';
             say(`${cand.brand_name}: skipped, ${reason}`);
             if (cand.lane === 'social' || cand.lane === 'national') BR.record(pool, { brand: cand.brand_name, domain: cand.website || null, status: 'no_contact', why: reason });
             tried.push({ brand: cand.brand_name, result: 'no_name', reason, lane: cand.lane, places: { found: false }, risk: 'normal' });
             continue;
+            }
           }
         } else if (NAME_REQUIRED) {
           try {

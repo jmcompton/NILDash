@@ -375,7 +375,9 @@ async function work(pool, agentId, id, pre, deps) {
   // the person it found is named, so the agent can reach them directly.
   const tr = ((r && r.tried) || []).filter((x) => x && x.person && x.person.name && AF.neverContactHit({ neverContact: [brand] }, x.brand)).pop();
   const who = tr ? tr.person : null;
-  const _big = /national|large/i.test(String((cand && (cand.brandSize || cand.lane)) || '')) || /\b(inc|corp|company|brands)\b/i.test(String(ident.parent || ''));
+  // Every requested brand is a 'national' candidate, so size is read from what
+  // identify() found, not from the candidate (it called every shop a big brand).
+  const _big = !!ident.parent || /\b(inc|corp|corporation|company|brands)\b/i.test(String(ident.name || ''));
   const reach = who ? ` The person to reach is ${who.name}${who.title ? ', ' + tidy(who.title, 90) : ''}. Look them up on LinkedIn and send them the message below.`
     : ` Find ${brand}'s partnerships people on LinkedIn with the link below.${_big ? ` Big brands often run athlete deals through an agency, so their agency may be the better door.` : ''}`;
   let linkedin = null;
