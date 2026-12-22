@@ -137,7 +137,17 @@ const FIRST = '<p>Hi Pat,</p><p>Evan Nanez is a receiver at Cleveland High and g
     stagger: async (o) => { order = o; },
     skipLeftovers: async () => [],
   } });
-  ok('pitches first, then the follow-ups, in one spread', JSON.stringify(order) === JSON.stringify(['p1', 'fu1']) && res.approved === 2 && res.followUps === 1, [order, res]);
+  ok('follow-ups first, then the pitches, in one spread (Dec 21)', JSON.stringify(order) === JSON.stringify(['fu1', 'p1']) && res.approved === 2 && res.followUps === 1, [order, res]);
+  {
+    const AS2 = require('../server/services/autoSend');
+    const P0 = await AS2.pitchPass(null, { id: 'x' }, null, {
+      buildBatch: async () => ({ batch: [{ id: 'p1', athleteId: 'a1' }, { id: 'p2', athleteId: 'a1' }] }),
+      freshIds: async (ids) => new Set(ids), stillTrue: async (ids) => ({ ok: new Set(ids), reasons: new Map() }),
+      reviewFirst: async () => new Set(), approveBatch: async (_a, ids) => ({ approved: ids.length, when: ids.map((id) => ({ id })) }),
+      pitchRoom: 1,
+    }, { afterFollowUps: true });
+    ok('a new pitch only gets the room the follow-ups left; the rest wait as drafts', P0.approved === 1 && P0.held === 1 && !(P0.skipped || []).length, P0);
+  }
   ok('a follow-up the batch carried is not sent as a pitch', !(order || []).includes('stray-fu'));
   const runRow = (await P.query(`SELECT detail FROM auto_send_runs WHERE agent_id = $1 AND run_date = $2`, [AUTO, date])).rows[0];
   ok('the run records the follow-ups with the pitches', runRow && runRow.detail.items.some((x) => x.id === 'fu1' && x.kind === 'follow-up'), runRow && runRow.detail);

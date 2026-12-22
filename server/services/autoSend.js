@@ -410,7 +410,7 @@ async function skipLeftovers(pool, agentId, held, deps = {}) {
 
 // This morning's pitches: picked, checked (services/stillTrue), approved.
 // What could not go is skipped with its reason (skipLeftovers).
-async function pitchPass(pool, agent, Closer, deps) {
+async function pitchPass(pool, agent, Closer, deps, opts = {}) {
   const out = { approved: 0, offered: 0, list: [], waiting: [], skipped: [], note: null, blocked: false };
   const b = deps.buildBatch ? await deps.buildBatch(agent.id) : await Closer.buildBatch(pool, agent.id, { pitchesOnly: true });
   if (b && b.blocked) out.blocked = true;
@@ -449,6 +449,27 @@ async function pitchPass(pool, agent, Closer, deps) {
   if (!items.length) {
     out.skipped = await skipLeftovers(pool, agent.id, waiting, deps).catch((e) => { console.error('[auto-send] skip leftovers:', e.message); return []; });
     out.note = `nothing sent: ${waiting.length} skipped (${waiting.map((w) => w.why).slice(0, 2).join('; ')})`;
+    return out;
+  }
+  // ROOM LEFT AFTER THE FOLLOW-UPS (Dec 21 2026). The follow-ups now go first
+  // and take the day's room before any new pitch. A pitch only gets what the
+  // mailbox limit leaves after everything already approved for today; the rest
+  // stay drafts for the next morning (never skipped, never sent past the limit).
+  if (deps.pitchRoom != null) {
+    out.held = Math.max(0, items.length - Math.max(0, Number(deps.pitchRoom)));
+    items = items.slice(0, Math.max(0, Number(deps.pitchRoom)));
+  } else if (opts.afterFollowUps && !deps.approveBatch) {
+    const TR = require('./teamRoom');
+    const R = await TR.room(pool, agent.id, {}, deps.teamRoom || {});
+    await R.total();
+    for (const a of (deps.pendingToday ? await deps.pendingToday() : await TR.pendingToday(pool, agent.id))) await R.charge(a);
+    const kept = [];
+    for (const x of items) if (await R.take(x.athleteId)) kept.push(x);
+    out.held = items.length - kept.length;
+    items = kept;
+  }
+  if (!items.length) {
+    out.note = out.held ? `${out.held} new pitch${out.held === 1 ? '' : 'es'} wait for tomorrow: the follow-ups used today's room` : 'nothing ready to send';
     return out;
   }
   const r = deps.approveBatch ? await deps.approveBatch(agent.id, items.map((x) => x.id)) : await Closer.approveBatch(pool, agent.id, { ids: items.map((x) => x.id) });
@@ -566,24 +587,26 @@ async function runAgent(pool, agent, { date, deps = {} } = {}) {
     if (missing.length) { await finish(0, 0, 'not sent: ' + missing.join('; ')); return { agentId: agent.id, approved: 0, missing }; }
     const Closer = require('./closer');
     const nowMs = deps.now ? new Date(deps.now).getTime() : Date.now();
-    // ── THE PITCHES ──────────────────────────────────────────────────────
-    const P = await pitchPass(pool, agent, Closer, deps);
-    // ── THEN THE FOLLOW-UPS (Dec 14 2026) ────────────────────────────────
-    // Due follow-ups in the approved wording, after the pitches and inside
-    // what is left of the day's limit. One the thread stops (a reply, a
-    // bounce, marked dead) is stopped with its reason; one held by a check
-    // that could not run waits for tomorrow.
-    const F = P.blocked ? { list: [], stops: [], offered: 0, approved: 0 } : await followUpPass(pool, agent.id, Closer, nowMs, deps)
+    // ── THE FOLLOW-UPS FIRST (Dec 21 2026) ───────────────────────────────
+    // A business that already heard from us once is the likeliest reply, and
+    // the follow-ups were piling up behind the new pitches (Zane: 67 waiting
+    // for a limit of 60). So the due follow-ups, in the approved wording, take
+    // the day's room first. One the thread stops (a reply, a bounce, marked
+    // dead) is stopped with its reason; one held by a check that could not run
+    // waits for tomorrow.
+    const F = await followUpPass(pool, agent.id, Closer, nowMs, deps)
       .catch((e) => { console.error('[auto-send] follow-ups:', e.message); return { list: [], stops: [], offered: 0, approved: 0, error: e.message }; });
+    // ── THEN THE NEW PITCHES, IN THE ROOM THAT IS LEFT ───────────────────
+    const P = await pitchPass(pool, agent, Closer, deps, { afterFollowUps: true });
     const approved = P.approved + F.approved;
     const offered = P.offered + F.offered;
     const note = P.approved || !F.approved ? P.note
       : `${F.approved} follow-up${F.approved === 1 ? '' : 's'} sent; pitches: ${P.note || 'none ready'}`;
     await finish(approved, offered, note, { items: P.list.concat(F.list), waiting: P.waiting, skipped: P.skipped, followUpStops: F.stops });
     if (approved > 0) {
-      // One spread for the whole morning: the pitches first, the follow-ups
-      // after them, 3 to 8 minutes apart.
-      const order = P.list.map((x) => x.id).concat(F.list.map((x) => x.id));
+      // One spread for the whole morning: the follow-ups first, the new
+      // pitches after them, 3 to 8 minutes apart.
+      const order = F.list.map((x) => x.id).concat(P.list.map((x) => x.id));
       try { await (deps.stagger ? deps.stagger(order) : staggerByMailbox(pool, agent.id, order, nowMs)); }
       catch (e) { console.error('[auto-send] stagger failed, sending at the queue pace:', e.message); }
       try { require('../jobs/closerRelease').kick(); } catch (_) { /* the release tick will find them */ }
