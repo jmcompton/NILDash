@@ -16,7 +16,9 @@
 const store = require('../server/store');
 const INIT_WAIT_MS = parseInt(process.env.INIT_WAIT_MS, 10) || 3000;
 const APPLY = process.argv.includes('--apply');
-const RETRYABLE = /catch-all|ceiling|could not be verified|no verified address|failed on our side|on our side|budget|allowance|no partnerships or marketing contact|no named contact|no marketing or partnerships contact/i;
+// --agent <name part>: only this agent's asks (e.g. --agent Seldon).
+const AGENT = (() => { const i = process.argv.indexOf('--agent'); return i > 0 ? String(process.argv[i + 1] || '').toLowerCase() : ''; })();
+const RETRYABLE = /catch-all|ceiling|could not be verified|no verified address|failed on our side|on our side|budget|allowance|no partnerships or marketing contact|no named contact|no marketing or partnerships contact|sells to other businesses|not a fit for an athlete|not a sponsor/i;
 (async () => {
   await new Promise((r) => setTimeout(r, INIT_WAIT_MS));
   const pool = store.pool;
@@ -32,6 +34,7 @@ const RETRYABLE = /catch-all|ceiling|could not be verified|no verified address|f
     const why = [r.message, r.detail && r.detail.note, ...((r.detail && Array.isArray(r.detail.tried)) ? r.detail.tried.map((t) => t && t.reason) : [])].filter(Boolean).join(' | ');
     const key = `${r.agent_id}|${String(r.brand).toLowerCase()}|${r.athlete_id}`;
     if (seen.has(key)) continue;
+    if (AGENT && !String(r.agent || '').toLowerCase().includes(AGENT)) continue;
     seen.add(key);
     if (r.status !== 'failed' && !RETRYABLE.test(why)) { skip.push(`${r.agent || '?'}  "${r.brand}" for ${r.athlete_name}: not a reason a rerun changes (${String(why).slice(0, 90)})`); continue; }
     todo.push(r);
