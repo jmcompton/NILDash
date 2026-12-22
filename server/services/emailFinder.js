@@ -262,7 +262,10 @@ async function find(ctx, deps) {
   }
   // A catch-all domain accepts every guess, so no further guess can be told
   // apart from a real mailbox. Stop rather than spend checks proving nothing.
-  if (catchAll) return res({ stop: 'catch-all domain, and no confirmed pattern built a passing address', catchAll });
+  // A BRAND THE AGENT ASKED FOR (ctx.acceptFound, Dec 21 2026) goes on to the
+  // Email Finder first: 19 of 24 Pitch a brand asks in December ended with no
+  // pitch, most of them here, before the finder was even asked.
+  if (catchAll && !ctx.acceptFound) return res({ stop: 'catch-all domain, and no confirmed pattern built a passing address', catchAll });
   if (notRun) return res({ stop: 'verification could not run', notRun });
 
   // ── A DOMAIN KNOWN TO ACCEPT EVERY ADDRESS (Dec 9 2026) ───────────────
@@ -308,8 +311,27 @@ async function find(ctx, deps) {
           pattern: null, patternFrom: 'hunter-finder', confirmed: false, sourceUrl: f.sourceUrl || null, catchAllPass: true,
           unconfirmed: true, score: f.score != null ? f.score : null, sources: Number(f.sources) || 0 });
       }
-      if (catchAll) return res({ stop: 'catch-all domain', catchAll });
+      if (catchAll && !ctx.acceptFound) return res({ stop: 'catch-all domain', catchAll });
     }
+  }
+  // ── A BRAND ASKED FOR BY NAME, ON A DOMAIN THAT CONFIRMS NOBODY ───────────
+  // (Dec 21 2026). The person was found by name, and the domain's address
+  // pattern is known from real addresses (published on its own site, or
+  // Hunter's pattern from addresses it has seen). The address that pattern
+  // gives for this person is used, labelled "Found, not confirmed", the same
+  // way a found Email Finder address is. A pattern guessed from nothing never
+  // is, and nothing more is paid for once the domain has said catch-all.
+  if (catchAll && ctx.acceptFound) {
+    const c = confirmed.find((x) => (x.from === 'hunter' || x.from === 'inferred') && x.example);
+    const built = c ? EP.construct(c.pattern, n, domain) : null;
+    if (built && sameDomain(built, domain) && !isDesk(built)) {
+      steps.push({ how: `built from the domain's known pattern (${c.pattern})`, email: lc(built), verdict: 'catch-all', ok: true,
+        why: 'the domain cannot confirm any address; the pattern comes from real addresses there' });
+      return done({ email: lc(built), how: `built from the domain's known pattern (${c.pattern}); the domain cannot confirm any address`,
+        verdict: 'catch-all', kind: 'pattern', pattern: c.pattern, patternFrom: c.from, confirmed: false, sourceUrl: c.sourceUrl || null,
+        catchAllPass: true, unconfirmed: true });
+    }
+    return res({ stop: 'catch-all domain, and no known pattern for this person', catchAll });
   }
   // Cheapest first: an address already verified costs nothing to look at.
   const formats = COMMON_FORMATS.map((p) => ({ p, e: EP.construct(p, n, domain) })).filter((x) => x.e && !tried.has(x.e));

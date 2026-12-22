@@ -614,6 +614,22 @@ const run = (ladder, d, extra) => EF.finishLadder({ ladder, out: (extra && extra
     ok(!a5.r.finder.email, '  nothing found: a guessed format is never used', a5.r.finder);
   }
 
+  console.log('\nASKED FOR BY NAME ON A CATCH-ALL DOMAIN WITH A KNOWN PATTERN (Dec 21 2026)');
+  {
+    const ctx = (accept) => ({ name: 'Dan Kubik', domain: 'rockfuel.com', validOnly: true, acceptFound: accept,
+      examples: [{ email: 'jane.roe@rockfuel.com', name: 'Jane Roe', kind: 'published', sourceUrl: 'https://rockfuel.com/team' }] });
+    const d1 = deps({ defaultVerdict: 'accept_all', finder: { email: null } });
+    const k1 = await EF.find(ctx(true), d1);
+    ok(k1.email === 'dan.kubik@rockfuel.com' && k1.unconfirmed === true && k1.patternFrom === 'inferred', 'asked for: the known pattern gives the address, marked found, not confirmed', k1);
+    ok(d1.calls.emailFinder.length === 1, '  the Email Finder is asked first (it may find a better one)', d1.calls.emailFinder);
+    const d2 = deps({ defaultVerdict: 'accept_all', finder: { email: null } });
+    const k2 = await EF.find(ctx(false), d2);
+    ok(!k2.email && /catch-all/.test(k2.stop || ''), '  the nightly run (not asked for) still stops at catch-all', k2);
+    const d3 = deps({ defaultVerdict: 'accept_all', finder: { email: null } });
+    const k3 = await EF.find({ name: 'Dan Kubik', domain: 'rockfuel.com', validOnly: true, acceptFound: true, examples: [] }, d3);
+    ok(!k3.email, '  no real address at the domain: no pattern is guessed', k3);
+  }
+
   console.log(`\n${N - F}/${N} passed`);
   process.exit(F ? 1 : 0);
 })().catch((e) => { console.error('THREW', e.stack); process.exit(1); });
