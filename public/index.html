@@ -12450,7 +12450,7 @@ Write 5 specific talking points formatted as a numbered list. Each point should 
     const data = await r.json();
     if (data.error) {
       const isOverloaded = (data.error||'').toLowerCase().includes('overload') || (data.error||'').includes('529');
-      txt.textContent = isOverloaded ? "Anthropic's servers are busy — please try again in a moment." : 'Error: ' + data.error;
+      txt.textContent = isOverloaded ? 'Busy right now. Please try again in a moment.' : 'That did not work. Please try again.';
     } else {
       txt.textContent = data.response || 'No response received.';
     }

@@ -4568,13 +4568,11 @@ Return ONLY this JSON:
     if (!match) return res.status(500).json({ error: 'Generation failed' });
     checkOff(req.session.userId, 'ai_outreach'); // Getting Started checklist
     const parsedOut = JSON.parse(match[0]);
-    // Attach the brand-personalized media kit link automatically when one exists
+    // NO LINK IN THE EMAIL (Dec 22 2026). The media kit link was added to the
+    // draft as a P.S.; outreach emails carry no links. The link is returned on
+    // its own, for the agent to send after a reply.
     const kitUrl = await findKitVariantUrl(athleteId, brand);
-    if (kitUrl) {
-      const firstName = (athlete.name || '').split(/\s+/)[0];
-      if (firstName && parsedOut.email) parsedOut.email += `\n\nP.S. Here is ${firstName}'s media kit, put together for ${brand}: ${kitUrl}`;
-      parsedOut.kitUrl = kitUrl;
-    }
+    if (kitUrl) parsedOut.kitUrl = kitUrl;
     res.json(parsedOut);
   } catch (err) {
     res.status(500).json({ error: err.message });
