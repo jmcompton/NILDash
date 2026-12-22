@@ -20384,10 +20384,40 @@ async function brSend() {
     var r = await fetch(API_BASE + '/api/agent/brand-request', { method: 'POST', headers: { 'Content-Type': 'application/json' }, credentials: 'include', body: JSON.stringify({ brand: brand, athleteIds: ids }) });
     var d = await r.json();
     if (!r.ok || !d.ok) { _brSay(d.error || 'That could not be started.', '#f87171'); if (go) go.disabled = false; return; }
-    _brSay('Finding the right person at ' + d.brand + ' and writing the pitch. This takes a few minutes. You can leave this page.');
+    _brSay('Working on ' + d.brand + '. This usually takes 1 to 3 minutes. You can leave this page: we email you when it is done.');
+    _brSteps(['Looking up ' + d.brand], true);
     if (inp) inp.value = '';
     brWatch(d.id, 0);
   } catch (e) { _brSay('Something went wrong. Try again.', '#f87171'); if (go) go.disabled = false; }
+}
+// THE STEPS AS THEY HAPPEN (services/brandRequest.step, Dec 21 2026): "Found
+// Nike", "Found Jane Doe, Partnerships Lead", "Email confirmed. Writing the
+// pitch". The last one carries the spinner while the work goes on.
+function _brSteps(list, working) {
+  var box = document.getElementById('br-steps');
+  if (!box) {
+    var st = document.getElementById('br-status'); if (!st) return;
+    box = document.createElement('div'); box.id = 'br-steps';
+    box.style.cssText = 'margin-top:8px;font-size:12.5px;line-height:1.7;color:var(--muted)';
+    st.parentNode.insertBefore(box, st.nextSibling);
+  }
+  if (!list || !list.length) { box.innerHTML = ''; return; }
+  box.innerHTML = list.map(function (t, i) {
+    var last = i === list.length - 1;
+    var mark = last && working ? '<span class="br-spin" aria-hidden="true"></span>' : '<span style="color:var(--accent);display:inline-block;width:14px">&#10003;</span>';
+    return '<div style="display:flex;gap:8px;align-items:center">' + mark + '<span style="color:' + (last && working ? 'var(--text)' : 'var(--muted)') + '">' + _brEsc(t) + '</span></div>';
+  }).join('');
+}
+function brCopyNote(btn) {
+  var t = btn.getAttribute('data-note') || '';
+  try { navigator.clipboard.writeText(t).then(function () { btn.textContent = 'Copied'; setTimeout(function () { btn.textContent = 'Copy message'; }, 1800); }); } catch (e) {}
+}
+function _brNoteHtml(x) {
+  if (!x || !x.linkedinNote) return '';
+  return '<div style="margin-top:8px;padding:10px 12px;border:1px solid var(--border);border-radius:8px;font-size:12.5px;line-height:1.5;color:var(--text)">'
+    + '<div style="color:var(--muted);font-size:11.5px;margin-bottom:4px">A message you can send on LinkedIn</div>' + _brEsc(x.linkedinNote)
+    + '<div style="margin-top:8px;display:flex;gap:8px;flex-wrap:wrap">' + (x.lookup ? '<a href="' + _brEsc(x.lookup) + '" target="_blank" rel="noopener" style="color:var(--accent);font-weight:600">Find them on LinkedIn</a>' : '')
+    + '<button type="button" data-note="' + _brEsc(x.linkedinNote) + '" onclick="brCopyNote(this)" style="background:transparent;border:1px solid var(--border);color:var(--text);border-radius:6px;padding:3px 10px;font:inherit;font-size:12px;cursor:pointer">Copy message</button></div></div>';
 }
 function brWatch(id, n) {
   clearTimeout(_brPoll);
@@ -20395,16 +20425,19 @@ function brWatch(id, n) {
     try {
       var r = await fetch(API_BASE + '/api/agent/brand-request/' + encodeURIComponent(id), { credentials: 'include' });
       var d = await r.json();
+      if (d.steps && d.steps.length) _brSteps(d.steps, d.status === 'working');
       if (d.status && d.status !== 'working') {
         var go = document.getElementById('br-go'); if (go) go.disabled = false;
         _brSay(d.message || '', d.status === 'ready' ? 'var(--accent)' : '#f59e0b');
+        var st = document.getElementById('br-status'); if (st && d.linkedinNote) st.insertAdjacentHTML('beforeend', _brNoteHtml(d));
+        _brPoll = null;
         brRecent();
         if (d.status === 'ready') { try { hqLoad(HQ.selected); } catch (e) {} }
         return;
       }
     } catch (e) {}
     if (n < 120) brWatch(id, n + 1); else { _brSay('Still working. Check back here in a few minutes.'); var g = document.getElementById('br-go'); if (g) g.disabled = false; }
-  }, n < 6 ? 5000 : 10000);
+  }, n < 40 ? 3000 : 10000);
 }
 async function brRecent() {
   var box = document.getElementById('br-recent'); if (!box) return;
@@ -20413,7 +20446,8 @@ async function brRecent() {
     var d = await r.json(); var items = (d.items || []).slice(0, 5);
     box.innerHTML = items.map(function (x) {
       var dot = x.status === 'ready' ? 'var(--accent)' : (x.status === 'working' ? 'var(--muted)' : '#f59e0b');
-      return '<div style="font-size:11px;color:var(--muted);line-height:1.5;padding:6px 0;border-top:1px solid var(--border)"><span style="display:inline-block;width:7px;height:7px;border-radius:50%;background:' + dot + ';margin-right:6px"></span><b style="color:var(--text)">' + _brEsc(x.brand) + '</b> ' + _brEsc(x.status === 'working' ? 'Working on it.' : (x.message || '')) + (x.lookup ? ' <a href="' + _brEsc(x.lookup) + '" target="_blank" rel="noopener" style="color:var(--accent)">Find them on LinkedIn</a>' : '') + '</div>';
+      var now = x.status === 'working' ? ((x.steps && x.steps.length) ? x.steps[x.steps.length - 1] + '…' : 'Working on it.') : (x.message || '');
+      return '<div style="font-size:12px;color:var(--muted);line-height:1.5;padding:8px 0;border-top:1px solid var(--border)"><span style="display:inline-block;width:7px;height:7px;border-radius:50%;background:' + dot + ';margin-right:6px"></span><b style="color:var(--text)">' + _brEsc(x.brand) + '</b> ' + _brEsc(now) + (x.lookup && !x.linkedinNote ? ' <a href="' + _brEsc(x.lookup) + '" target="_blank" rel="noopener" style="color:var(--accent)">Find them on LinkedIn</a>' : '') + _brNoteHtml(x) + '</div>';
     }).join('');
     var w = items.find(function (x) { return x.status === 'working'; });
     if (w && !_brPoll) brWatch(w.id, 6);

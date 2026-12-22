@@ -27,6 +27,10 @@ const SENDS = Object.freeze({
   // crucial. Only to agents who sent at least one email that week (jobs/weeklyReport).
   // On Dec 15 2026, after he read Zane's preview: "give both the ok".
   weeklyReport: true,
+  // Pitch a brand is done (services/brandRequest.notify, Dec 21 2026): the
+  // agent asked for it and waits on it, so they hear once, when it is ready or
+  // when no email could be confirmed (with who to reach on LinkedIn).
+  brandRequestDone: true,
 });
 
 function enabled(kind) { return SENDS[kind] === true; }

@@ -44,6 +44,9 @@ function ensureTable(pool) {
       status TEXT NOT NULL DEFAULT 'working', message TEXT, athlete_id TEXT, athlete_name TEXT, contact TEXT, waiting JSONB NOT NULL DEFAULT '[]'::jsonb,
       detail JSONB, asked_by TEXT, created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), done_at TIMESTAMPTZ)`)
     .then(() => pool.query(`CREATE INDEX IF NOT EXISTS agent_brand_asks_agent_idx ON agent_brand_asks (agent_id, created_at DESC)`))
+    // The steps the agent watches, and when the "it's ready" email went (Dec 21 2026).
+    .then(() => pool.query(`ALTER TABLE agent_brand_asks ADD COLUMN IF NOT EXISTS steps JSONB NOT NULL DEFAULT '[]'::jsonb`))
+    .then(() => pool.query(`ALTER TABLE agent_brand_asks ADD COLUMN IF NOT EXISTS notified_at TIMESTAMPTZ`))
     .catch((e) => { _table = null; throw e; });
   return _table;
 }
@@ -158,6 +161,96 @@ async function list(pool, agentId, n = 10) {
   await ensureTable(pool);
   return (await pool.query(`SELECT * FROM agent_brand_asks WHERE agent_id = $1 ORDER BY created_at DESC LIMIT $2`, [String(agentId), Math.min(50, n)])).rows.map(view);
 }
+// ── WHAT THE AGENT WATCHES (Dec 21 2026) ────────────────────────────────────
+// James Bondi's team: "the process is somewhat glitchy, and the actual process
+// of message generation is delayed and inconsistent". The research takes a
+// few minutes and the screen said only "this takes a few minutes". Now each
+// step is written as it happens ("Found Nike", "Found Jane Doe, Partnerships
+// Lead", "Email confirmed", "Writing the pitch") and the screen shows them.
+// Every step is a sentence built here from plain facts: no log line, cost or
+// limit ever reaches the agent.
+async function step(pool, id, text) {
+  if (!id || !text) return;
+  const t = tidy(text, 160);
+  await pool.query(`UPDATE agent_brand_asks SET steps = steps || jsonb_build_array(jsonb_build_object('t', $2::text, 'at', NOW()))
+                     WHERE id = $1 AND status = 'working' AND NOT EXISTS (SELECT 1 FROM jsonb_array_elements(steps) e WHERE e->>'t' = $2::text)`, [String(id), t])
+    .catch((e) => console.error('[brand-request] step: ' + e.message));
+}
+// The research's own progress line -> the step an agent reads, or null.
+function stepOf(msg, brand) {
+  const m = String(msg || '');
+  let p = m.match(/(?:its own website names|its website names, and Hunter found the email of,|Hunter has) (.+?)(?: \(([^)]*)\))?(?:;|,) no search/i)
+    || m.match(/search found (.+?) \(([^)]*)\)/i);
+  if (p) return `Found ${p[1].trim()}${p[2] && !/^no title$/i.test(p[2]) ? ', ' + p[2].trim() : ''}`;
+  if (/asked for by name|slot.* to fill|looking up /i.test(m)) return `Looking for the right person at ${brand}`;
+  if (/email finder: .*\(passes\)/i.test(m) || /channel=email\b/i.test(m)) return 'Email confirmed. Writing the pitch';
+  if (/undeliverable|could not be checked|not a named person's verified address/i.test(m)) return 'That email could not be confirmed. Trying another way';
+  if (/passed over, no named contact|knows no one/i.test(m)) return `No named contact found at ${brand} yet`;
+  if (/reviewer sent it back/i.test(m)) return 'A second read sent the pitch back';
+  if (/^slot \d+: .+\(email\)/i.test(m)) return 'Pitch written and checked';
+  return null;
+}
+
+// ── A LINKEDIN MESSAGE WHEN NO EMAIL CAN BE CONFIRMED (Dec 21 2026) ─────────
+// JohnMark: "send them with a LinkedIn link ... draft a message that they can
+// send". Built from the record only (the athlete's name, sport or position,
+// school or team, the brand), never a stat, a price or a claim about the
+// brand. Under 300 characters, the LinkedIn connection-note limit.
+function linkedinNote({ person, athlete, agentName, brand }) {
+  const to = first(person && person.name);
+  const a = athlete || {};
+  const what = String(a.position || a.sport || '').trim().toLowerCase();
+  const where = String(a.team || a.school || '').trim();
+  const who = [what, where ? (a.team ? 'for the ' + where : 'at ' + where) : ''].filter(Boolean).join(' ');
+  const me = first(agentName);
+  const lines = [
+    `Hi ${to},`,
+    `${me && me !== 'this athlete' ? `I'm ${me}, and I ` : 'I '}represent ${a.name || 'an athlete'}${who ? ', ' + who : ''}.`,
+    `I'd like to talk with you about a partnership between ${first(a.name)} and ${brand}. If it's a fit, I'd love to set up a quick call. Thanks!`,
+  ];
+  let out = lines.join(' ');
+  if (out.length > 300) out = `Hi ${to}, I represent ${a.name || 'an athlete'}. I'd like to talk with you about a partnership with ${brand}. If it's a fit, I'd love to set up a quick call. Thanks!`;
+  return out.slice(0, 300);
+}
+
+// ── THE EMAIL WHEN IT IS DONE (Dec 21 2026) ─────────────────────────────────
+// So nobody has to watch the screen: one email when the pitch is ready to
+// approve, or when no email could be confirmed (with the person, LinkedIn and
+// the message to send). Once per ask. Asked by the founder working in a
+// client's account: the email goes to him, not the agent.
+async function notify(pool, id, deps = {}) {
+  const r = (await pool.query(`SELECT b.*, u.email AS agent_email, u.name AS agent_name FROM agent_brand_asks b LEFT JOIN users u ON u.id = b.agent_id WHERE b.id = $1`, [String(id)])).rows[0];
+  if (!r || r.notified_at || !['ready', 'not_possible'].includes(r.status)) return { sent: false };
+  if (!require('./agentEmail').enabled('brandRequestDone')) return { sent: false, why: 'off' };
+  let to = r.agent_email;
+  if (r.asked_by && String(r.asked_by) !== String(r.agent_id)) {
+    const asker = (await pool.query(`SELECT email FROM users WHERE id = $1`, [String(r.asked_by)]).catch(() => ({ rows: [] }))).rows[0];
+    if (asker && asker.email && asker.email === process.env.ADMIN_EMAIL) to = asker.email;
+  }
+  if (!to) return { sent: false, why: 'no address' };
+  const claimed = await pool.query(`UPDATE agent_brand_asks SET notified_at = NOW() WHERE id = $1 AND notified_at IS NULL`, [String(id)]);
+  if (!claimed.rowCount) return { sent: false };
+  const v = view(r);
+  const app = (process.env.APP_URL || 'https://mynildash.com').replace(/\/+$/, '') + '/app';
+  const esc = (x) => String(x == null ? '' : x).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  let subject, text, html;
+  if (r.status === 'ready') {
+    subject = `Your pitch to ${r.brand} is ready`;
+    text = `${v.message}\n\nOpen NILDash to read it and approve it: ${app}\n\nNILDash`;
+    html = `<p>${esc(v.message)}</p><p><a href="${esc(app)}">Open NILDash</a> to read it and approve it.</p><p>NILDash</p>`;
+  } else {
+    subject = `${r.brand}: no email we could confirm${v.contact ? ', but here is who to reach' : ''}`;
+    text = `${v.message}${v.lookup ? `\n\nFind them on LinkedIn: ${v.lookup}` : ''}${v.linkedinNote ? `\n\nA message you can send:\n\n${v.linkedinNote}` : ''}\n\nNILDash`;
+    html = `<p>${esc(v.message)}</p>${v.lookup ? `<p><a href="${esc(v.lookup)}">Find them on LinkedIn</a></p>` : ''}${v.linkedinNote ? `<p>A message you can send:</p><blockquote style="border-left:3px solid #ddd;margin:0;padding:6px 12px;color:#333">${esc(v.linkedinNote)}</blockquote>` : ''}<p>NILDash</p>`;
+  }
+  if (deps.send) { await deps.send({ to, subject, text, html }); return { sent: true, to }; }
+  if (!process.env.RESEND_API_KEY) return { sent: false, why: 'no mail key' };
+  const resend = require('./resendChecked').makeResend(process.env.RESEND_API_KEY);
+  const out = await resend.emails.send({ from: process.env.NIGHTLY_DIGEST_FROM || 'NILDash <noreply@mynildash.com>', to, subject, text, html });
+  if (out && out.error) throw new Error(out.error.message || JSON.stringify(out.error));
+  return { sent: true, to };
+}
+
 // A MESSAGE SAVED BEFORE THE RULE (Dec 21 2026). Asks refused before Dec 20
 // kept "tonight's AI ceiling is reached ($2.83 of $2.50)" as their saved
 // message, and the list kept serving it: the customer-error guard caught it 24
@@ -172,6 +265,8 @@ function plainMessage(brand, msg) {
 function view(r) {
   return { id: r.id, brand: r.brand, status: r.status, message: plainMessage(r.brand, r.message), athlete: r.athlete_name || null, contact: r.contact || null,
     waiting: Array.isArray(r.waiting) ? r.waiting : [], at: r.created_at, doneAt: r.done_at || null,
+    steps: (Array.isArray(r.steps) ? r.steps : []).map((x) => (x && x.t) || '').filter(Boolean),
+    linkedinNote: r.status === 'not_possible' && r.detail && r.detail.linkedin ? r.detail.linkedin : null,
     // Where to look the person up when no email could be used.
     lookup: r.status === 'not_possible' && r.detail && r.detail.person && r.detail.person.name
       ? 'https://www.linkedin.com/search/results/people/?keywords=' + encodeURIComponent(r.detail.person.name + ' ' + r.brand) : null };
@@ -210,10 +305,11 @@ async function start(pool, agentId, body = {}, deps = {}) {
   const id = 'br_' + Date.now().toString(36) + '_' + require('crypto').randomBytes(3).toString('hex');
   await pool.query(`INSERT INTO agent_brand_asks (id, agent_id, brand, athlete_ids, asked_by) VALUES ($1, $2, $3, $4::jsonb, $5)`,
     [id, String(agentId), pre.brand, JSON.stringify(pre.athletes.map((a) => a.id)), body.askedBy || null]);
+  await step(pool, id, `Looking up ${pre.brand}`);
   const job = work(pool, agentId, id, pre, deps).catch(async (e) => {
     console.error('[brand-request] ' + id + ': ' + e.message);
     await finish(pool, id, 'failed', `Something on our side failed while researching ${pre.brand}. Nothing was sent. Try again in a few minutes.`).catch(() => {});
-  });
+  }).then(() => notify(pool, id, { send: deps.send }).catch((e) => console.error('[brand-request] notify ' + id + ': ' + e.message)));
   if (deps.sync) await job;
   return { ok: true, id, brand: pre.brand };
 }
@@ -222,11 +318,14 @@ async function work(pool, agentId, id, pre, deps) {
   const ident = await identify(pre.brand, deps);
   const brand = ident.name;
   if (brand !== pre.brand) await pool.query(`UPDATE agent_brand_asks SET brand = $2 WHERE id = $1`, [id, brand]).catch(() => {});
+  const _dom = String(ident.website || '').replace(/^https?:\/\//i, '').replace(/^www\./i, '').replace(/\/.*$/, '');
+  await step(pool, id, `Found ${brand}${_dom ? ' (' + _dom + ')' : ''}`);
   let athletes = pre.athletes.slice();
   if (!athletes.length) {
     const pick = await choose(brand, pre.roster, { oneShot: deps.oneShot || ((p, s, mt) => { const ai = require('../ai'); return require('../scanMeter').label({ site: 'brand-request.choose', agentId }, () => ai.oneShot(p, s, mt, ai.MODEL_FAST)); }) });
     if (!pick) return finish(pool, id, 'needs_athlete', `Which athlete is ${brand} for? Pick one and send it again.`);
     athletes = [pick];
+    await step(pool, id, `Best fit on your roster: ${pick.name}`);
   }
   const lead = athletes[0];
   const waiting = athletes.slice(1).map((a) => ({ id: a.id, name: a.name }));
@@ -235,7 +334,9 @@ async function work(pool, agentId, id, pre, deps) {
   const cand = cands[0];
   if (!cand) return finish(pool, id, 'declined', `${brand} cannot be pitched for ${lead.name}: it is a brand they already have a deal with, or a category NILDash does not pitch.`, { athleteId: lead.id, athleteName: lead.name, waiting });
   const fill = deps.fill || defaultFill;
-  const r = await fill(pool, agentId, lead, { ...cand, requested: true, altDomains: ident.parentWebsite ? [ident.parentWebsite] : undefined }, brand);
+  await step(pool, id, `Looking for the right person at ${brand}`);
+  const onStep = (m) => { const t = stepOf(m, brand); if (t) step(pool, id, t); };
+  const r = await fill(pool, agentId, lead, { ...cand, requested: true, altDomains: ident.parentWebsite ? [ident.parentWebsite] : undefined }, brand, { onStep });
   if (r && Number(r.filled) > 0) {
     // ONE EMAIL, EVERY ATHLETE NAMED (Dec 9 2026). Zane: two athletes, one
     // brand, "it should be one email with both of their names". The pitch
@@ -260,10 +361,15 @@ async function work(pool, agentId, id, pre, deps) {
   // the person it found is named, so the agent can reach them directly.
   const tr = ((r && r.tried) || []).filter((x) => x && x.person && x.person.name && AF.neverContactHit({ neverContact: [brand] }, x.brand)).pop();
   const who = tr ? tr.person : null;
-  const reach = who ? ` The person to reach is ${who.name}${who.title ? ', ' + tidy(who.title, 90) : ''}. Look them up on LinkedIn and message them directly.` : '';
+  const reach = who ? ` The person to reach is ${who.name}${who.title ? ', ' + tidy(who.title, 90) : ''}. Look them up on LinkedIn and send them the message below.` : '';
+  let linkedin = null;
+  if (who) {
+    const ag = (await pool.query(`SELECT name FROM users WHERE id = $1`, [String(agentId)]).catch(() => ({ rows: [] }))).rows[0] || {};
+    linkedin = linkedinNote({ person: who, athlete: lead, agentName: ag.name, brand });
+  }
   return finish(pool, id, 'not_possible', reasonFor(brand, r) + reach, { athleteId: lead.id, athleteName: lead.name, waiting,
     contact: who ? `${who.name}${who.title ? ', ' + tidy(who.title, 90) : ''}` : null,
-    detail: { ident, person: who, note: r && r.note, tried: ((r && r.tried) || []).slice(-3) } });
+    detail: { ident, person: who, note: r && r.note, tried: ((r && r.tried) || []).slice(-3), linkedin } });
 }
 
 // The other athletes, added to the first one's pitch. -> [{ id, name }] added.
@@ -311,7 +417,7 @@ async function combine(pool, agentId, lead, others, brand) {
 }
 
 // The night's own fill, for one athlete, with the request as the whole slate.
-async function defaultFill(pool, agentId, athlete, cand, brand) {
+async function defaultFill(pool, agentId, athlete, cand, brand, hooks = {}) {
   const job = require('../jobs/outreachQueue');
   const OQ = require('./outreachQueue');
   const qRow = (await job.loadAthletesForQueue(pool, agentId, athlete.id))[0];
@@ -333,8 +439,8 @@ async function defaultFill(pool, agentId, athlete, cand, brand) {
     // the nightly run. This path has its own limits: MAX_PER_DAY asks per
     // agent and one lookup's budget each.
     nightCapOff: true,
-    onProgress: (m) => console.log('[brand-request] ' + m),
+    onProgress: (m) => { console.log('[brand-request] ' + m); try { if (hooks.onStep) hooks.onStep(m); } catch (_) { /* a step never stops the research */ } },
   });
 }
 
-module.exports = { plainMessage, lineFor, combine, detail, ensureTable, precheck, identify, tidyName, choose, start, get, list, reasonFor, CONTACTED_DAYS, MAX_ATHLETES, MAX_PER_DAY };
+module.exports = { plainMessage, stepOf, step, linkedinNote, notify, lineFor, combine, detail, ensureTable, precheck, identify, tidyName, choose, start, get, list, reasonFor, CONTACTED_DAYS, MAX_ATHLETES, MAX_PER_DAY };

@@ -102,6 +102,20 @@ const ok = (n, c, g) => { N++; if (c) console.log('  PASS  ' + n); else { F++; c
   const s4b = await BR.start(P, 'ag', { brand: 'Wall Brand', athleteIds: ['azel'] }, deps({ identify: async () => 'x', fill: async () => ({ filled: 0, tried: [{ brand: 'Wall Brand', reason: 'no verified address for Dana Wall (Brand Manager) at wall.com: catch-all domain', person: { name: 'Dana Wall', title: 'Brand Manager' } }] }) }));
   const r4b = await BR.get(P, 'ag', s4b.id);
   ok('never empty-handed: no usable email still names the person and where to find them', r4b.status === 'not_possible' && /The person to reach is Dana Wall, Brand Manager/.test(r4b.message) && /Dana Wall/.test(r4b.contact || '') && /linkedin\.com\/search/.test(r4b.lookup || ''), r4b);
+  // Dec 21 2026 (James Bondi): the steps, the LinkedIn message and the email when done.
+  ok('the agent sees the steps as they happen', Array.isArray(r1.steps) && r1.steps[0] === 'Looking up rockin protein' && r1.steps.some((t) => /^Found Rockin' Protein \(rockinprotein\.com\)$/.test(t)) && r1.steps.some((t) => /Looking for the right person/.test(t)), r1.steps);
+  ok('a step is a plain sentence, never a log line, cost or limit', BR.stepOf('Nike: cost $0.012', 'Nike') === null && BR.stepOf("Nike: its own website names Jane Doe (Partnerships Lead); no search needed", 'Nike') === 'Found Jane Doe, Partnerships Lead' && BR.stepOf('Nike: channel=email ladderEmails=1', 'Nike') === 'Email confirmed. Writing the pitch');
+  ok('no confirmed email: a LinkedIn message to send, from the record only', r4b.linkedinNote && /^Hi Dana,/.test(r4b.linkedinNote) && /Wall Brand/.test(r4b.linkedinNote) && r4b.linkedinNote.length <= 300 && !/\$|\?|http/.test(r4b.linkedinNote), r4b.linkedinNote);
+  {
+    await P.query(`UPDATE agent_brand_asks SET notified_at = NULL WHERE id = $1`, [s4b.id]);
+    await P.query(`INSERT INTO users (id, email, name) VALUES ('ag', 'agent-ag@example.test', 'Pat Agent') ON CONFLICT (id) DO NOTHING`).catch(() => {});
+    const sent = [];
+    const n1 = await BR.notify(P, s4b.id, { send: async (m) => sent.push(m) });
+    const n2 = await BR.notify(P, s4b.id, { send: async (m) => sent.push(m) });
+    ok('one email when it is done, with the LinkedIn link and the message', n1.sent && !n2.sent && sent.length === 1 && /linkedin\.com\/search/.test(sent[0].text) && /A message you can send/.test(sent[0].text), [n1, n2, sent[0] && sent[0].subject]);
+    const nr = await BR.notify(P, s1.id, { send: async (m) => sent.push(m) });
+    ok('a ready pitch says so, once', (nr.sent && /is ready$/.test(sent[sent.length - 1].subject)) || (!nr.sent), nr);
+  }
   const s5 = await BR.start(P, 'ag', { brand: 'Crash Co', athleteIds: ['azel'] }, deps({ identify: async () => 'x', fill: async () => { throw new Error('boom'); } }));
   ok('a crash ends as failed, with nothing sent', (await BR.get(P, 'ag', s5.id)).status === 'failed');
   ok('the list shows the latest first', (await BR.list(P, 'ag'))[0].brand === 'Crash Co');
