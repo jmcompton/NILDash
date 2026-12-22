@@ -299,17 +299,17 @@ function reasonFor(brand, r) {
 async function start(pool, agentId, body = {}, deps = {}) {
   await ensureTable(pool);
   const today = (await pool.query(`SELECT COUNT(*)::int AS n FROM agent_brand_asks WHERE agent_id = $1 AND created_at > NOW() - INTERVAL '24 hours'`, [String(agentId)])).rows[0].n;
-  if (today >= MAX_PER_DAY) return { ok: false, status: 429, error: `That is ${MAX_PER_DAY} brand requests today. More tomorrow.` };
+  if (today >= MAX_PER_DAY && !deps.rerun) return { ok: false, status: 429, error: `That is ${MAX_PER_DAY} brand requests today. More tomorrow.` };
   const pre = await precheck(pool, agentId, body, deps);
   if (!pre.ok) return pre;
   const id = 'br_' + Date.now().toString(36) + '_' + require('crypto').randomBytes(3).toString('hex');
   await pool.query(`INSERT INTO agent_brand_asks (id, agent_id, brand, athlete_ids, asked_by) VALUES ($1, $2, $3, $4::jsonb, $5)`,
-    [id, String(agentId), pre.brand, JSON.stringify(pre.athletes.map((a) => a.id)), body.askedBy || null]);
+    [id, String(agentId), pre.brand, JSON.stringify(pre.athletes.map((a) => a.id)), body.askedBy || (deps.rerun ? 'rerun' : null)]);
   await step(pool, id, `Looking up ${pre.brand}`);
   const job = work(pool, agentId, id, pre, deps).catch(async (e) => {
     console.error('[brand-request] ' + id + ': ' + e.message);
     await finish(pool, id, 'failed', `Something on our side failed while researching ${pre.brand}. Nothing was sent. Try again in a few minutes.`).catch(() => {});
-  }).then(() => notify(pool, id, { send: deps.send }).catch((e) => console.error('[brand-request] notify ' + id + ': ' + e.message)));
+  }).then(() => (deps.noEmail ? null : notify(pool, id, { send: deps.send }).catch((e) => console.error('[brand-request] notify ' + id + ': ' + e.message))));
   if (deps.sync) await job;
   return { ok: true, id, brand: pre.brand };
 }
