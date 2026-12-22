@@ -125,6 +125,7 @@ const ok = (n, c, g) => { N++; if (c) console.log('  PASS  ' + n); else { F++; c
   ok('the fill gives a request its own seat even when the five are full', /const _request = !!ctx\.requestBrand;/.test(q) && /let _s = 1; while \(_taken\.has\(_s\)\) _s\+\+;\n    open = \[_s\];/.test(q) && /_mix\.quota = \{ local: 0, social: 0, national: 1 \}/.test(q));
   ok('a paused market does not block a brand the agent named', /state\.paused_at && !_request/.test(q));
   const src = fs.readFileSync(REPO + 'server/services/brandRequest.js', 'utf8');
+  ok('a brand asked for by name is never refused on a guess from its name (Steel City Brand)', /if \(!_request\) \{\n        const _pf = PF\.reason\(/.test(q));
   ok('it runs the night\'s own fill with the request as the whole slate', /requestBrand: brand, retryCands: \[cand\], maxSlots: 1/.test(src));
   const ix = fs.readFileSync(REPO + 'server/index.js', 'utf8'), h = fs.readFileSync(REPO + 'public/index.html', 'utf8');
   ok('routes', /app\.post\('\/api\/agent\/brand-request'/.test(ix) && /app\.get\('\/api\/agent\/brand-request\/:id'/.test(ix));

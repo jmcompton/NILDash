@@ -2551,7 +2551,12 @@ async function _fillAthlete(pool, ctx, nightFaults) {
         continue;
       }
       // ── A BUSINESS NOBODY WOULD PITCH AN ATHLETE TO (services/poorFit) ────
-      {
+      // A BRAND THE AGENT ASKED FOR BY NAME (Pitch a brand) is never refused
+      // on a guess from its name (Dec 22 2026: "Steel City Brand", a Pittsburgh
+      // apparel brand, was refused as a business that "sells to other
+      // businesses" because its name holds "steel"). These rules screen the
+      // night's own picks; the agent already made this pick.
+      if (!_request) {
         const _pf = PF.reason({ name: cand.brand_name, category: cand.businessCategory || cand.category, lane: cand.lane, sport: (ctx.athleteProfile || profile || {}).sport, gender: (ctx.athleteRow || {}).gender });
         if (_pf) {
           say(`${cand.brand_name}: skipped, ${_pf}`);
