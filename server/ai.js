@@ -4568,12 +4568,13 @@ Generate outreach messages. Return ONLY JSON: {"sponsorshipEmail":{"subject":"su
 
 Your emails:
 - Feel handwritten, not generated
-- Are 150–175 words maximum for the main email
+- Are 80–120 words for the main email
 - Use conversational language a human would actually say
 - Reference the brand subtly — never over-explain their strategy back to them
 - Introduce the athlete briefly with only 1–2 relevant facts
-- Describe ONE simple content idea in plain English
-- Close with "Happy to share more if helpful." or similar — never pushy
+- Never propose or describe anything the athlete would do: no posts, videos, shoots, appearances, events, giveaways or content with teammates. A first email promises nothing; the agent works that out on the call (Dec 22 2026)
+- No dollar amounts, rates or budgets
+- Close by asking for a short call in one plain sentence ("Open to a quick call this week?")
 
 FORBIDDEN — using any of these causes immediate failure:
 "The idea itself is simple" / "As I was thinking through" / "stands out because" / "Hope you're doing well" as standalone opener / "I wanted to reach out" / "unique opportunity" / "perfect fit" / "natural fit" / "synergy" / "leverage" / "seamless" / "authentic journey" / "game-changer" / "thrilled" / "passionate" / "I'm excited" / "I'm confident" / "look forward to hearing" / "at your earliest convenience" / "if it sounds interesting, I'd love to jump on a call" / "moving forward" / "value-add" / "I am writing to" / any section headers / any bullet points in the email body
@@ -4594,19 +4595,18 @@ Category: ${category || 'consumer brand'}
 TARGET EMAIL STYLE:
 - Open by referencing something observable about ${targetBrand} (their market presence, product, footprint)
 - Introduce ${athlete.name} in 1–2 sentences — only the most relevant credential
-- Describe one simple content idea without over-explaining it
-- 1–2 lines on audience alignment
-- Close with "Happy to share more if helpful." or equivalent
+- 1–2 lines on why this athlete fits ${targetBrand}. Propose nothing the athlete would do.
+- Close by asking for a short call
 - Sign off: Name, Role — nothing else
 
 Return ONLY this JSON:
 {
   "sponsorshipEmail": {
     "subject": "${require('./services/pitchSubject').firstTouchSubject(targetBrand)}",
-    "body": "Full email — 150-175 words, no bullets, no headers, reads like a real human email"
+    "body": "Full email, 80-120 words, no bullets, no headers, reads like a real human email"
   },
   "instagramDm": "Under 140 chars — casual opener that sounds like a real DM, not a pitch. Reference one specific thing about the brand.",
-  "partnershipProposal": "2 short paragraphs — what the partnership is and why this athlete, written plainly without pitch language. No bullet lists. No headers.",
+  "partnershipProposal": "2 short paragraphs on why this athlete and this brand make sense, written plainly without pitch language. Promise nothing the athlete would do. No bullet lists. No headers.",
   "followUpEmail": {
     "subject": "Re: ${athlete.name} × ${targetBrand}",
     "body": "60–80 word follow-up for 7 days after no response. Adds one new angle or observation. Ends with soft out — 'no worries if timing isn't right'."
@@ -4615,7 +4615,7 @@ Return ONLY this JSON:
 
   const _genT0 = Date.now();
   try {
-    const raw = await oneShot(prompt, system, 4000, MODEL_GEN, { prose: true });
+    const raw = await oneShot(prompt, system, 2000, MODEL_GEN, { prose: true });
     console.log(`[generateOutreach] model=${MODEL_GEN} ms=${Date.now() - _genT0}`);
     const cleaned = raw.replace(/```json\n?/g, '').replace(/```\n?/g, '').trim();
     const match = cleaned.match(/\{[\s\S]*\}/);

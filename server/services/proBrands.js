@@ -38,6 +38,7 @@ RULES:
 - National consumer brands that sponsor athletes or creators and have a marketing or partnerships team. Not local businesses, not agencies, not leagues or teams, not media.
 - Never a brand the athlete already partners with.
 - Never alcohol, tobacco, vaping, cannabis, gambling, sports betting, firearms or adult brands.
+- Never a product made for one ethnicity, skin type or heritage. You never know or guess who the athlete is in that way.
 - Prefer the brand a fan would find believable for THIS athlete over the biggest brand in a category. A challenger brand that actually signs athletes beats a household giant that signs only superstars.
 - Spread across the athlete's real angles. No more than three brands from one category.
 

@@ -165,6 +165,7 @@
   function emptyAction(viewId) {
     var t = TOOLS[viewId];
     if (t && t.needs === 'deal') {
+      if (typeof window.openAddDeal === 'function') { window.openAddDeal(); return; }
       var m = document.getElementById('addDealModal');
       if (m) { m.classList.add('open'); return; }
     }
@@ -300,7 +301,7 @@
     if (item.key === 'log_deal') {
       if (typeof window.showView === 'function') window.showView('pipeline', document.querySelector('.nav-item[onclick*=pipeline]'));
       var m = document.getElementById('addDealModal');
-      if (m) setTimeout(function () { m.classList.add('open'); }, 60);
+      if (m) setTimeout(function () { if (typeof window.openAddDeal === 'function') window.openAddDeal(); else m.classList.add('open'); }, 60);
       return;
     }
     if (typeof window.showView === 'function') {

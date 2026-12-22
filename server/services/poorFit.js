@@ -21,6 +21,7 @@
 //
 // Pure. jobs/outreachQueue reads both.
 
+const ETHNIC = /\b((indian|desi|south asian|asian|african|afro|black|brown|latina|latino|latinx|hispanic|ethnic|melanin)[- ](skin|hair|beauty|skincare|haircare|complexion|cosmetics?)|(skin|hair|skincare|haircare|beauty) (care )?for (indian|desi|south asian|asian|african|black|brown|latina|latino|hispanic|ethnic|melanin\w*)|melanin)\b/i;
 const NEVER = [
   [/\b(emergency|urgent care|trauma|\ber\b|referral (center|centre|hospital)|critical care|intensive care)\b/i, 'emergency or referral care is not a sponsor'],
   [/\b(funeral|mortuary|cremat|cemetery|memorial park|hospice)\b/i, 'a funeral or end-of-life business is not a sponsor'],
@@ -39,6 +40,12 @@ const NEVER = [
   [/\b(physical therap\w*|physiotherap\w*|\bpt clinic|chiropract\w*|orthop(a)?edic\w*|sports ?med(icine)?|hospital|medical (center|centre|group|clinic)|health system|urgent)\b/i, 'a clinic or hospital is not a sponsor for an athlete'],
   // Dec 7 2026: "Midwest Spine & Sport" was placed for a pro. A spine, rehab, pain or injury practice is a clinic by another name.
   [/\b(spine|spinal|rehab(ilitation)?|pain (management|relief|center|clinic)|injury (center|clinic|care)|sports? (injury|rehab|therapy)|dermatolog\w*|dental|dentist\w*|orthodont\w*|pediatric\w*|surgery|surgical|clinic)\b/i, 'a clinic or medical practice is not a sponsor for an athlete'],
+  // A PRODUCT MADE FOR ONE ETHNICITY (Dec 22 2026, agent feedback):
+  // a skin care brand for Indian skin was offered for a male athlete. Nothing on
+  // an athlete's record says who they are in that way, and NILDash never
+  // guesses it, so the night never picks a product sold by skin, hair or
+  // heritage. An agent can still ask for one by name (Pitch a brand).
+  [ETHNIC, 'a product made for one ethnicity is never picked for an athlete'],
   [/\b(dmv|courthouse|city hall|county clerk|police|sheriff|fire department|post office|social security)\b/i, 'a government office is not a sponsor'],
   // Dec 15 2026: a company's own offices are not where a sponsorship is
   // decided for a local athlete (Philadelphia Insurance Companies' head office).
@@ -61,6 +68,7 @@ function reason({ name, category, lane, sport, gender } = {}) {
   // its name says ("Concrete Coffee", "Steel City Pizza").
   const consumer = /^(restaurant|coffee|bar|gym|fitness|retail|entertainment|food|wellness|salon|barber)$/i.test(c);
   for (const [re, why] of NEVER) { if (consumer && /other businesses/.test(why)) continue; if (re.test(n)) return why; }
+  if (ETHNIC.test(c)) return 'a product made for one ethnicity is never picked for an athlete';
   if ((lane === 'social' || lane === 'national') && MENS_SPORTS.test(String(sport || '')) && !/women/i.test(String(sport || ''))
       && (BEAUTY.test(n) || BEAUTY.test(c))) {
     return `a beauty brand does not fit a ${String(sport).toLowerCase()} player`;

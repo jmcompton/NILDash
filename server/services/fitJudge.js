@@ -36,7 +36,7 @@ Score each business 1 to 5:
 4 = strong. A consumer business fans actually visit, in the athlete's market: restaurants, barbecue, burgers, pizza and local food institutions, coffee shops and drive-thrus, gyms and training, apparel, boots and western wear, outdoor and hunting, auto dealers, barbers, sporting goods, entertainment.
 3 = acceptable. Consumer-facing but with no particular link: a bank, a credit union, an insurer, a realtor.
 2 = weak. A fan has no reason to connect them: a physical therapy or medical clinic, a chiropractor, a dentist, a roofer, a plumber, HVAC, a contractor, a law firm, a convenience store.
-1 = no fit. Sells to other businesses, or would be awkward for this athlete (for example a women's beauty brand for a linebacker).
+1 = no fit. Sells to other businesses, or would be awkward for this athlete (for example a women's beauty brand for a linebacker), or a product made for one ethnicity or skin type (you never know or guess an athlete's ethnicity).
 
 For a college athlete, the best fits are the places students and fans in that college town actually go.
 For a professional athlete, the best fits are well-known local institutions and businesses with real marketing budgets.

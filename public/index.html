@@ -3543,10 +3543,7 @@ tbody td{padding:11px 14px;vertical-align:middle}
       <div id="view-pipeline" class="view">
 
         <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:16px;flex-wrap:wrap">
-          <label style="font-size:11px;color:var(--muted);display:flex;align-items:center;gap:6px;cursor:pointer">
-            <input type="checkbox" id="pipe-filter-client" style="accent-color:var(--accent)" onchange="loadPipeline()">
-            Show active client only
-          </label>
+          <span></span>
           <button onclick="exportDealsCSV()" style="padding:6px 14px;border-radius:40px;border:1px solid var(--border);background:transparent;color:var(--muted);font-size:11px;font-weight:600;cursor:pointer" onmouseover="this.style.borderColor='var(--accent)';this.style.color='var(--accent)'" onmouseout="this.style.borderColor='var(--border)';this.style.color='var(--muted)'">Export CSV</button>
         </div>
         <div class="kpi-grid" style="grid-template-columns:repeat(3,1fr)">
@@ -3556,7 +3553,7 @@ tbody td{padding:11px 14px;vertical-align:middle}
         </div>
         <div class="pipeline" id="pipelineBoard"></div>
         <div style="margin-top:20px">
-          <button class="run-btn" onclick="document.getElementById('addDealModal').classList.add('open')">+ Add Deal</button>
+          <button class="run-btn" onclick="openAddDeal()">+ Add Deal</button>
         </div>
       </div>
 
@@ -5460,14 +5457,14 @@ tbody td{padding:11px 14px;vertical-align:middle}
     <button class="modal-close" onclick="document.getElementById('addDealModal').classList.remove('open')">×</button>
     <div class="modal-title">Add Deal</div>
     <div class="modal-sub">Track a new deal in your pipeline</div>
+    <div class="form-group-sm"><label class="form-label-sm">Athlete</label><select class="select-sm" id="d_athlete"><option value="">Pick the athlete this deal is for</option></select></div>
     <div class="form-group-sm"><label class="form-label-sm">Brand</label><input class="input-sm" id="d_brand" placeholder="e.g. Nike"></div>
     <div class="form-group-sm"><label class="form-label-sm">Campaign</label><input class="input-sm" id="d_campaign" placeholder="e.g. Air Max 2026"></div>
-    <div class="form-group-sm"><label class="form-label-sm">Deal Value ($)</label><input class="input-sm" id="d_value" type="number" placeholder="10000"></div>
     <div class="form-group-sm"><label class="form-label-sm">Stage</label>
       <select class="select-sm" id="d_stage">
         <option>Inbound</option>
-        <option selected>Prospecting</option><option>Outreach Sent</option>
-        <option>Negotiating</option><option>Closing</option><option>Closed</option>
+        <option>Outreach Sent</option>
+        <option selected>Negotiating</option><option>Closing</option><option value="Closed">Signed</option>
       </select>
     </div>
     <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:10px">
@@ -5503,8 +5500,8 @@ tbody td{padding:11px 14px;vertical-align:middle}
       </div>
     </div>
     <div style="margin-bottom:10px">
-      <div class="form-label-sm" style="margin-bottom:4px">Notes</div>
-      <textarea class="input-sm" id="d_notes" placeholder="Any context, contact info, deal terms..." style="resize:vertical;min-height:52px;font-family:inherit"></textarea>
+      <div class="form-label-sm" style="margin-bottom:4px">Notes and details</div>
+      <textarea class="input-sm" id="d_notes" placeholder="What the brand is asking for, deliverables, contact, next step..." style="resize:vertical;min-height:52px;font-family:inherit"></textarea>
     </div>
     <button class="run-btn" style="width:100%;margin-top:4px" onclick="addDeal()">Save Deal →</button>
   </div>
@@ -12549,17 +12546,30 @@ async function deleteDealCard(dealId, athleteId) {
   setTimeout(renderCommission, 200);
 }
 
+// THE AGENT PICKS THE ATHLETE (Dec 22 2026). Add Deal saved to whichever
+// athlete happened to be selected elsewhere in the app, with nothing on the
+// form saying so: an agent logged a deal and it landed on a different athlete.
+function openAddDeal() {
+  const sel = document.getElementById('d_athlete');
+  if (sel) {
+    const list = (athletes || []).slice().sort((a, b) => String(a.name || '').localeCompare(String(b.name || '')));
+    sel.innerHTML = '<option value="">Pick the athlete this deal is for</option>' + list.map((a) =>
+      '<option value="' + String(a.id).replace(/"/g, '&quot;') + '">' + String(a.name || 'Athlete').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])) + '</option>').join('');
+    if (list.length === 1) sel.value = String(list[0].id);
+  }
+  document.getElementById('addDealModal').classList.add('open');
+}
 async function addDeal() {
-  if (!selectedAthleteId) { showToast('Select a client first'); return; }
+  const athleteId = (document.getElementById('d_athlete') || {}).value || '';
+  if (!athleteId) { showToast('Pick the athlete this deal is for'); return; }
   const brand = document.getElementById('d_brand').value.trim();
   if (!brand) { showToast('Brand name required'); return; }
   try {
-    const r = await fetch(`${API_BASE}/api/athletes/${selectedAthleteId}/deals`, {
+    const r = await fetch(`${API_BASE}/api/athletes/${encodeURIComponent(athleteId)}/deals`, {
       method:'POST', headers:{'Content-Type':'application/json'},
       body: JSON.stringify({
         brand,
         campaign: document.getElementById('d_campaign').value,
-        value: document.getElementById('d_value').value,
         stage: document.getElementById('d_stage').value,
         dealType: (document.getElementById('d_deal_type') || {}).value || 'ig-reel',
         notes: (document.getElementById('d_notes') || {}).value || '',
@@ -12571,7 +12581,6 @@ async function addDeal() {
     document.getElementById('addDealModal').classList.remove('open');
     document.getElementById('d_brand').value = '';
     document.getElementById('d_campaign').value = '';
-    document.getElementById('d_value').value = '';
     if (document.getElementById('d_notes')) document.getElementById('d_notes').value = '';
     if (document.getElementById('d_deal_type')) document.getElementById('d_deal_type').value = 'ig-reel';
     if (document.getElementById('d_category')) document.getElementById('d_category').value = '';
@@ -20439,6 +20448,11 @@ function brWatch(id, n) {
     if (n < 120) brWatch(id, n + 1); else { _brSay('Still working. Check back here in a few minutes.'); var g = document.getElementById('br-go'); if (g) g.disabled = false; }
   }, n < 40 ? 3000 : 10000);
 }
+// Clear one result, or every finished one (Dec 22 2026, agent feedback).
+async function brDismiss(id) {
+  try { await fetch(API_BASE + '/api/agent/brand-request/' + encodeURIComponent(id), { method: 'DELETE', credentials: 'include' }); } catch (e) {}
+  brRecent();
+}
 async function brRecent() {
   var box = document.getElementById('br-recent'); if (!box) return;
   try {
@@ -20447,8 +20461,9 @@ async function brRecent() {
     box.innerHTML = items.map(function (x) {
       var dot = x.status === 'ready' ? 'var(--accent)' : (x.status === 'working' ? 'var(--muted)' : '#f59e0b');
       var now = x.status === 'working' ? ((x.steps && x.steps.length) ? x.steps[x.steps.length - 1] + '…' : 'Working on it.') : (x.message || '');
-      return '<div style="font-size:12px;color:var(--muted);line-height:1.5;padding:8px 0;border-top:1px solid var(--border)"><span style="display:inline-block;width:7px;height:7px;border-radius:50%;background:' + dot + ';margin-right:6px"></span><b style="color:var(--text)">' + _brEsc(x.brand) + '</b> ' + _brEsc(now) + (x.lookup && !x.linkedinNote ? ' <a href="' + _brEsc(x.lookup) + '" target="_blank" rel="noopener" style="color:var(--accent)">Find them on LinkedIn</a>' : '') + _brNoteHtml(x) + '</div>';
-    }).join('');
+      var x_ = x.status === 'working' ? '' : '<button onclick="brDismiss(\'' + _brEsc(x.id) + '\')" title="Remove from this list" aria-label="Remove" style="float:right;background:transparent;border:none;color:var(--muted);cursor:pointer;font-size:14px;line-height:1;padding:0 0 0 8px">&times;</button>';
+      return '<div style="font-size:12px;color:var(--muted);line-height:1.5;padding:8px 0;border-top:1px solid var(--border)">' + x_ + '<span style="display:inline-block;width:7px;height:7px;border-radius:50%;background:' + dot + ';margin-right:6px"></span><b style="color:var(--text)">' + _brEsc(x.brand) + '</b>' + (x.athlete ? ' <span style="color:var(--muted)">for ' + _brEsc(x.athlete) + '</span>' : '') + ' ' + _brEsc(now) + (x.lookup && !x.linkedinNote ? ' <a href="' + _brEsc(x.lookup) + '" target="_blank" rel="noopener" style="color:var(--accent)">Find them on LinkedIn</a>' : '') + _brNoteHtml(x) + '</div>';
+    }).join('') + (items.some(function (x) { return x.status !== 'working'; }) ? '<div style="text-align:right;padding-top:6px"><button onclick="brDismiss(\'done\')" style="background:transparent;border:none;color:var(--muted);font-size:11px;cursor:pointer;text-decoration:underline">Clear finished</button></div>' : '');
     var w = items.find(function (x) { return x.status === 'working'; });
     if (w && !_brPoll) brWatch(w.id, 6);
   } catch (e) {}

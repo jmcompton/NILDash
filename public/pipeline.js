@@ -50,13 +50,31 @@
       + (noReplyOpen ? cols + cold.map(waitingRow).join('') : '') + '</div>';
     return out;
   }
+  var BACK_TO = { 'Outreach Sent': 'Waiting for a reply' };
+  function stageSelect(d, stage) {
+    var opts = ['Outreach Sent'].concat(STAGES).map(function (st) {
+      return '<option value="' + _e(st) + '"' + (st === stage ? ' selected' : '') + '>' + _e(BACK_TO[st] || lbl(st)) + '</option>';
+    }).join('');
+    return '<select aria-label="Stage" onchange="NILPipeline.updateStage(\'' + _e(d.id) + '\',\'' + _e(d.athleteId) + '\',this.value)" '
+      + 'style="font-size:11px;padding:3px 6px;border-radius:6px;background:var(--surface);border:1px solid var(--border);color:var(--text);font-family:inherit">' + opts + '</select>';
+  }
+  // WHEN (Dec 22 2026, agent feedback): "filter by date, filter by athlete".
+  var dateFilter = 0;
+  var DATE_OPTS = [[0, 'Any time'], [7, 'Last 7 days'], [30, 'Last 30 days'], [90, 'Last 90 days']];
+  function inDates(d) { return !dateFilter || ageDays(d) <= dateFilter; }
+  function filtersRow(all) {
+    var sel = 'font-size:13px;padding:7px 10px;border-radius:8px;background:var(--surface);border:1px solid var(--border);color:var(--text);font-family:inherit';
+    var dates = '<select aria-label="Date" onchange="NILPipeline.setDate(this.value)" style="' + sel + '">'
+      + DATE_OPTS.map(function (o) { return '<option value="' + o[0] + '"' + (o[0] === dateFilter ? ' selected' : '') + '>' + o[1] + '</option>'; }).join('') + '</select>';
+    return '<div style="display:flex;justify-content:flex-end;gap:8px;flex-wrap:wrap;margin-bottom:10px">' + athleteSelect(all) + dates + '</div>';
+  }
   function athleteSelect(all) {
     var names = {};
     all.forEach(function (d) { if (d.athleteId) names[d.athleteId] = d.athleteName || 'Athlete'; });
     var ids = Object.keys(names).sort(function (a, b) { return String(names[a]).localeCompare(String(names[b])); });
     if (ids.length < 2) return '';
-    return '<div style="display:flex;justify-content:flex-end;margin-bottom:10px"><select onchange="NILPipeline.setAthlete(this.value)" style="font-size:13px;padding:7px 10px;border-radius:8px;background:var(--surface);border:1px solid var(--border);color:var(--text);font-family:inherit">'
-      + '<option value="">All athletes</option>' + ids.map(function (id) { return '<option value="' + _e(id) + '"' + (id === athleteFilter ? ' selected' : '') + '>' + _e(names[id]) + '</option>'; }).join('') + '</select></div>';
+    return '<select aria-label="Athlete" onchange="NILPipeline.setAthlete(this.value)" style="font-size:13px;padding:7px 10px;border-radius:8px;background:var(--surface);border:1px solid var(--border);color:var(--text);font-family:inherit">'
+      + '<option value="">All athletes</option>' + ids.map(function (id) { return '<option value="' + _e(id) + '"' + (id === athleteFilter ? ' selected' : '') + '>' + _e(names[id]) + '</option>'; }).join('') + '</select>';
   }
   var STAGE_COLORS = {
     'Inbound': '#84CC16',
@@ -97,17 +115,18 @@
       return { board: board, waiting: waiting };
     },
     setAthlete: function (id) { athleteFilter = id || ''; NILPipeline.render(lastAll, lastBoard); },
+    setDate: function (n) { dateFilter = parseInt(n, 10) || 0; NILPipeline.render(lastAll, lastBoard); },
     toggleWaiting: function () { waitOpen = !waitOpen; NILPipeline.render(lastAll, lastBoard); },
     toggleNoReply: function () { noReplyOpen = !noReplyOpen; NILPipeline.render(lastAll, lastBoard); },
     render: function(everyDeal, board) {
       if (!board) return;
       lastAll = everyDeal || []; lastBoard = board;
-      var shown = athleteFilter ? lastAll.filter(function (d) { return d.athleteId === athleteFilter; }) : lastAll;
+      var shown = (athleteFilter ? lastAll.filter(function (d) { return d.athleteId === athleteFilter; }) : lastAll).filter(inDates);
       var parts = NILPipeline.split(shown);
       var allDeals = parts.board;
       var top = document.getElementById('pipeWaiting');
       if (!top) { top = document.createElement('div'); top.id = 'pipeWaiting'; board.parentNode.insertBefore(top, board); }
-      top.innerHTML = athleteSelect(lastAll) + waitingHtml(parts.waiting);
+      top.innerHTML = filtersRow(lastAll) + waitingHtml(parts.waiting);
       var stagesShown = STAGES.filter(function (st) { return st !== 'Inbound' || allDeals.some(function (d) { return d.stage === 'Inbound'; }); });
       board.style.cssText = 'display:grid;grid-template-columns:repeat(' + stagesShown.length + ',1fr);gap:12px;align-items:stretch';
       if (!allDeals.length) {
@@ -158,12 +177,11 @@
               '<span style="font-size:9px;padding:2px 6px;border-radius:3px;background:' + color + '20;color:' + color + ';font-weight:700">' + lbl(stage) + '</span>' +
             '</div>' +
             '<div style="display:flex;justify-content:space-between;align-items:center">' +
-              (stage !== 'Closed' ?
-                '<button onclick="NILPipeline.moveNext(\'' + d.id + '\',\'' + d.athleteId + '\',\'' + stage + '\')" ' +
-                'style="font-size:10px;color:var(--accent);background:transparent;border:none;cursor:pointer;padding:0;font-weight:700">' +
-                '→ ' + lbl(STAGES[STAGES.indexOf(stage)+1]) + '</button>' :
-                '<span style="font-size:10px;color:var(--muted)">✓ Signed</span>'
-              ) +
+              // ANY STAGE, EITHER WAY (Dec 22 2026). The card only offered the
+              // next stage, so a deal moved to Signed by mistake could not be
+              // put back (agent feedback). The server already allows a hand move
+              // backward; the card now offers every stage.
+              stageSelect(d, stage) +
               // ── THE DEAL IS SIGNED ────────────────────────────────────────
               // The same one-tap log as My Brands and a sent pitch: it asks
               // the two optional questions and moves the card to Closed
@@ -280,8 +298,13 @@
     deleteCard: async function(dealId, athleteId) {
       if (!confirm('Delete this deal?')) return;
       try {
-        var base = window.API_BASE || '';
-        await fetch(base + '/api/deals/' + dealId, {method:'DELETE'});
+        // THE RIGHT TABLE (Dec 22 2026). Every card was deleted through
+        // /api/deals/:id, which only knows hand-logged deals, and without a
+        // manual: prefix stripped: an agent pressed the X on a deal, saw
+        // "Deal deleted", and it was still there after a refresh.
+        var r = await fetch(urlFor(dealId), { method: 'DELETE', credentials: 'include' });
+        if (!r.ok) throw new Error('HTTP ' + r.status);
+        lastAll = lastAll.filter(function (d) { return String(d.id) !== String(dealId); });
         if (typeof showToast === 'function') showToast('Deal deleted');
         if (typeof loadKPIs === 'function') loadKPIs();
         if (typeof loadPipeline === 'function') loadPipeline();

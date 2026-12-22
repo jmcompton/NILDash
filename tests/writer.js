@@ -155,9 +155,9 @@ async function main() {
     ['the sport and position', 'Junior Linebacker Football'], ['the school', 'Auburn'],
     ['the hometown', 'Opelika'], ['the real follower count', '32,000 on Instagram'],
     ['the combined reach', '35,000 combined'], ['what they post about', 'training, local food'],
-    ['the campaign idea already generated', 'Training session takeover'],
     ['the sign-off name', 'JohnMark'],
   ]) ok(`the prompt carries ${what}`, p.indexOf(needle) !== -1, needle);
+  ok('A CAMPAIGN IDEA NEVER REACHES THE PROMPT (it ends up promised in the copy)', p.indexOf('Training session takeover') === -1);
   ok('THE VALUATION NEVER REACHES THE PROMPT', p.indexOf('400') === -1 && p.indexOf('800') === -1
     && !/Value already estimated/.test(p), (p.match(/.{0,60}(400|800).{0,40}/) || [])[0]);
   ok('  because a number in the context window ends up in the copy', !/\$\d/.test(p),

@@ -574,7 +574,7 @@ function requireAuth(req, res, next) {
 // and the account's mailbox connection stay with the owner.
 app.use(async (req, res, next) => {
   // A session signed in as the team member's own row (opened before they
-  // joined the team, Dec 9 2026: James Bondi saw an empty account of his own
+  // joined the team, Dec 9 2026: an agency teammate saw an empty account of his own
   // with a stray athlete) becomes a team session on the owner's account.
   if (req.session && req.session.userId && !req.session.memberId && !req.session.adminId) {
     const v = await require('./services/teamSeats').ownerForSessionUser(store.pool, req.session.userId);
@@ -2272,6 +2272,24 @@ app.patch('/api/agent/pipeline/:id', requireAuth, async (req, res) => {
   }
 });
 
+// DELETE /api/agent/pipeline/:id -- the agent removes a card from the board
+// (Dec 22 2026: the X sent every card to /api/deals/:id, which only knows
+// hand-logged deals, so a pipeline card never went away). Scoped to the
+// caller's own roster.
+app.delete('/api/agent/pipeline/:id', requireAuth, async (req, res) => {
+  try {
+    if (!/^\d+$/.test(String(req.params.id))) return res.status(404).json({ error: 'Deal not found' });
+    const r = await store.pool.query(
+      `DELETE FROM athlete_self_deals d USING athletes a
+        WHERE d.id = $1 AND a.id = d.athlete_id AND a.agent_id = $2 RETURNING d.id`, [req.params.id, req.session.userId]);
+    if (!r.rows[0]) return res.status(404).json({ error: 'Deal not found' });
+    res.json({ ok: true });
+  } catch (e) {
+    console.error('[agent/pipeline DELETE]', e.message);
+    res.status(500).json({ error: e.message });
+  }
+});
+
 app.get('/api/agent/deals', requireAuth, async (req, res) => {
   try {
     const deals = await store.getDealsByAgent(req.session.userId);
@@ -2317,6 +2335,11 @@ app.post('/api/athletes/:id/deals', requireAuth, async (req, res) => {
       stage: stage || 'Prospecting',
       value: parseInt(value) || 0,
       offeredValue: parseInt(offeredValue) || 0,
+      // What the agent typed about the deal (Dec 22 2026: the form asked for
+      // notes, deal type and category and the save dropped all three).
+      notes: String(req.body.notes || '').slice(0, 4000),
+      dealType: String(req.body.dealType || '').slice(0, 40) || null,
+      category: String(req.body.category || '').slice(0, 40) || null,
       // The suggested offer it started from (Deal Scan, OFFER_ON).
       ...(parseInt(suggestedValue) > 0 ? { suggestedValue: parseInt(suggestedValue), offerKind: offerKind === 'product' ? 'product' : 'cash' } : {}),
       createdAt: now,
@@ -2726,6 +2749,11 @@ app.post('/api/agent/brand-request', requireAuth, requireAgentSubscription, asyn
 app.get('/api/agent/brand-request', requireAuth, async (req, res) => {
   try { res.set('Cache-Control', 'no-store').json({ items: await require('./services/brandRequest').list(store.pool, req.session.userId) }); }
   catch (e) { res.status(500).json({ error: e.message }); }
+});
+// Clear an ask from the list, or every finished one (:id = 'done').
+app.delete('/api/agent/brand-request/:id', requireAuth, async (req, res) => {
+  try { res.json({ ok: true, cleared: await require('./services/brandRequest').dismiss(store.pool, req.session.userId, req.params.id) }); }
+  catch (e) { console.error('[brand-request dismiss]', e.message); res.status(500).json({ error: 'Something went wrong on our side. Try again.' }); }
 });
 app.get('/api/agent/brand-request/:id', requireAuth, async (req, res) => {
   try { const r = await require('./services/brandRequest').get(store.pool, req.session.userId, req.params.id); if (!r) return res.status(404).json({ error: 'Not found' }); res.set('Cache-Control', 'no-store').json(r); }
@@ -4506,15 +4534,15 @@ ${statsSnippet ? '- Key stat: ' + statsSnippet : ''}
 
 BRAND: ${brand} | Category: ${category || 'consumer brand'}
 ${contactFirstName ? 'Contact first name: ' + contactFirstName : ''}
-${goal ? 'Deal goal: $' + parseInt(goal).toLocaleString() : ''}
 
 EMAIL RULES:
 - Open with one observational line about ${brand} — subtle, not flattering
 - Introduce ${athlete.name} in 1–2 sentences, only the most relevant credential
-- Describe one simple content idea in plain English, no over-explaining
-- 1–2 lines connecting the athlete's audience to ${brand}
-- Close with "Happy to share more if helpful." or similar — never pushy
-- 140–170 words total. No headers. No bullets.
+- 1–2 lines on why ${athlete.name} and ${brand} make sense together
+- NEVER propose or describe anything the athlete would do: no posts, videos, shoots, appearances, events, giveaways, or content with teammates. A first email promises nothing; the agent works that out on the call.
+- No dollar amounts, rates or budgets.
+- Close by asking for a short call, in one plain sentence, e.g. "Open to a quick call this week?"
+- 80–120 words total. No headers. No bullets.
 
 INSTAGRAM DM: Under 140 chars. Sounds like a real DM. References something specific about ${brand}. Not a pitch opener.
 
@@ -4523,13 +4551,18 @@ LINKEDIN: Under 180 chars. Professional but human. One sentence on why ${athlete
 Return ONLY this JSON:
 {
   "emailSubject": "${athlete.name} × ${brand}",
-  "email": "Full email body — 140-170 words, reads like a real human email",
+  "email": "Full email body, 80-120 words, reads like a real human email",
   "instagram": "Under 140 char DM",
   "linkedin": "Under 180 char LinkedIn message"
 }`;
 
   try {
-    const raw = await ai.oneShot(prompt, system, 4000, ai.MODEL_STANDARD, { prose: true });
+    // FAST, AND NEVER TEN MINUTES (Dec 22 2026). This ran on the slowest tier
+    // with room for 4,000 tokens and the client's ten-minute timeout: an agency
+    // waited up to ten minutes for one email. The writing tier, a short reply
+    // and a 90-second cap: past that the agent is told to try again.
+    const raw = await ai.withTimeout(ai.oneShot(prompt, system, 1500, ai.MODEL_BALANCED, { prose: true }), 90000, null);
+    if (!raw) return res.status(503).json({ error: 'Writing that email took too long. Please try again.' });
     const cleaned = raw.replace(/```json\n?/g, '').replace(/```\n?/g, '').trim();
     const match = cleaned.match(/\{[\s\S]*\}/);
     if (!match) return res.status(500).json({ error: 'Generation failed' });

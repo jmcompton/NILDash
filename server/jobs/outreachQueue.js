@@ -2791,7 +2791,7 @@ async function _fillAthlete(pool, ctx, nightFaults) {
             else say(`${cand.brand_name}: ${_h.from === 'website' ? 'its own website names' : 'Hunter has'} ${pperson.name} (${pperson.title || 'no title'}), no search spent`);
           } else {
             // A BRAND THE AGENT ASKED FOR BY NAME IS NOT GIVEN UP ON HERE
-            // (Dec 22 2026). MET Agency asked for six small and local
+            // (Dec 22 2026). An agency asked for six small and local
             // businesses (an auto center, an injury clinic, a Pittsburgh
             // apparel brand) and Hunter knew no one at any of them, so every
             // one ended "could not be pitched". JohnMark: "if they're looking

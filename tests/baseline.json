@@ -1889,6 +1889,12 @@
       "failed": 0,
       "total": 20,
       "fault": null
+    },
+    "ethnicfit": {
+      "passed": 10,
+      "failed": 0,
+      "total": 10,
+      "fault": false
     }
   }
 }

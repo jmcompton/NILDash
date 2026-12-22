@@ -127,6 +127,8 @@ const ok = (n, c, g) => { N++; if (c) console.log('  PASS  ' + n); else { F++; c
   const src = fs.readFileSync(REPO + 'server/services/brandRequest.js', 'utf8');
   ok('a brand asked for by name is never refused on a guess from its name (Steel City Brand)', /if \(!_request\) \{\n        const _pf = PF\.reason\(/.test(q));
   ok('a requested brand Hunter knows no one at is searched on the web, marketing lead then owner', /if \(_request\) \{\n              say\(`\$\{cand\.brand_name\}: nobody on Hunter or its website/.test(q) && /large: true \}\)\s*\|\| await finalNameFor\(cand\.brand_name, _city, \{ agentId, athleteId, say, large: false \}\)/.test(q));
+  ok('the list shows one line per brand and athlete, newest first, none the agent cleared', /SELECT DISTINCT ON \(LOWER\(brand\), COALESCE\(athlete_id, ''\)\)/.test(src) && /dismissed_at IS NULL/.test(src));
+  ok('  and an ask is cleared, never deleted, and never while it is working', /SET dismissed_at = NOW\(\) WHERE agent_id = \$1 AND id = \$2 AND status <> 'working'/.test(src));
   ok('it runs the night\'s own fill with the request as the whole slate', /requestBrand: brand, retryCands: \[cand\], maxSlots: 1/.test(src));
   const ix = fs.readFileSync(REPO + 'server/index.js', 'utf8'), h = fs.readFileSync(REPO + 'public/index.html', 'utf8');
   ok('routes', /app\.post\('\/api\/agent\/brand-request'/.test(ix) && /app\.get\('\/api\/agent\/brand-request\/:id'/.test(ix));

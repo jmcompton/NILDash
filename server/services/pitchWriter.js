@@ -1461,6 +1461,7 @@ HARD RULES FOR THE MESSAGE:
 - No corporate words. Nothing leverages, nothing is seamless, nobody circles back, nothing is a game-changer.
 - Use contractions. Write how a person talks.
 - ONE ATHLETE IS ONE PERSON. Refer to the athlete by first name, never as "they", "them" or "their", and never as he or she: a business reads "their" as more than one person. If a sentence needs a pronoun, rewrite it or repeat the first name.
+- NEVER PROMISE ANYTHING THE ATHLETE WILL DO: no shoot, no video, no visit, no appearance, no content with teammates or a team, no event. Nothing is agreed yet, and the athlete never agreed to it. The ask is a call, nothing more.
 - NEVER put a dollar amount, a rate, a fee or a budget in the message. Not a range, not "starting at", not "around". Money comes up after they reply, and the agent handles it from there. A number in a cold message turns a conversation into a negotiation before there is anything to negotiate about.
 - The last line before your sign-off is the ask: one question, one sentence, on its own line after a blank line.
 - Sign off with the agent's first name on its own line.
@@ -1588,9 +1589,10 @@ function buildPrompt(ctx) {
   const deal = ctx.deal || {};
   const dealLines = [];
   if (deal.reasoning) dealLines.push('Why the scan surfaced this business: ' + deal.reasoning);
-  if (Array.isArray(deal.campaignIdeas) && deal.campaignIdeas.length) {
-    dealLines.push('Campaign ideas already generated: ' + deal.campaignIdeas.slice(0, 3).join('; '));
-  }
+  // CAMPAIGN IDEAS ARE NOT SHOWN TO THE WRITER (Dec 22 2026), for the same
+  // reason as the valuation: an idea in the context window ends up promised in
+  // the copy ("we'll have him film a segment with the wrestling team"). They
+  // stay on the card for the agent to bring up on the call.
 
   return `THE BUSINESS
 ${describeBusiness(ctx.business || {})}

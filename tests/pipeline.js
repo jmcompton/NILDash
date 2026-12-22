@@ -198,6 +198,21 @@ async function main() {
   ok('  and it says that rows it only advanced are not rolled back',
     /not touched by --undo/.test(bf), null);
 
+  // ── JAMES BONDI'S BOARD (Dec 22 2026) ──────────────────────────────────────
+  {
+    const fs2 = require('fs'); const path2 = require('path');
+    const pj = fs2.readFileSync(path2.join(__dirname, '..', 'public', 'pipeline.js'), 'utf8');
+    const ix = fs2.readFileSync(path2.join(__dirname, '..', 'server', 'index.js'), 'utf8');
+    const html = fs2.readFileSync(path2.join(__dirname, '..', 'public', 'index.html'), 'utf8');
+    ok('the X deletes through the right table, and says so only when it worked',
+      /fetch\(urlFor\(dealId\), \{ method: 'DELETE', credentials: 'include' \}\)/.test(pj) && /if \(!r\.ok\) throw new Error/.test(pj.slice(pj.indexOf('deleteCard'))), null);
+    ok('  and the board has a delete for its own rows, scoped to the caller', /app\.delete\('\/api\/agent\/pipeline\/:id'/.test(ix) && /DELETE FROM athlete_self_deals d USING athletes a\s+WHERE d\.id = \$1 AND a\.id = d\.athlete_id AND a\.agent_id = \$2/.test(ix), null);
+    ok('a card can go to any stage, back as well as forward', /stageSelect\(d, stage\)/.test(pj) && !/NILPipeline\.moveNext\(\\''/.test(pj), null);
+    ok('the board filters by date as well as athlete', /setDate: function/.test(pj) && /filter\(inDates\)/.test(pj), null);
+    ok('Add Deal asks which athlete, and never falls back to the selected one', /id="d_athlete"/.test(html) && /Pick the athlete this deal is for/.test(html) && !/if \(!selectedAthleteId\) \{ showToast\('Select a client first'\); return; \}\n  const brand = document\.getElementById\('d_brand'\)/.test(html), null);
+    ok('  and the notes it asks for are saved', /notes: String\(req\.body\.notes \|\| ''\)\.slice\(0, 4000\)/.test(ix), null);
+  }
+
   await clean();
   OUT.push(''); OUT.push('failures: ' + F);
   console.log(OUT.join('\n'));

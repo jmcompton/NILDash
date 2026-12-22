@@ -47,6 +47,8 @@ function ensureTable(pool) {
     // The steps the agent watches, and when the "it's ready" email went (Dec 21 2026).
     .then(() => pool.query(`ALTER TABLE agent_brand_asks ADD COLUMN IF NOT EXISTS steps JSONB NOT NULL DEFAULT '[]'::jsonb`))
     .then(() => pool.query(`ALTER TABLE agent_brand_asks ADD COLUMN IF NOT EXISTS notified_at TIMESTAMPTZ`))
+    // The agent cleared it from the list (Dec 22 2026). Kept, not deleted.
+    .then(() => pool.query(`ALTER TABLE agent_brand_asks ADD COLUMN IF NOT EXISTS dismissed_at TIMESTAMPTZ`))
     .catch((e) => { _table = null; throw e; });
   return _table;
 }
@@ -157,12 +159,28 @@ async function detail(pool, id) {
   const r = (await pool.query(`SELECT * FROM agent_brand_asks WHERE id = $1`, [String(id)])).rows[0];
   return r ? { ...view(r), agentId: r.agent_id, detail: r.detail || null } : null;
 }
+// THE LIST STAYS SHORT (Dec 22 2026, agent feedback: the results "continue
+// building up" and could not be removed). One line per brand and athlete, the
+// newest (a rerun replaces the ask it reran), and none the agent cleared.
 async function list(pool, agentId, n = 10) {
   await ensureTable(pool);
-  return (await pool.query(`SELECT * FROM agent_brand_asks WHERE agent_id = $1 ORDER BY created_at DESC LIMIT $2`, [String(agentId), Math.min(50, n)])).rows.map(view);
+  return (await pool.query(
+    `SELECT * FROM (
+       SELECT DISTINCT ON (LOWER(brand), COALESCE(athlete_id, '')) * FROM agent_brand_asks
+        WHERE agent_id = $1 AND dismissed_at IS NULL
+        ORDER BY LOWER(brand), COALESCE(athlete_id, ''), created_at DESC) x
+      ORDER BY created_at DESC LIMIT $2`, [String(agentId), Math.min(50, n)])).rows.map(view);
+}
+// One ask cleared, or every finished one (id 'done'). Never one still working.
+async function dismiss(pool, agentId, id) {
+  await ensureTable(pool);
+  const r = id === 'done'
+    ? await pool.query(`UPDATE agent_brand_asks SET dismissed_at = NOW() WHERE agent_id = $1 AND status <> 'working' AND dismissed_at IS NULL`, [String(agentId)])
+    : await pool.query(`UPDATE agent_brand_asks SET dismissed_at = NOW() WHERE agent_id = $1 AND id = $2 AND status <> 'working'`, [String(agentId), String(id)]);
+  return r.rowCount || 0;
 }
 // ── WHAT THE AGENT WATCHES (Dec 21 2026) ────────────────────────────────────
-// James Bondi's team: "the process is somewhat glitchy, and the actual process
+// An agency's team: "the process is somewhat glitchy, and the actual process
 // of message generation is delayed and inconsistent". The research takes a
 // few minutes and the screen said only "this takes a few minutes". Now each
 // step is written as it happens ("Found Nike", "Found Jane Doe, Partnerships
@@ -477,4 +495,4 @@ async function defaultFill(pool, agentId, athlete, cand, brand, hooks = {}) {
   });
 }
 
-module.exports = { passAlong, PASS_ALONG, plainMessage, stepOf, step, linkedinNote, notify, lineFor, combine, detail, ensureTable, precheck, identify, tidyName, choose, start, get, list, reasonFor, CONTACTED_DAYS, MAX_ATHLETES, MAX_PER_DAY };
+module.exports = { dismiss, passAlong, PASS_ALONG, plainMessage, stepOf, step, linkedinNote, notify, lineFor, combine, detail, ensureTable, precheck, identify, tidyName, choose, start, get, list, reasonFor, CONTACTED_DAYS, MAX_ATHLETES, MAX_PER_DAY };
