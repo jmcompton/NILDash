@@ -12070,6 +12070,10 @@ setInterval(() => {            // an admin tool must not become a memory leak
   for (const [k, v] of _qFillRuns) if (v.startedAt < cutoff) _qFillRuns.delete(k);
 }, 5 * 60 * 1000).unref?.();
 
+// A card id that is not a number is "Card not found", never a server error
+// (middleware/numericId). In front of every /outreach-queue/:id route below.
+app.use('/api/agent/outreach-queue/:id', require('./middleware/numericId').numericId(['fill']));
+
 app.post('/api/agent/outreach-queue/fill', requireAuth, async (req, res) => {
   try {
     const _ru = await store.getUser(require('./services/workAs').realUserId(req.session));
