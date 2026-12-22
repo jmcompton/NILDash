@@ -828,7 +828,30 @@ async function _recordFinder(key, outcome, evidence) {
   } catch (e) { console.error('[hunter-finder] cache write failed ' + key + ': ' + e.message); }
 }
 
+// ── A COMPANY'S DOMAIN FROM ITS NAME (Dec 21 2026) ───────────────────────────
+// Pitch a brand for "Discover" or "Dr Pepper" reached Hunter with no website
+// at all, so nobody was ever looked up. Hunter's Domain Search takes a
+// company name and answers with its domain (one credit when it finds one).
+// Cached 90 days by name, found or not.
+async function findCompanyDomain(company, opts = {}) {
+  const name = String(company || '').trim();
+  if (!name) return null;
+  const key = 'hunter-company:' + name.toLowerCase();
+  try { const c = await store.getBrandEvidence(key, 'hunter-company', 90); if (c && c.evidence) return c.evidence.domain || null; } catch (_) { /* a miss is not a failure */ }
+  const apiKey = process.env.HUNTER_API_KEY;
+  if (!apiKey) return null;
+  const params = new URLSearchParams({ company: name, limit: '1', api_key: apiKey });
+  let resp;
+  try { resp = await _call('domain-search', SEARCH_URL + '?' + params.toString(), { timeoutMs: TIMEOUT_MS, fetchImpl: opts.fetchImpl }); } catch (e) { return null; }
+  if (!resp || !resp.ok) return null;
+  const d = resp.json && resp.json.data && resp.json.data.domain ? String(resp.json.data.domain).toLowerCase() : null;
+  try { await store.saveBrandEvidence(key, 'hunter-company', name, d ? 'https://' + d : null, { domain: d }, d ? 'OK' : 'NONE'); } catch (_) { /* best effort */ }
+  console.log(`[hunter] company "${name}" -> ${d || 'no domain'}`);
+  return d;
+}
+
 module.exports = {
+  findCompanyDomain,
   findDomainEmails, findEmail, FINDER_URL, FINDER_LANE, SEARCH_LANES, VERIFY_MONTHLY_BUDGET,
   verifyEmail, verifyWithMillion, MV_URL, MV_ON, VERIFY_URL, OUTCOME, ANSWERED, LANE, CACHE_DAYS,
   creditsThisMonth, verifyCreditsThisMonth, accountUsedThisMonth, budgetStatus, MONTHLY_BUDGET,

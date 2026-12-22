@@ -26,6 +26,9 @@ const P = (first, last, position, domain, confidence = 90) => ({ firstName: firs
   // A Hunter failure on one search does not stop the other.
   const r5 = await HF.classifyRequested({ brand: 'X', website: 'x.com' }, { marketingSearch: async () => { throw new Error('down'); }, peopleSearch: async (d) => ({ emails: [P('Gus', 'Owner', 'Founder', d)] }) });
   ok(r5.result === 'hit' && r5.person.name === 'Gus Owner' && !r5.connector, 'a small brand: its founder is the right person', r5);
+  // No website: Hunter finds the domain by the brand's name.
+  const r6 = await HF.classifyRequested({ brand: 'Discover', website: null }, { companyDomain: async () => 'discover.com', marketingSearch: async (d) => ({ emails: [P('Ann', 'Lee', 'Senior Manager, Sponsorships', d)] }), peopleSearch: async () => ({ emails: [] }) });
+  ok(r6.result === 'hit' && r6.domain === 'discover.com' && r6.person.email === 'ann.lee@discover.com', 'no website: the domain is found by the brand name, then the person', r6);
   // Titles.
   ok(DM.contactTitleOk('VP of Sales', { owner: true }).ok === false && DM.contactTitleOk('VP of Sales', { owner: true, connector: true }).ok, 'a connector title passes only when the ladder chose a connector');
   ok(!DM.contactTitleOk('Software Engineer', { connector: true }).ok && !DM.contactTitleOk('Marketing Intern', { connector: true }).ok && !DM.contactTitleOk('Accountant', { connector: true }).ok, '  never engineering, an intern or finance');

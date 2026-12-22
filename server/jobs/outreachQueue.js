@@ -2780,6 +2780,8 @@ async function _fillAthlete(pool, ctx, nightFaults) {
           } catch (e) { _h = null; }
           if (_h && _h.result === 'hit' && _h.person && _h.person.name) {
             pperson = { name: _h.person.name, title: _h.person.title || null, query: 'Hunter', email: _h.person.email || null, connector: !!_h.connector };
+            // The brand had no website; Hunter found its domain by name.
+            if (!cand.website && _h.domain) cand.website = 'https://' + _h.domain;
             if (_h.connector) { cand.connectorOk = true; say(`${cand.brand_name}: no partnerships or marketing person on record; ${pperson.name} (${pperson.title || 'no title'}) can connect us`); }
             else say(`${cand.brand_name}: ${_h.from === 'website' ? 'its own website names' : 'Hunter has'} ${pperson.name} (${pperson.title || 'no title'}), no search spent`);
           } else {

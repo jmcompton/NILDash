@@ -179,6 +179,12 @@ function connectRank(title) { const t = String(title || ''); for (let i = 0; i <
 async function classifyRequested({ brand, website, altDomains }, deps) {
   const DM = deps.dealMix || require('./dealMix');
   const domains = [...new Set([rootDomainOf(website), ...((altDomains || []).map(rootDomainOf))].filter((d) => d && !isPlatform(d)))];
+  // No website for the brand (Discover, Dr Pepper): Hunter finds the domain by name.
+  if (!domains.length && deps.companyDomain) {
+    let d = null;
+    try { d = await deps.companyDomain(brand); } catch (_) { d = null; }
+    if (d && !isPlatform(d)) domains.push(rootDomainOf('https://' + d));
+  }
   if (!domains.length) return { result: 'no-domain', domain: null };
   const toPerson = (e, domain, how) => ({ name: fullName(e), title: e.position || null, email: String(e.email).toLowerCase(),
     emailSource: 'hunter', emailSourceUrl: e.sourceUrl || null, emailScore: e.confidence || null, source: 'hunter', sources: ['hunter'],
@@ -186,9 +192,12 @@ async function classifyRequested({ brand, website, altDomains }, deps) {
   const connectors = [];
   let pattern = null, seen = 0;
   for (const domain of domains) {
-    for (const how of ['marketing', 'people']) {
+    // Everyone Hunter lists there, last: the pool a connector comes from when
+    // neither search above names anyone (Rockin' Protein, Dec 21).
+    for (const how of ['marketing', 'people', 'all']) {
+      if (how === 'all' && (!deps.allSearch || connectors.length)) continue;
       let h = null;
-      try { h = how === 'marketing' ? await deps.marketingSearch(domain) : await deps.peopleSearch(domain); } catch (e) { h = null; }
+      try { h = how === 'marketing' ? await deps.marketingSearch(domain) : how === 'people' ? await deps.peopleSearch(domain) : await deps.allSearch(domain); } catch (e) { h = null; }
       if (h && h.fault) continue;
       if (h && h.pattern && !pattern) pattern = { domain, pattern: h.pattern, from: 'hunter' };
       const list = ((h && Array.isArray(h.emails)) ? h.emails : [])
@@ -211,6 +220,8 @@ function requestedDeps() {
   return {
     marketingSearch: (domain) => H.findDomainEmails(domain, { marketing: true, withPattern: true }),
     peopleSearch: (domain) => H.findDomainEmails(domain, { people: true, withPattern: true }),
+    companyDomain: (brand) => H.findCompanyDomain(brand),
+    allSearch: (domain) => H.findDomainEmails(domain, { withPattern: true }),
   };
 }
 
