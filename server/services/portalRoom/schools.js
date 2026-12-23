@@ -28,6 +28,7 @@ const STATE = {
   'Notre Dame': 'IN', UConn: 'CT',
   Army: 'NY', Charlotte: 'NC', 'East Carolina': 'NC', 'Florida Atlantic': 'FL', Memphis: 'TN', Navy: 'MD', 'North Texas': 'TX', Rice: 'TX', 'South Florida': 'FL', Temple: 'PA', Tulane: 'LA', Tulsa: 'OK', UAB: 'AL', UTSA: 'TX',
   'Air Force': 'CO', 'Boise State': 'ID', 'Colorado State': 'CO', 'Fresno State': 'CA', Hawaii: 'HI', Nevada: 'NV', 'New Mexico': 'NM', 'San Diego State': 'CA', 'San Jose State': 'CA', UNLV: 'NV', 'Utah State': 'UT', Wyoming: 'WY',
+  'North Dakota State': 'ND', 'Sacramento State': 'CA',
   Delaware: 'DE', 'Florida International': 'FL', 'Jacksonville State': 'AL', 'Kennesaw State': 'GA', Liberty: 'VA', 'Louisiana Tech': 'LA', 'Middle Tennessee': 'TN', 'Missouri State': 'MO', 'New Mexico State': 'NM', 'Sam Houston': 'TX', UTEP: 'TX', 'Western Kentucky': 'KY',
   Akron: 'OH', 'Ball State': 'IN', 'Bowling Green': 'OH', Buffalo: 'NY', 'Central Michigan': 'MI', 'Eastern Michigan': 'MI', 'Kent State': 'OH', 'Miami (OH)': 'OH', 'Northern Illinois': 'IL', Ohio: 'OH', Toledo: 'OH', UMass: 'MA', 'Western Michigan': 'MI',
   'Oregon State': 'OR', 'Washington State': 'WA',
@@ -46,14 +47,20 @@ const REGIONS = {
 const CONF_OF = {};
 for (const [conf, list] of Object.entries(P4)) for (const s of list) CONF_OF[s] = conf;
 
+// FCS (Dec 23 2026): asked for by an agency with portal players below FBS.
+let FCS = {}, FCS_CONFERENCES = [];
+try { ({ FCS_SCHOOLS: FCS, FCS_CONFERENCES } = require('../../data/fcsSchools')); } catch (_) { FCS = {}; }
+
 function domains() {
   try { return require('../programMap').SCHOOLS || {}; } catch (_) { return {}; }
 }
 
-// Every school, with level, conference (Power 4 only), state, region and domain.
+// Every school, FBS and FCS, with level, conference (Power 4 and FCS), state,
+// region and domain. fbs(): the FBS alone, for the public FBS pages.
+function fbs() { return all().filter((s) => s.level !== 'FCS'); }
 function all() {
   const d = domains();
-  const names = [...new Set([...Object.keys(STATE), ...Object.keys(d)])].sort();
+  const names = [...new Set([...Object.keys(STATE), ...Object.keys(FCS), ...Object.keys(d)])].sort();
   return names.map((name) => info(name, d)).filter(Boolean);
 }
 
@@ -64,6 +71,8 @@ function regionOf(state) {
 
 function info(name, d = domains()) {
   if (!name) return null;
+  const f = FCS[name];
+  if (f) return { name, level: 'FCS', conference: f.conference, state: f.state, region: regionOf(f.state), domain: (d[name] && d[name].athletics) || f.domain || null };
   const conf = CONF_OF[name] || null;
   const state = STATE[name] || null;
   const dom = d[name] ? d[name].athletics : null;
@@ -87,9 +96,26 @@ const ALIASES = {
   'massachusetts': 'UMass', 'umass amherst': 'UMass', 'texas a&m university': 'Texas A&M', tamu: 'Texas A&M',
   'penn st': 'Penn State', 'ohio st': 'Ohio State', 'western kentucky university': 'Western Kentucky', wku: 'Western Kentucky',
   'middle tennessee state': 'Middle Tennessee', mtsu: 'Middle Tennessee', 'sam houston state': 'Sam Houston',
+  ndsu: 'North Dakota State', 'sac state': 'Sacramento State', 'california state sacramento': 'Sacramento State', 'csu sacramento': 'Sacramento State',
+  // FCS
+  ualbany: 'Albany', 'university at albany': 'Albany', 'suny albany': 'Albany', 'cal poly slo': 'Cal Poly', 'cal poly san luis obispo': 'Cal Poly', 'california polytechnic state': 'Cal Poly',
+  ewu: 'Eastern Washington', nau: 'Northern Arizona', suu: 'Southern Utah', 'california davis': 'UC Davis', 'uc-davis': 'UC Davis', 'university of california, davis': 'UC Davis', 'university of california davis': 'UC Davis', 'dixie state': 'Utah Tech',
+  'nc a&t': 'North Carolina A&T', 'north carolina a&t state': 'North Carolina A&T', ncat: 'North Carolina A&T', unh: 'New Hampshire', uri: 'Rhode Island',
+  pennsylvania: 'Penn', upenn: 'Penn', 'nc central': 'North Carolina Central', nccu: 'North Carolina Central', 'sc state': 'South Carolina State',
+  uni: 'Northern Iowa', siu: 'Southern Illinois', 'southern illinois carbondale': 'Southern Illinois', 'youngstown st': 'Youngstown State',
+  'central connecticut state': 'Central Connecticut', ccsu: 'Central Connecticut', liu: 'Long Island', semo: 'Southeast Missouri State', 'southeast missouri': 'Southeast Missouri State',
+  'tennessee martin': 'UT Martin', 'tennessee-martin': 'UT Martin', 'university of tennessee at martin': 'UT Martin', 'william and mary': 'William & Mary', 'college of william & mary': 'William & Mary', 'college of william and mary': 'William & Mary',
+  'college of the holy cross': 'Holy Cross', 'saint thomas': 'St. Thomas', 'st. thomas (mn)': 'St. Thomas', 'st thomas': 'St. Thomas', valpo: 'Valparaiso',
+  'tennessee chattanooga': 'Chattanooga', 'tennessee-chattanooga': 'Chattanooga', 'ut chattanooga': 'Chattanooga', 'university of tennessee at chattanooga': 'Chattanooga', citadel: 'The Citadel', etsu: 'East Tennessee State', 'virginia military institute': 'VMI', wcu: 'Western Carolina',
+  'texas a&m commerce': 'East Texas A&M', 'texas a&m-commerce': 'East Texas A&M', 'houston baptist': 'Houston Christian', uiw: 'Incarnate Word', 'university of the incarnate word': 'Incarnate Word', 'the incarnate word': 'Incarnate Word',
+  'mcneese state': 'McNeese', 'nicholls state': 'Nicholls', sfa: 'Stephen F. Austin', 'stephen f austin': 'Stephen F. Austin', 'stephen f. austin state': 'Stephen F. Austin', 'texas rio grande valley': 'UTRGV', 'university of texas rio grande valley': 'UTRGV', 'university of texas-rio grande valley': 'UTRGV',
+  aamu: 'Alabama A&M', 'alabama agricultural and mechanical': 'Alabama A&M', uapb: 'Arkansas-Pine Bluff', 'arkansas at pine bluff': 'Arkansas-Pine Bluff', 'arkansas pine bluff': 'Arkansas-Pine Bluff', 'bethune cookman': 'Bethune-Cookman', famu: 'Florida A&M', grambling: 'Grambling State', 'prairie view': 'Prairie View A&M', 'southern a&m': 'Southern', 'southern baton rouge': 'Southern',
+  uca: 'Central Arkansas', eku: 'Eastern Kentucky', una: 'North Alabama', tarleton: 'Tarleton State', uwf: 'West Florida', uwg: 'West Georgia', 'gardner webb': 'Gardner-Webb',
   'hawai\'i': 'Hawaii', 'san josé state': 'San Jose State', 'nevada las vegas': 'UNLV', 'utsa': 'UTSA', 'utep': 'UTEP',
 };
-const NOT_FBS = new Set(['washington university', 'washington university in st. louis', 'miami dade college', 'texas college', 'georgia college', 'ohio university eastern']);
+const NOT_FBS = new Set(['washington university', 'washington university in st. louis', 'miami dade college', 'texas college', 'georgia college', 'ohio university eastern',
+  // Not the FCS school of the same name.
+  'georgetown college', 'cornell college', 'columbia college', 'monmouth college', 'howard college', 'southern college', 'penn college', 'richmond college', 'lamar college', 'butler college', 'drake college', 'hampton college', 'lafayette community college', 'university of st. thomas (tx)', 'st. thomas university', 'st thomas university']);
 const NOT_A_NICKNAME = /\b(state|st\.?|a\s*&\s*m|a\s*&\s*t|tech|southern|northern|eastern|western|central|university|college|christian|international|atlantic|baptist|lutheran|wesleyan|methodist|institute|polytechnic|valley|community|city|of|at|-)\b/i;
 function canonical(raw) {
   const s = String(raw || '').trim();
@@ -112,9 +138,15 @@ function canonical(raw) {
   const lead = all_.filter((n) => lc.startsWith(n.toLowerCase() + ' ')).sort((a, b) => b.length - a.length);
   if (lead.length) {
     const rest = lc.slice(lead[0].length + 1);
+    // An FCS name is often an ordinary word ("Howard", "Southern"): only its
+    // own nickname after it counts, so "Howard Payne" is not Howard.
+    if (FCS[lead[0]]) {
+      const nick = FCS[lead[0]].nickname.toLowerCase();
+      return rest === nick || rest === nick.split(' ').pop() ? lead[0] : null;
+    }
     if (!NOT_A_NICKNAME.test(rest)) return lead[0];
   }
   return null;
 }
 
-module.exports = { all, info, canonical, regionOf, REGIONS, P4, STATE };
+module.exports = { all, fbs, FCS_CONFERENCES, info, canonical, regionOf, REGIONS, P4, STATE };

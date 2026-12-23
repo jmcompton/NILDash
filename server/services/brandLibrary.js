@@ -8,7 +8,7 @@
 //
 // The night pitches local businesses first, then (for most tiers) brands the
 // picker suggests. Both stop at the same wall in a small or worked-out market:
-// a business with no named person whose address verifies. Autumn's athletes
+// a business with no named person whose address verifies. One agent's athletes
 // ended at 0 of 5 with 186 businesses tried; Cayden's Tempe and Cameron's
 // Oklahoma City were worked out.
 //

@@ -146,6 +146,10 @@ const FBS_SCHOOLS = {
   'UMass': 'umassathletics.com',
   'Western Michigan': 'wmubroncos.com',
 
+  // New to FBS for 2026: Mountain West and MAC (football only)
+  'North Dakota State': 'gobison.com',
+  'Sacramento State': 'hornetsports.com',
+
   // Pac-12
   'Oregon State': 'osubeavers.com',
   'Washington State': 'wsucougars.com',

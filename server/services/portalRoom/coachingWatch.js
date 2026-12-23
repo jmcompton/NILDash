@@ -163,7 +163,7 @@ async function run(pool, { now = new Date(), deps = {} } = {}) {
     try { x = await extract(it, deps); } catch (e) { skipped.push({ title: it.title, why: 'could not read' }); continue; }
     if (!x || x.departure !== true) { skipped.push({ title: it.title, why: 'not a head coach leaving' }); continue; }
     const school = Schools.canonical(x.school);
-    if (!school) { skipped.push({ title: it.title, why: 'not FBS: ' + x.school }); continue; }
+    if (!school) { skipped.push({ title: it.title, why: 'not FBS or FCS: ' + x.school }); continue; }
     // Gate 1 here: we know the school, so its own site counts too.
     if (!OUTLETS.test(host) && !schoolSite(host, school)) { skipped.push({ title: it.title, why: 'unknown outlet: ' + host }); continue; }
     const named = [school, x.school].some((n) => n && text.toLowerCase().includes(String(n).toLowerCase()));
@@ -208,7 +208,7 @@ async function notify(msg) {
 
 async function remove(pool, school) {
   const s = Schools.canonical(school);
-  if (!s) { const e = new Error('unknown FBS school'); e.status = 400; throw e; }
+  if (!s) { const e = new Error('unknown school (FBS and FCS only)'); e.status = 400; throw e; }
   await Coaching.ensureTable(pool);
   const r = await pool.query(`DELETE FROM portal_coaching_changes WHERE school = $1 AND sport = 'football'`, [s]);
   try { require('./index').clearCache(); } catch (_) {}

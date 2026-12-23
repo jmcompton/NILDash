@@ -2,7 +2,7 @@
 // Runs against the local test Postgres. No network: Hunter is stubbed.
 //   node tests/portalcontacts.js
 //
-// THE CONTACTS TAB (services/portalRoom/directory, Dec 15 2026). MET Agency
+// THE CONTACTS TAB (services/portalRoom/directory, Dec 15 2026). Sample Agency
 // could not find a school's contacts in the Portal Room: the book only opened
 // from a client's pipeline. Now every FBS football staff is searchable with no
 // client picked, and the people an agent calls get a verified email when the

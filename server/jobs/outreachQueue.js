@@ -605,7 +605,9 @@ async function localContextFor(ath) {
   // already came from the school's own address. Wrong by more than 60 km: the
   // school's own town replaces it, everywhere, from now on.
   const _school = (ath && ath.data && ath.data.school) || (ath && ath.school) || '';
-  if (!r.geocoded && profile.hasLocalMarket && profile.market && _school) {
+  // A town typed on the record (portal hometown, where they live now) is not
+  // where the school is, by design, so it is never "corrected" to the school's.
+  if (!r.geocoded && profile.hasLocalMarket && profile.market && _school && !AR.marketIsTown(profile)) {
     try {
       const v = await require('../services/schoolMarketCheck').checkAndCorrect(store.pool, _school, profile.market);
       if (v.corrected) { profile = athleteProfile(ath); r = { ...r, region: profile.market || v.market }; }
@@ -673,7 +675,7 @@ const NEVER_BRANDS = /^(mfused|stiiizy|raw garden|wyld|kiva confections|plus pro
 const CONTACT_REST_DAYS = parseInt(process.env.CONTACT_REST_DAYS, 10) || 30;
 // -> a plain reason when this address had, or is waiting on, another pitch; else null.
 // ── ONE AGENT, ONE BRAND, ONE ATHLETE AT A TIME (Dec 10 2026) ───────────────
-// The founder's rule: two agents may pitch the same brand (Zane and Autumn are
+// The founder's rule: two agents may pitch the same brand (two of them are
 // different agencies, from their own mailboxes). One agent may not pitch the
 // same brand, or the same person, for two different athletes inside 30 days,
 // unless the agent asked for it (Pitch a brand, which can name both athletes
@@ -1175,7 +1177,7 @@ async function _fillAthlete(pool, ctx, nightFaults) {
   // worse than no card. Nothing is spent.
   {
     const _sch = ctx.athleteRow && ctx.athleteRow.school;
-    const _amb = _sch ? require('../services/schoolResolver').ambiguity(_sch, { state: ctx.athleteRow.state }) : null;
+    const _amb = _sch && !AR.marketIsTown(ctx.athleteProfile) ? require('../services/schoolResolver').ambiguity(_sch, { state: ctx.athleteRow.state }) : null;
     // ...unless the market it already resolved to is producing for them
     // (services/schoolKeep): those keep running.
     if (_amb && _amb.candidates && !require('../services/schoolKeep').keepFor(athleteId)) {
@@ -1809,7 +1811,7 @@ async function _fillAthlete(pool, ctx, nightFaults) {
       fire('local-wide');
       // The widen ledger is keyed on the school; a pro has none, so their
       // market (the city they play in) is the key instead.
-      const widenKey = profile.school || profile.market;
+      const widenKey = (AR.marketIsTown(profile) ? null : profile.school) || profile.market;
       const gate = await Deepen.canDeepen(pool, widenKey, { athleteId });
       if (!gate.ok) {
         say(`${athleteName}: local pool is spent — not widening (${gate.reason})`);
@@ -1881,7 +1883,7 @@ async function _fillAthlete(pool, ctx, nightFaults) {
       else {
         const ring = sched && sched.last_ok && sched.radius_m ? (MP.RADII.find((r) => r > sched.radius_m) || sched.radius_m) : MP.RADII[0];
         say(`${athleteName}: refreshing the ${profile.marketKey} pool from Places at ${Math.round(ring / 1000)} km`);
-        const b = await MP.buildMarket(pool, { key: profile.marketKey, query: profile.school || profile.market, region: profile.market,
+        const b = await MP.buildMarket(pool, { key: profile.marketKey, query: (AR.marketIsTown(profile) ? null : profile.school) || profile.market, region: profile.market,
           usable: 0, startRadius: ring }).catch((e) => ({ ok: false, reason: e.message, calls: 0, usable: 0 }));
         const cost = Math.round((b.calls || 0) * Q.USD_PER_PLACES_REQUEST * 1000) / 1000;
         spendLog.push({ brand: '[places refresh]', lane: 'market-refresh', cost, placesCalls: b.calls || 0 });
@@ -3650,7 +3652,8 @@ async function _fillAthlete(pool, ctx, nightFaults) {
             evidence: WriterEvidence.evidenceFor(cand),
             isFranchise: !!(out && out.siteEmail && out.siteEmail.corporate),
             // Rung 6 of the ladder: a business in the athlete's HOMETOWN.
-            inHometown: cand.hometown || null,
+            // So is every local one for an athlete in the portal: his market IS his hometown.
+            inHometown: cand.hometown || (profile.marketSource === 'portal-hometown' && (!cand.lane || cand.lane === 'local') ? profile.market : null),
             // The verified-Instagram line (pitchWriter.igVerifiedLine) is for local businesses only.
             isLocal: !cand.lane || cand.lane === 'local' || cand.lane === 'hometown',
             agentNamed: !!cand.agentTarget,

@@ -81,7 +81,7 @@ async function load(pool, { now = new Date(), sport = 'football' } = {}) {
 
 async function add(pool, c) {
   const school = require('./schools').canonical(c.school);
-  if (!school) { const e = new Error('unknown FBS school'); e.status = 400; throw e; }
+  if (!school) { const e = new Error('unknown school (FBS and FCS only)'); e.status = 400; throw e; }
   if (!/^\d{4}-\d{2}-\d{2}$/.test(String(c.date || ''))) { const e = new Error('date must be YYYY-MM-DD'); e.status = 400; throw e; }
   await ensureTable(pool);
   const clip = (s, n) => (s == null || s === '' ? null : String(s).slice(0, n));

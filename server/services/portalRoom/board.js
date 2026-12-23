@@ -74,6 +74,12 @@ function medians(roomsBySchool) {
   return { by: out, schools: list.length, fallback: usedFallback };
 }
 
+function mediansBySub(roomsBySchool) {
+  const sub = { FBS: {}, FCS: {} };
+  for (const [school, r] of Object.entries(roomsBySchool)) sub[(Schools.info(school) || {}).level === 'FCS' ? 'FCS' : 'FBS'][school] = r;
+  return { FBS: medians(sub.FBS), FCS: medians(sub.FCS) };
+}
+
 function needFor(room, med, coaching) {
   if (!room) return { rating: 'unknown', score: 0.4 };
   const m = Math.max(med || 0, 1);
@@ -87,7 +93,7 @@ function needFor(room, med, coaching) {
   return { rating, score: Math.round(score * 100) / 100, on: room.on, leaving: room.leaving, back: room.back, median: med, leavingPlayers: room.leavingPlayers };
 }
 
-const LEVEL_ORDER = { JUCO: 0, D2: 1, FCS: 2, G5: 3, P4: 4 };
+const LEVEL_ORDER = { JUCO: 0, D3: 0, D2: 1, NAIA: 1, FCS: 2, G5: 3, P4: 4 };
 function levelFit(schoolLevel, { current, want } = {}) {
   if (want && want !== 'any') return want === schoolLevel ? 1 : 0.2;
   const c = LEVEL_ORDER[current];
@@ -96,7 +102,7 @@ function levelFit(schoolLevel, { current, want } = {}) {
   if (diff === 0 || diff === 1) return 1;
   if (diff === 2) return 0.6;
   if (diff > 2) return 0.35;
-  return 0.7;   // a step down: more playing time, less money
+  return diff === -1 ? 0.7 : 0.4;   // a step down: more playing time, less money; two steps, less of a fit
 }
 
 function wantsFor(s, prefs) {
@@ -121,33 +127,39 @@ function needLine(group, n) {
   if (n.rating === 'unknown' && n.noYears) return 'The roster prints no class years, so who is leaving is unknown.';
   if (n.rating === 'unknown') return 'Roster not read yet, so need is unknown.';
   const room = P.LABEL[group].toLowerCase();
-  return `${n.on} ${room} on the roster, ${n.leaving} seniors or older likely leaving, ${n.back} coming back (FBS median ${n.median}).`;
+  return `${n.on} ${room} on the roster, ${n.leaving} seniors or older likely leaving, ${n.back} coming back (${n.sub || 'FBS'} median ${n.median}).`;
 }
 
 // The whole board. rosters: [{ school, players, fetched_at, status }]
 // keepAll: score every school even when a level is asked for (the workspace
 // scores his own list with the same weights the board uses, so a school shows
 // one fit score everywhere).
-function rank({ group, prefs = {}, rosters = [], coaching = new Map(), limit = 25, keepAll = false }) {
+function rank({ group, prefs = {}, rosters = [], coaching = new Map(), limit = 25, keepAll = false, fbsOnly = false }) {
+  const pool = fbsOnly ? Schools.fbs() : Schools.all();
+  const inPool = new Map(pool.map((s) => [s.name, s.level === 'FCS' ? 'FCS' : 'FBS']));
   if (!P.GROUPS.includes(group)) { const e = new Error('unknown position group'); e.status = 400; throw e; }
   const byRooms = {};
   const fetched = {};
   const noYears = new Set();
-  for (const r of rosters) if (r.status === 'ok') {
+  for (const r of rosters) if (r.status === 'ok' && inPool.has(r.school)) {
     fetched[r.school] = r.fetched_at || null;
     if (hasYears(r.players)) byRooms[r.school] = rooms(r.players); else noYears.add(r.school);
   }
-  const med = medians(byRooms);
+  // FBS and FCS rooms are different sizes: each school is measured against its
+  // own subdivision's median.
+  const { FBS: med, FCS: medF } = mediansBySub(byRooms);
+  const medOf = (level) => (level === 'FCS' ? medF : med);
   const exclude = new Set([prefs.currentSchool].filter(Boolean));
   const rows = [];
-  for (const s of Schools.all()) {
+  for (const s of pool) {
     if (exclude.has(s.name)) continue;
     if (!keepAll && prefs.level && prefs.level !== 'any' && s.level !== prefs.level && !(prefs.schools || []).includes(s.name)) continue;
     const ch = coaching.get(s.name) || null;
-    const n = needFor(byRooms[s.name] ? byRooms[s.name][group] : null, med.by[group], ch);
+    const n = needFor(byRooms[s.name] ? byRooms[s.name][group] : null, medOf(s.level).by[group], ch);
+    n.sub = s.level === 'FCS' ? 'FCS' : 'FBS';
     if (noYears.has(s.name)) n.noYears = true;
     const lv = levelFit(s.level, { current: prefs.currentLevel, want: prefs.level });
-    const money = s.level === 'P4' ? 1 : 0.45;
+    const money = s.level === 'P4' ? 1 : s.level === 'FCS' ? 0.2 : 0.45;
     const w = wantsFor(s, prefs);
     const total = W.need * n.score + W.level * lv + W.money * money + W.wants * w.score;
     const reasons = [];
@@ -169,8 +181,9 @@ function rank({ group, prefs = {}, rosters = [], coaching = new Map(), limit = 2
   const rest = rows.filter((r) => !r.named).slice(0, Math.max(0, limit));
   return {
     group, groupLabel: P.LABEL[group],
-    median: med.by[group], medianFrom: med.fallback ? 'typical FBS depth (too few rosters read yet)' : `${med.schools} FBS rosters`,
-    rostersRead: Object.keys(byRooms).length + noYears.size, rostersWithYears: Object.keys(byRooms).length, totalSchools: Schools.all().length,
+    median: med.by[group], medianFrom: med.fallback ? 'typical FBS depth (too few rosters read yet)' : `${med.schools} FBS rosters` + (medF.schools && !medF.fallback ? ` and ${medF.schools} FCS rosters, each against its own level` : ''),
+    medianFcs: medF.schools ? medF.by[group] : null,
+    rostersRead: Object.keys(byRooms).length + noYears.size, rostersWithYears: Object.keys(byRooms).length, totalSchools: pool.length,
     dream: named, options: rest,
   };
 }
@@ -179,11 +192,13 @@ function rank({ group, prefs = {}, rosters = [], coaching = new Map(), limit = 2
 function schoolRoom({ school, group, roster, rostersAll = [], coaching = null }) {
   const byRooms = {};
   for (const r of rostersAll) if (r.status === 'ok' && hasYears(r.players)) byRooms[r.school] = rooms(r.players);
-  const med = medians(byRooms);
+  const sub = (Schools.info(school) || {}).level === 'FCS' ? 'FCS' : 'FBS';
+  const med = mediansBySub(byRooms)[sub];
   if (!roster || roster.status !== 'ok') return { school, group, read: false, coachingChange: coaching || null, median: med.by[group] };
   if (!hasYears(roster.players)) return { school, group, groupLabel: P.LABEL[group], read: true, noYears: true, rosterUrl: roster.roster_url || null, readAt: roster.fetched_at || null, need: { rating: 'unknown', noYears: true, line: needLine(group, { rating: 'unknown', noYears: true }) }, leavingPlayers: [], coachingChange: coaching || null };
   const rm = rooms(roster.players)[group];
   const n = needFor(rm, med.by[group], coaching);
+  n.sub = sub;
   return {
     school, group, groupLabel: P.LABEL[group], read: true, rosterUrl: roster.roster_url || null, readAt: roster.fetched_at || null,
     need: { rating: n.rating, on: n.on, leaving: n.leaving, back: n.back, median: n.median, line: needLine(group, n) },

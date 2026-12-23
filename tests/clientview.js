@@ -8,7 +8,7 @@ let pass = 0, fail = 0;
 const t = async (n, fn) => { try { await fn(); pass++; console.log('ok  ', n); } catch (e) { fail++; console.log('FAIL', n, '\n     ', e.message); } };
 const rows = {
   athlete: { id: 'a1', agent_id: 'ag', data: { name: 'Zahir Ismaeli', sport: 'football', position: 'QB', school: 'Westinghouse' }, visibility: null, kit_slug: 'zahir' },
-  agent: { id: 'ag', name: 'Autumn Seldon', email: 'autumn@met.test', agency_name: 'MET Agency Sports' },
+  agent: { id: 'ag', name: 'Ada Sample', email: 'ada@agency.test', agency_name: 'Sample Agency Sports' },
   work: { month: 4, total: 9, replies: 2, interested: 1, last_at: new Date() },
   biz: [{ brand_name: 'Chick-fil-A', sent_at: new Date(), replied: true, reply_intent: 'interested' }],
   deals: [{ data: { brand: 'Chick-fil-A', stage: 'Negotiating', value: 500 } }, { data: { brand: 'Gone', stage: 'Lost' } }, { data: { brand: 'Signed Co', stage: 'Closed', value: 900 } }],
@@ -26,7 +26,7 @@ const pool = (vis) => ({ query: async (sql) => {
   await t('counts and agency come through, business names hidden by default', async () => {
     const v = await CV.forAthlete(pool(null), 'a1');
     assert.strictEqual(v.work.month, 4); assert.strictEqual(v.work.interested, 1);
-    assert.strictEqual(v.agency.name, 'MET Agency Sports'); assert.strictEqual(v.businesses, null);
+    assert.strictEqual(v.agency.name, 'Sample Agency Sports'); assert.strictEqual(v.businesses, null);
     assert.strictEqual(v.athlete.sport, 'Football'); assert.ok(v.managed);
   });
   await t('business names only when the agent turns brands on', async () => {

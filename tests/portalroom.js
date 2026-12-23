@@ -75,7 +75,7 @@ async function main() {
   ok('every FBS school, Texas included, each with a state', all.length >= 136 && all.some((s) => s.name === 'Texas') && all.every((s) => s.state), all.filter((s) => !s.state).map((s) => s.name));
   ok('Power 4 is 68 schools (Notre Dame in)', all.filter((s) => s.level === 'P4').length === 68 && Schools.info('Notre Dame').level === 'P4', all.filter((s) => s.level === 'P4').length);
   ok('names as agents type them', Schools.canonical('TEXAS') === 'Texas' && Schools.canonical('Texas Tech Red Raiders') === 'Texas Tech' && Schools.canonical('University of Southern California') === 'USC' && Schools.canonical('Miami (OH)') === 'Miami (OH)' && Schools.canonical('Ole Miss') === 'Ole Miss');
-  ok('a school that is not FBS is null, never a guess', Schools.canonical('Samford') === null && Schools.canonical('') === null);
+  ok('a school that is not FBS is null, never a guess', Schools.canonical('Graceland') === null && Schools.canonical('') === null);
 
   OUT.push('-- reading a roster --');
   const urls = Sweep.candidateUrls('rolltide.com', 'https://rolltide.com/sports/football/coaches', NOW);
@@ -107,7 +107,7 @@ async function main() {
   let fetched = [];
   const fake = { fetchPage: async (u) => { fetched.push(u); return { ok: true, status: 200, url: u, html: sidearm(100) }; }, ai: null, pauseMs: 0 };
   let sum = await Sweep.sweep(store.pool, { now: NOW, limit: 5 }, fake);
-  ok('a slice, alphabetical when nothing is on file yet', sum.schools === 5 && sum.ok === 5 && sum.results[0].school === 'Air Force', sum.results.map((x) => x.school));
+  ok('a slice, alphabetical when nothing is on file yet', sum.schools === 5 && sum.ok === 5 && sum.results[0].school === 'Abilene Christian', sum.results.map((x) => x.school));
   sum = await Sweep.sweep(store.pool, { now: NOW, limit: 3 }, fake);
   ok('the next slice skips what was just read', !sum.results.some((x) => ['Air Force', 'Akron', 'Alabama'].includes(x.school)), sum.results.map((x) => x.school));
   const later = new Date(NOW.getTime() + 7 * 86400000);
@@ -131,7 +131,7 @@ async function main() {
   OUT.push('-- the need board --');
   // 30 rosters with 8 WRs back each make the median 8; three schools stand out.
   const rosters = [];
-  const names = Schools.all().map((s) => s.name);
+  const names = Schools.fbs().map((s) => s.name);
   for (let k = 0; k < 30; k++) {
     const sch = names[k + 20];
     let wr = { wrOn: 12, wrLeaving: 4 };          // 8 back
@@ -141,7 +141,7 @@ async function main() {
     const rr = await Sweep.readRoster({ school: sch, domain: 'x.com', now: NOW }, { fetchPage: async (u) => ({ ok: true, status: 200, url: u, html: sidearm(90, wr) }), ai: null });
     rosters.push({ school: sch, status: 'ok', players: rr.players, fetched_at: NOW });
   }
-  let b = Board.rank({ group: 'WR', rosters, prefs: {}, coaching: new Map(), limit: 200 });
+  let b = Board.rank({ group: 'WR', rosters, prefs: {}, coaching: new Map(), limit: 500 });
   const find = (s) => [...b.dream, ...b.options].find((x) => x.school === s);
   ok('the median comes from the rosters read', b.median === 8 && b.rostersRead === 30 && /30 FBS rosters/.test(b.medianFrom), { m: b.median, from: b.medianFrom });
   ok('4 back against 8: thin', find(names[21]).need.rating === 'high' && find(names[21]).need.back === 4 && find(names[21]).need.leaving === 5);
@@ -149,7 +149,7 @@ async function main() {
   ok('the need line says it in numbers', /9 wide receivers on the roster, 5 seniors or older likely leaving, 4 coming back \(FBS median 8\)/.test(find(names[21]).need.line), find(names[21]).need.line);
   ok('a school not read is unknown, not guessed', find(names[0]).need.rating === 'unknown' && /not read yet/.test(find(names[0]).need.line));
   const coach = new Map([[names[23], { school: names[23], coach: 'Coach Gone', how: 'fired', date: '2026-10-21', source: 'https://example.com/a' }]]);
-  b = Board.rank({ group: 'WR', rosters, prefs: {}, coaching: coach, limit: 200 });
+  b = Board.rank({ group: 'WR', rosters, prefs: {}, coaching: coach, limit: 500 });
   ok('a new head coach lifts a deep room to some need and says why', find(names[23]).need.rating === 'medium' && find(names[23]).reasons.some((x) => /Coach Gone was fired Oct 21/.test(x)) && find(names[23]).coachingChange.source === 'https://example.com/a');
   b = Board.rank({ group: 'WR', rosters, prefs: { schools: [names[23], 'Texas'], currentSchool: names[21] }, coaching: new Map(), limit: 10 });
   ok('his schools come first, even a deep room, and the school he is leaving is out', b.dream.length === 2 && b.dream.every((x) => x.named) && ![...b.dream, ...b.options].some((x) => x.school === names[21]) && b.options.length === 10);
@@ -202,7 +202,7 @@ async function main() {
   await Coaching.add(store.pool, { school: 'Florida State', coach: 'Mike Norvell', how: 'fired', date: '2026-11-01', source: 'https://example.com/fsu' });
   const cm = await Coaching.load(store.pool, { now: NOW });
   ok('a coaching change added by the admin route shows', cm.get('Florida State') && cm.get('Florida State').via === 'added');
-  let berr = null; try { await Coaching.add(store.pool, { school: 'Samford', date: '2026-11-01' }); } catch (x) { berr = x; }
+  let berr = null; try { await Coaching.add(store.pool, { school: 'Graceland', date: '2026-11-01' }); } catch (x) { berr = x; }
   ok('a school that is not FBS is refused', berr && berr.status === 400);
 
   OUT.push('-- the board through the service --');
@@ -219,7 +219,7 @@ async function main() {
   ok('another agent sees nothing', (await PR.getWishlist(store.pool, 'agent-2', 'ath-1')).prefs === null);
 
   OUT.push('-- review fixes --');
-  ok('a different school that starts with an FBS name is refused', ['Tennessee State', 'Florida A&M', 'North Carolina A&T', 'Texas Southern', 'Washington University', 'Kansas City'].every((x) => Schools.canonical(x) === null));
+  ok('a different school that starts with an FBS name is never read as it', ['Tennessee State', 'Florida A&M', 'North Carolina A&T', 'Texas Southern'].every((x) => Schools.canonical(x) === x) && ['Washington University', 'Kansas City', 'Tennessee Wesleyan'].every((x) => Schools.canonical(x) === null));
   ok('nicknames still work', Schools.canonical('Penn State Nittany Lions') === 'Penn State' && Schools.canonical('LSU Tigers') === 'LSU' && Schools.canonical('Baylor University') === 'Baylor');
   const staff2 = [
     { name: 'Hal Coach', title: 'Head Coach', role: 'head_coach', is_key_contact: true, status: 'current' },
@@ -324,7 +324,7 @@ async function main() {
   const t1 = await T.addTarget(store.pool, AG, AT, { school: 'baylor' });
   const t1b = await T.addTarget(store.pool, AG, AT, { school: 'Baylor' });
   ok('a school goes on his list once, by its real name', t1.school === 'Baylor' && t1b.id === t1.id && t1.stage === 'target');
-  let te = null; try { await T.addTarget(store.pool, AG, AT, { school: 'Samford' }); } catch (x) { te = x; }
+  let te = null; try { await T.addTarget(store.pool, AG, AT, { school: 'Graceland' }); } catch (x) { te = x; }
   ok('a school that is not FBS is refused', te && te.status === 400);
   await T.addTarget(store.pool, AG, AT, { school: 'Houston' });
   const moved = await T.updateTarget(store.pool, AG, AT, t1.id, { stage: 'interested', nextStep: 'Call the GM Thursday' });

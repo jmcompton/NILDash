@@ -22,7 +22,7 @@
 const Schools = require('./schools');
 const Coaching = require('./coachingChanges');
 
-const SLICE = 12;          // schools a night
+const SLICE = 20;          // schools a night
 const CHANGED_DAYS = 3;    // a school with a new head coach is re-read this often
 const MIN_RECORDS = 4;     // fewer current people than this: keep what is on file
 const START_HOUR = 23, END_HOUR = 1;   // Central
@@ -62,7 +62,7 @@ async function refreshOne(pool, store, school, { programMap = require('../progra
   await ensureTables(pool);
   let records = [], contacts = null, err = null;
   try {
-    const built = await programMap.buildProgram(school, null, store, { sport: 'football' });
+    const built = await programMap.buildProgram(school, null, store, { sport: 'football', pageOnly: (Schools.info(school) || {}).level === 'FCS' });
     records = built.records || [];
     contacts = built.contacts || null;
   } catch (e) { err = e.message; }

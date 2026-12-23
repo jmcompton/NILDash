@@ -47,6 +47,13 @@ const _handle = (v) => {
   return s.replace(/^@+/, '').replace(/^https?:\/\/(www\.)?(instagram|tiktok)\.com\//i, '').replace(/\/+$/, '') || null;
 };
 
+// "in portal - seeking more playing time" and the other In Portal choices on
+// the athlete's Portal Status. "not in portal - ..." and a blank are not.
+function inPortalOf(d) { return /^\s*in\s+(the\s+)?(transfer\s+)?portal\b/i.test(String((d && d.transferReason) || '')); }
+// The market came from a town on the record, not from where the school is.
+const TOWN_SOURCES = new Set(['portal-hometown', 'lives-in', 'high-school-hometown']);
+function marketIsTown(rec) { return !!(rec && TOWN_SOURCES.has(rec.marketSource)); }
+
 // row: an athletes row. opts.schoolLocation: an injected lookup
 // (ai.lookupSchoolLocation) so this module never imports ai.js.
 function resolveAthlete(row, opts = {}) {
@@ -137,8 +144,20 @@ function resolveAthlete(row, opts = {}) {
     if (cs.city && cs.state) { schoolCity = cs.city; schoolState = cs.state; marketSource = 'high-school-hometown'; schoolMatched = null; }
   }
 
+  // ── IN THE TRANSFER PORTAL: THE HOMETOWN (Dec 23 2026) ────────────────────
+  // An athlete in the portal has left the school on his record, so the town
+  // around it is no place to find him a local deal. His hometown is, once the
+  // agent has set Portal Status to "In Portal" and typed the hometown with its
+  // state. Read here, the one record every search, pool and pitch reads.
+  const inPortal = !isPro && inPortalOf(d);
+  if (inPortal && !livesIn && hometown) {
+    const cs = cityStateFrom(hometown);
+    if (cs.city && cs.state) { schoolCity = cs.city; schoolState = cs.state; marketSource = 'portal-hometown'; schoolMatched = null; }
+  }
+
   const rec = {
     id: (row && row.id) || null,
+    inPortal,
     name,
     sport: _str(d.sport),
     position: _str(d.position),
@@ -213,7 +232,7 @@ function resolveAthlete(row, opts = {}) {
       ? `"${rec.school}" could be ${_amb.candidates.length} schools (${_amb.candidates.map((c) => c.name).join(', ')}). Pick which on Home; no cards until then.`
       : rec.schoolUnmatched
       ? `We could not match "${rec.school}" to a school we know, so the local lane has no town to work in. Correct the school on this athlete and it will start.`
-      : (!rec.school ? 'No school on file, so the local lane has no town to work in.' : null);
+      : (!rec.school && !rec.schoolCity ? 'No school on file, so the local lane has no town to work in.' : null);
   rec.market = rec.schoolCity ? (rec.schoolCity + (rec.schoolState ? ', ' + rec.schoolState : '')) : null;
   rec.marketKey = rec.market ? canonicalRegion(rec.market) : null;
   // ── THE STATE, OR A NOTE SAYING THERE IS NONE ─────────────────────────────
@@ -234,4 +253,4 @@ function resolveAthlete(row, opts = {}) {
   return rec;
 }
 
-module.exports = { resolveAthlete, cityStateFrom };
+module.exports = { resolveAthlete, cityStateFrom, inPortalOf, marketIsTown };

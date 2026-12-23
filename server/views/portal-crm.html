@@ -170,7 +170,7 @@ pre.mail{white-space:pre-wrap;background:var(--ground);border-radius:8px;padding
     <form class="panel hidden" id="addForm" autocomplete="off">
       <div class="row"><h3>Add a school to his list</h3><button type="button" class="btn sm" id="addCancel">Cancel</button></div>
       <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end">
-        <label class="f" style="flex:1 1 240px">FBS school<input class="inp" id="addIn" list="schoolList" required></label>
+        <label class="f" style="flex:1 1 240px">School<input class="inp" id="addIn" list="schoolList" required></label>
         <button class="btn primary" type="submit">Add</button>
       </div>
       <div class="msg" id="addMsg"></div>
@@ -202,9 +202,9 @@ pre.mail{white-space:pre-wrap;background:var(--ground);border-radius:8px;padding
 
     <!-- CONTACTS (services/portalRoom/directory) -->
     <section id="tab-contacts" class="hidden" style="display:flex;flex-direction:column;gap:12px">
-      <div class="row"><h2 class="sec disp">Contacts</h2><span class="sub">Football staff at every FBS school, from each school's own staff page</span></div>
+      <div class="row"><h2 class="sec disp">Contacts</h2><span class="sub">Football staff at every FBS and FCS school, from each school's own staff page</span></div>
       <form class="panel ctform" id="ctForm" autocomplete="off">
-        <label class="f" style="flex:2 1 200px">School<input class="inp" id="ctSchool" list="schoolList" placeholder="Any FBS school"></label>
+        <label class="f" style="flex:2 1 200px">School<input class="inp" id="ctSchool" list="schoolList" placeholder="Any FBS or FCS school"></label>
         <label class="f" style="flex:1 1 140px">Conference<select class="inp" id="ctConf"><option value="">All</option></select></label>
         <label class="f" style="flex:1 1 170px">Role<select class="inp" id="ctRole"><option value="">The people you call</option></select></label>
         <label class="f" style="flex:2 1 170px">Name or title<input class="inp" id="ctQ" placeholder="Like recruiting or Smith"></label>
@@ -264,8 +264,8 @@ pre.mail{white-space:pre-wrap;background:var(--ground);border-radius:8px;padding
             <div class="grid2">
               <label class="f">Position<select class="inp" id="pGroup"></select></label>
               <label class="f">School now<input class="inp" id="pCur" list="schoolList"></label>
-              <label class="f">Level now<select class="inp" id="pCurLevel"><option value="">Not set</option><option>P4</option><option>G5</option><option>FCS</option><option>D2</option><option>JUCO</option></select></label>
-              <label class="f">Level he wants<select class="inp" id="pLevel"><option value="any">Any</option><option value="P4">Power 4</option><option value="G5">Group of 5</option></select></label>
+              <label class="f">Level now<select class="inp" id="pCurLevel"><option value="">Not set</option><option>P4</option><option>G5</option><option>FCS</option><option>D2</option><option>NAIA</option><option>D3</option><option>JUCO</option></select></label>
+              <label class="f">Level he wants<select class="inp" id="pLevel"><option value="any">Any</option><option value="P4">Power 4</option><option value="G5">Group of 5</option><option value="FCS">FCS</option></select></label>
               <label class="f">Home state<input class="inp" id="pHome" maxlength="2" placeholder="TX"></label>
               <label class="f">States he wants<input class="inp" id="pStates" placeholder="TX, OK"></label>
               <label class="f">Birth date<input class="inp" id="pBirth" type="date"></label>
@@ -384,7 +384,7 @@ pre.mail{white-space:pre-wrap;background:var(--ground);border-radius:8px;padding
     g.className = '';   // the gate is a warning box; this is a welcome, not a warning
     g.innerHTML = `<div class="panel" style="max-width:640px">
       <h3 style="margin:0 0 6px">Add your first player</h3>
-      <div class="sub" style="margin-bottom:14px">Tell us who he is and where he plays now. You'll see every FBS school ranked by how many spots open at his position, who to call there, and his own pipeline.</div>
+      <div class="sub" style="margin-bottom:14px">Tell us who he is and where he plays now. You'll see every FBS and FCS school ranked by how many spots open at his position, who to call there, and his own pipeline.</div>
       <form id="fpForm" style="display:grid;grid-template-columns:1fr 1fr;gap:10px">
         <label style="display:flex;flex-direction:column;gap:4px;font-size:13px;font-weight:600">Player name<input class="inp" id="fpName" autocomplete="off" required></label>
         <label style="display:flex;flex-direction:column;gap:4px;font-size:13px;font-weight:600">Position<select class="inp" id="fpPos" required><option value="">Pick one</option>${groups.map((x) => `<option value="${esc(x.key)}">${esc(x.label)}</option>`).join('')}</select></label>
@@ -505,7 +505,7 @@ pre.mail{white-space:pre-wrap;background:var(--ground);border-radius:8px;padding
     const st = S.ws.stats, cov = S.ws.coverage;
     const tile = (k, v, s) => `<div class="stat"><div class="k">${esc(k)}</div><div class="v disp">${esc(v)}</div><div class="s">${esc(s)}</div></div>`;
     $('stats').innerHTML = [
-      tile('Schools on his list', st.onList, S.ws.group ? `Need from ${cov.read} of ${cov.total} FBS rosters read` : 'Add his position to score them'),
+      tile('Schools on his list', st.onList, S.ws.group ? `Need from ${cov.read} of ${cov.total} rosters read` : 'Add his position to score them'),
       tile('Contacted', st.contacted, `${st.repliesThisWeek} repl${st.repliesThisWeek === 1 ? 'y' : 'ies'} this week · ${st.opened || 0} opened his one-pager`),
       tile('Visits set', st.visits, st.visits ? S.ws.cards.filter((c) => c.stage === 'visit').map((c) => c.school).join(', ') : 'None yet'),
       tile('Offers', st.offers, st.bestGuaranteed ? `Most guaranteed ${usd(st.bestGuaranteed.amount)}, ${st.bestGuaranteed.school}` : 'None logged yet'),
@@ -758,7 +758,7 @@ pre.mail{white-space:pre-wrap;background:var(--ground);border-radius:8px;padding
     if (!S.ws) return;
     if (!S.ws.group) { $('boardBody').innerHTML = '<tr><td colspan="6" class="sub">Add his position on the Player tab first.</td></tr>'; return; }
     if (S.board && !force && S.board._aid === S.aid) { renderBoard(); return; }
-    $('boardBody').innerHTML = '<tr><td colspan="6" class="sub">Ranking every FBS school…</td></tr>';
+    $('boardBody').innerHTML = '<tr><td colspan="6" class="sub">Ranking every FBS and FCS school…</td></tr>';
     try {
       const prefs = S.prefs || (await api('GET', '/api/portal/wishlist/' + encodeURIComponent(S.aid))).prefs || {};
       S.prefs = prefs;
@@ -786,7 +786,7 @@ pre.mail{white-space:pre-wrap;background:var(--ground);border-radius:8px;padding
         <td>${t ? `<button type="button" class="btn sm" data-pick="${esc(t.id)}">${esc(t.stageLabel)}</button>` : `<button type="button" class="btn sm primary" data-add="${esc(r.school)}">Add</button>`}</td>
       </tr>`;
     }).join('') || '<tr><td colspan="6" class="sub">No school matches.</td></tr>';
-    $('boardFoot').textContent = `Need comes from ${b.rostersRead} of ${b.totalSchools} FBS rosters read so far, against ${b.medianFrom}. Seniors or older are the players likely to leave, by class year on the school's roster. A school whose roster is not read yet says "Roster not read yet" and counts as middle-of-the-road need in its fit until it is read. Rosters are re-read on a rolling nightly sweep. Money means Power 4 or not.${b.valueLine ? ' What a ' + b.group + ' is paid: ' + b.valueLine : ''}`;
+    $('boardFoot').textContent = `Need comes from ${b.rostersRead} of ${b.totalSchools} rosters read so far, against ${b.medianFrom}. Seniors or older are the players likely to leave, by class year on the school's roster. A school whose roster is not read yet says "Roster not read yet" and counts as middle-of-the-road need in its fit until it is read. Rosters are re-read on a rolling nightly sweep. Money means Power 4 or not.${b.valueLine ? ' What a ' + b.group + ' is paid: ' + b.valueLine : ''}`;
   }
   $('boardBody').addEventListener('click', async (e) => { const a = e.target.closest('[data-add]'); if (a) { a.disabled = true; const t = await addSchool(a.dataset.add); if (t) { renderBoard(); } else a.disabled = false; } });
 
@@ -905,7 +905,7 @@ pre.mail{white-space:pre-wrap;background:var(--ground);border-radius:8px;padding
     try {
       const r = await api('PUT', '/api/portal/wishlist/' + encodeURIComponent(S.aid), prefsBody());
       S.prefs = r.prefs; S.board = null;
-      say('pMsg', r.unknownSchools && r.unknownSchools.length ? `Saved. Not FBS schools, left off: ${r.unknownSchools.join(', ')}` : 'Saved.');
+      say('pMsg', r.unknownSchools && r.unknownSchools.length ? `Saved. Not FBS or FCS schools, left off: ${r.unknownSchools.join(', ')}` : 'Saved.');
       await reload(); runEnter();
     } catch (err) { say('pMsg', err.message, true); }
   });

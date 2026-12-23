@@ -146,7 +146,7 @@ async function listTargets(pool, agentId, athleteId) {
 async function addTarget(pool, agentId, athleteId, { school } = {}) {
   await ensureTables(pool);
   const s = Schools.canonical(school);
-  if (!s) throw bad('Pick an FBS school.');
+  if (!s) throw bad('Pick an FBS or FCS school.');
   const n = await pool.query(`SELECT COUNT(*)::int n FROM portal_targets WHERE agent_id = $1 AND athlete_id = $2`, [agentId, athleteId]);
   if (n.rows[0].n >= 60) throw bad('60 schools is the most one list holds.');
   const id = 'pt_' + crypto.randomBytes(9).toString('hex');

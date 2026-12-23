@@ -2110,6 +2110,15 @@ app.put('/api/athletes/:id', requireAuth, async (req, res) => {
   const _pitchChanged = 'pitchScript' in patch && String(patch.pitchScript || '') !== String(existing.pitchScript || '');
   const updated = await store.saveAthlete(req.params.id, { ...existing, ...patch });
   res.json(updated);
+  // IN OR OUT OF THE TRANSFER PORTAL (services/portalStatus): his local market
+  // moved, so the pitches waiting for the old town go and new ones are found.
+  {
+    const PST = require('./services/portalStatus');
+    let _moved = false;
+    try { _moved = PST.changed(existing, updated || { ...existing, ...patch }); } catch (e) { console.error('[portal-status]', e.message); }
+    if (_moved) setImmediate(() => PST.moved(store.pool, existing.agentId, req.params.id, updated || { ...existing, ...patch }, { fill: AthleteCreate.fillOnDemandEnabled() })
+      .catch((e) => console.error('[portal-status] move failed:', e.message)));
+  }
   if (_pitchChanged && patch.pitchScript) {
     const _agent = existing.agentId, _ath = req.params.id;
     setImmediate(() => require('./services/scriptRewrite').rewriteWaitingInScript(store.pool, _agent, {}, { athleteId: _ath })
@@ -3003,12 +3012,13 @@ app.get('/api/agent/compliance/missing-state', requireAuth, async (req, res) => 
     const rows = (await store.pool.query(
       `SELECT a.id, COALESCE(a.data->>'name','(no name)') AS name,
               a.data->>'school' AS school, a.data->>'city' AS city,
+              a.data->>'hometown' AS hometown, a.data->>'transferReason' AS "transferReason",
               a.data->>'athleteType' AS athlete_type_data, a.athlete_type
          FROM athletes a WHERE a.agent_id = $1 ORDER BY name ASC`, [req.session.userId])).rows;
     const missing = [];
     for (const a of rows) {
       const athleteType = (a.athlete_type === 'pro' || a.athlete_type_data === 'pro') ? 'pro' : 'college';
-      const st = await compliance.stateCodeFor(store.pool, { athleteType, school: a.school, city: a.city, hometown: a.hometown });
+      const st = await compliance.stateCodeFor(store.pool, { athleteType, school: a.school, city: a.city, hometown: a.hometown, transferReason: a.transferReason });
       if (!st.stateCode) missing.push({ id: a.id, name: a.name, athleteType, school: a.school || '', city: a.city || '', fix: st.note });
     }
     res.json({ missing, total: rows.length, withState: rows.length - missing.length });
@@ -10573,6 +10583,8 @@ async function loadDealScanAthlete(athleteId) {
     // weighting. Omitting them here is what silently disabled hometown
     // results in production.
     hometown: ath.hometown || '',
+    // Portal Status: in the portal, the hometown is the local market.
+    transferReason: (ath.data && ath.data.transferReason) || '',
     notes: ath.notes || '',
     // Interest tags + product wants drive search emphasis and scoring boosts.
     // Defensive read: the dedicated jsonb projection first, then the full data
@@ -14235,6 +14247,34 @@ app.post('/api/admin/portal/roster-sweep', async (req, res) => {
     .catch((e) => console.error('[portal] manual roster sweep:', e.message));
   res.status(202).json({ started: true, schools: schools || 'stalest first', limit });
 });
+// Read staff pages now, in the background: { schools: [...] } or { fcs: true }
+// for every FCS school with no staff on file yet. The coverage route counts them.
+let _staffRun = null;
+app.post('/api/admin/portal/staff-refresh', async (req, res) => {
+  if (!(await _statusAdminOk(req))) return res.status(403).json({ error: 'Forbidden' });
+  if (_staffRun && !_staffRun.done) return res.status(409).json({ error: 'Already running', ..._staffRun });
+  const Sch = require('./services/portalRoom/schools'), SR = require('./services/portalRoom/staffRefresh');
+  const b = req.body || {};
+  let list = (Array.isArray(b.schools) ? b.schools : []).map((x) => Sch.canonical(x)).filter(Boolean);
+  if (b.fcs === true) {
+    const have = new Set((await store.pool.query(`SELECT DISTINCT school FROM program_staff WHERE sport = 'football'`).catch(() => ({ rows: [] }))).rows.map((r) => r.school));
+    list = Sch.all().filter((s) => s.level === 'FCS' && !have.has(s.name)).map((s) => s.name);
+  }
+  if (!list.length) return res.json({ started: false, why: 'nothing to read' });
+  _staffRun = { startedAt: new Date().toISOString(), total: list.length, read: 0, ok: 0, thin: [], done: false };
+  const run = _staffRun;
+  res.status(202).json({ started: true, total: list.length });
+  (async () => {
+    for (const s of list) {
+      const r = await SR.refreshOne(store.pool, store, s).catch((e) => ({ keptOld: true, error: e.message }));
+      run.read++; if (r.keptOld) run.thin.push(s); else run.ok++;
+    }
+  })().finally(() => { run.done = true; require('./services/portalRoom/directory')._reset(); console.log(`[portal] staff run: ${run.ok} of ${run.total} read`); });
+});
+app.get('/api/admin/portal/staff-refresh', async (req, res) => {
+  if (!(await _statusAdminOk(req))) return res.status(403).json({ error: 'Forbidden' });
+  res.set('Cache-Control', 'no-store').json(_staffRun || { none: true });
+});
 app.post('/api/admin/portal/coaching-change', async (req, res) => {
   try {
     const PR = require('./services/portalRoom');
@@ -15322,6 +15362,40 @@ app.post('/api/admin/athletes/:id/hold', async (req, res) => {
     }
     res.json({ ok: true, athlete: r.rows[0].name, hold, cleared });
   } catch (e) { res.status(500).json({ error: e.message }); }
+});
+// One agent's roster with the town each athlete is pitched in (read only).
+app.get('/api/admin/agents/:id/roster', async (req, res) => {
+  if (!(await _statusAdminOk(req))) return res.status(403).json({ error: 'Forbidden' });
+  try { res.set('Cache-Control', 'no-store').json({ athletes: await require('./services/portalStatus').roster(store.pool, req.params.id) }); }
+  catch (e) { res.status(500).json({ error: e.message }); }
+});
+// An athlete the agent asked us to add, without switching into their account.
+// The same createAthlete the agent's own form calls: seats, school rule, fill.
+app.post('/api/admin/agents/:id/athletes', async (req, res) => {
+  if (!(await _statusAdminOk(req))) return res.status(403).json({ error: 'Forbidden' });
+  try {
+    const agent = await store.getUser(String(req.params.id));
+    if (!agent || agent.role !== 'agent') return res.status(404).json({ error: 'No such agent' });
+    const dup = await AthleteCreate.findDuplicate(agent.id, (req.body || {}).name);
+    if (dup) return res.status(409).json({ error: 'Already on this roster', id: dup.id });
+    const r = await AthleteCreate.createAthlete(agent, req.body || {});
+    if (!r.ok) { const { status, ok, ...body } = r; return res.status(status || 400).json(body); }
+    res.status(201).json({ ok: true, id: r.athlete.id, name: r.athlete.name });
+  } catch (e) { console.error('[admin/add-athlete]', e.message); res.status(500).json({ error: e.message }); }
+});
+// In or out of the transfer portal, from the admin (services/portalStatus).
+// { inPortal, hometown: "Detroit, MI", fill }: his local market becomes his
+// hometown, the pitches waiting for the old town go, and new ones are found.
+app.post('/api/admin/athletes/:id/portal', async (req, res) => {
+  if (!(await _statusAdminOk(req))) return res.status(403).json({ error: 'Forbidden' });
+  try {
+    const PST = require('./services/portalStatus');
+    const b = req.body || {};
+    const r = await PST.set(store.pool, req.params.id, { inPortal: typeof b.inPortal === 'boolean' ? b.inPortal : undefined, hometown: b.hometown });
+    const c = await PST.clearOldTown(store.pool, r.agentId, r.id, r.data);
+    if (b.fill === true) setImmediate(() => AthleteCreate.runOnDemandFill(r.agentId, r.id, { firstFill: true }).catch((e) => console.error('[portal-status] fill:', e.message)));
+    res.json({ ok: true, name: r.name, market: r.market, cleared: c.cleared, stockCleared: c.stock, filling: b.fill === true });
+  } catch (e) { res.status(e.status || 500).json({ error: e.message }); }
 });
 // One agent's approvals that did not send, as the agent sees them.
 app.get('/api/admin/agent-faults/:agentId', async (req, res) => {

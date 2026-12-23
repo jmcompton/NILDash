@@ -3925,6 +3925,7 @@ tbody td{padding:11px 14px;vertical-align:middle}
             <select class="select-sm" id="a_transfer_reason">
               <option value="not in portal - freshman">Not in portal — Incoming Freshman</option>
               <option value="not in portal - current player">Not in portal — Current Player</option>
+              <option value="in portal">In Portal</option>
               <option value="in portal - seeking more playing time">In Portal — Seeking more playing time</option>
               <option value="in portal - seeking higher NIL value">In Portal — Seeking higher NIL value</option>
               <option value="in portal - seeking better pro exposure">In Portal — Better pro exposure</option>
@@ -3933,6 +3934,7 @@ tbody td{padding:11px 14px;vertical-align:middle}
               <option value="in portal - seeking stronger program">In Portal — Seeking stronger program</option>
               <option value="in portal - seeking lower competition">In Portal — Seeking lower competition</option>
             </select>
+            <div style="font-size:10px;color:var(--muted);margin-top:2px">In the portal, local deals come from the hometown above, not the school's town. Enter it as City, ST.</div>
           </div>
           <!-- ── THE PROFILE FOR PITCHES (ATHLETE_PROFILE_ON) ──────────────────
                What makes this athlete worth a business's money, in the agent's
@@ -7841,7 +7843,7 @@ async function editAthlete(id) {
   const statsEl = document.getElementById('a_stats');
   if (statsEl) statsEl.value = a.stats || '';
   const trEl = document.getElementById('a_transfer_reason');
-  if (trEl && a.transferReason) trEl.value = a.transferReason;
+  if (trEl) { trEl.value = a.transferReason || 'not in portal - current player'; if (trEl.selectedIndex < 0) trEl.value = 'not in portal - current player'; }
   apfFill(a);
   // Change save button to update mode
   const btn = document.getElementById('saveAthleteBtn');

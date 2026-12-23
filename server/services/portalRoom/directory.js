@@ -2,7 +2,7 @@
 // ── THE CONTACTS TAB: EVERY FBS FOOTBALL STAFF, SEARCHABLE (Dec 15 2026) ─────
 //
 // The contact book (contacts.js) only opened from a client's pipeline, one
-// school at a time, for his position. MET Agency could not find it, and on the
+// school at a time, for his position. An agency could not find it, and on the
 // call neither could we. This is the same program map (program_staff, built
 // off each school's own football staff page) as a directory an agent can open
 // with no client picked: search a school, or every recruiting coordinator in
@@ -27,6 +27,7 @@ const ROLE_LABEL = {
 // Who fillEmails looks up: the people an agent calls about a portal player.
 const CALL_ROLES = new Set(['gm', 'personnel', 'recruiting', 'coordinator', 'head_coach']);
 
+const ALL_FCS = 'FCS (all)';
 const NOT_COACH = /analyst|graduate assistant|\bga\b|quality control|intern|student/i;
 function roleOf(r) {
   const t = String(r.title || '');
@@ -69,7 +70,7 @@ async function load(pool, store, { force } = {}) {
     const printed = r.email ? String(r.email).toLowerCase() : null;
     const ours = !printed ? found.get(r.school + '|' + String(r.name || '').toLowerCase()) || null : null;
     rows.push({
-      school: r.school, conference: info.conference || 'Group of 5', state: info.state || null,
+      school: r.school, conference: info.conference || 'Group of 5', level: info.level || null, state: info.state || null,
       name: r.name, title: r.title || null, role: roleOf(r),
       email: printed || ours, emailVia: printed ? 'staff page' : ours ? 'verified' : null,
       emailNote: printed && !require('./contacts').emailIsTheirs(printed, r.name) ? 'Listed by his name; likely reaches his assistant or office' : null,
@@ -86,12 +87,12 @@ const norm = (s) => String(s || '').toLowerCase().replace(/[^a-z0-9& ]+/g, ' ').
 async function search(pool, store, q = {}) {
   const rows = await load(pool, store);
   const school = q.school ? (Schools.canonical(q.school) || null) : null;
-  if (q.school && !school) return { people: [], total: 0, schools: 0, withEmail: 0, notFound: `No FBS school matched "${String(q.school).slice(0, 60)}"` };
+  if (q.school && !school) return { people: [], total: 0, schools: 0, withEmail: 0, notFound: `No FBS or FCS school matched "${String(q.school).slice(0, 60)}"` };
   const conf = q.conference ? String(q.conference) : null;
   const role = q.role && ROLE_LABEL[q.role] ? q.role : null;
   const text = norm(q.q);
   const emailOnly = q.emailOnly === true || q.emailOnly === '1' || q.emailOnly === 'true';
-  let list = rows.filter((r) => (!school || r.school === school) && (!conf || r.conference === conf) && (!role || r.role === role)
+  let list = rows.filter((r) => (!school || r.school === school) && (!conf || r.conference === conf || (conf === ALL_FCS && r.level === 'FCS')) && (!role || r.role === role)
     && (!emailOnly || !!r.email) && (!text || norm([r.name, r.title, r.school].join(' ')).includes(text)));
   // A WHOLE-FBS LIST IS NOT A CONTACT BOOK. No school and no role: the people
   // an agent calls, not every analyst and equipment manager in the country.
@@ -115,7 +116,7 @@ async function search(pool, store, q = {}) {
 
 function meta() {
   const all = Schools.all();
-  return { schools: all.map((s) => s.name), conferences: ['SEC', 'Big Ten', 'Big 12', 'ACC', 'Independent', 'Group of 5'],
+  return { schools: all.map((s) => s.name), conferences: ['SEC', 'Big Ten', 'Big 12', 'ACC', 'Independent', 'Group of 5', ALL_FCS, ...Schools.FCS_CONFERENCES],
     roles: ROLE_ORDER.map((k) => ({ key: k, label: ROLE_LABEL[k] })) };
 }
 

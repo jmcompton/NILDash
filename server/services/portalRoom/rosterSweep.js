@@ -26,7 +26,8 @@ const Schools = require('./schools');
 
 const UA = 'Mozilla/5.0 (compatible; NILDashBot/1.0; +https://mynildash.com)';
 const MIN_OK = 50;            // a real FBS roster lists 100+; under 50 with positions is a bad read
-const SLICE = 45;             // schools a night
+const SLICE = 60;             // schools a night
+const SEASON_SLICE = 135;     // Dec and Jan: all 266 every two nights
 const PAUSE_MS = 1500;
 const FETCH_MS = 20000;
 const MODEL_MS = 60000;
@@ -341,7 +342,7 @@ async function _sweep(pool, opts = {}, deps = {}) {
     const m = await pool.query(`SELECT school, model_tried_at FROM program_roster WHERE sport = 'football' AND model_tried_at IS NOT NULL`);
     for (const x of m.rows) modelAt.set(x.school, new Date(x.model_tried_at).getTime());
   } catch (_) { /* table just made */ }
-  const list = await due(pool, { ...opts, now });
+  const list = await due(pool, { limit: inPortalSeason(now) ? SEASON_SLICE : SLICE, ...opts, now });
   const src = new Map();
   try {
     const r = await pool.query(`SELECT school, staff_url FROM program_source WHERE sport = 'football'`);
@@ -400,4 +401,4 @@ async function coverage(pool) {
   };
 }
 
-module.exports = { embeddedPlayers, nuxtPlayers, isRunning, MODEL_PER_NIGHT, MODEL_RETRY_DAYS, ensureTables, candidateUrls, readRoster, save, due, sweep, tick, coverage, shape, seasonOf, inPortalSeason, staleDays, centralHour, MIN_OK, SLICE, on };
+module.exports = { embeddedPlayers, nuxtPlayers, isRunning, MODEL_PER_NIGHT, MODEL_RETRY_DAYS, ensureTables, candidateUrls, readRoster, save, due, sweep, tick, coverage, shape, seasonOf, inPortalSeason, staleDays, centralHour, MIN_OK, SLICE, SEASON_SLICE, on };

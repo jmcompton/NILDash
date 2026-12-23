@@ -99,7 +99,7 @@ async function invite(pool, owner, { name, email }, deps = {}) {
 }
 
 // ── SOMEONE WHO SIGNED UP ON THEIR OWN JOINS THE TEAM (Dec 8 2026) ──────────
-// James Bondi (MET Agency): "my account was created separately on my own.
+// an agency partner (Sample Agency): "my account was created separately on my own.
 // Would you be able to manually go in and add me to the rest of the team?"
 // An invite refuses an email that already has an account, so the only way in
 // was to delete his account first. An admin can now attach an existing account

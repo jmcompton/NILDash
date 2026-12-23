@@ -1300,7 +1300,12 @@ function describeAthlete(a0) {
     else L.push('Known for: nothing on file. Do not draw on what you may remember about this player; pitch on position, team and what they post.');
   } else {
     const bits = [a.year, positionLabel(a.position, a.sport), sportLabel(a.sport)].filter(Boolean).join(' ');
-    if (bits) L.push('Plays: ' + bits + (a.school ? ' at ' + a.school : '') + _positionRule(a) + _sportRule(a) + _yearRule(a));
+    if (a.inPortal) {
+      // They have left the school on the record: it is where they played, not where they play.
+      L.push('Plays: ' + (bits || 'nothing on file') + _positionRule(a) + _sportRule(a) + _yearRule(a));
+      if (a.school) L.push('Most recent school: ' + a.school + ' (they have LEFT it. Say "most recently at ' + a.school + '" or leave the school out; never say they play for it, attend it or are on its campus)');
+      L.push('Do not mention the transfer portal or where they may play next. Lead with their hometown.');
+    } else if (bits) L.push('Plays: ' + bits + (a.school ? ' at ' + a.school : '') + _positionRule(a) + _sportRule(a) + _yearRule(a));
     else if (a.school) L.push('School: ' + a.school + _positionRule(a) + _sportRule(a) + _yearRule(a));
     else L.push('Plays: nothing on file' + _positionRule(a) + _sportRule(a) + _yearRule(a));
   }

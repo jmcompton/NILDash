@@ -31,7 +31,7 @@ async function dataFor(pool, group, { now = new Date() } = {}) {
   if (hit && Date.now() - hit.at < TTL_MS) return hit.data;
   const PR = require('./index');
   const [rows, coaching] = await Promise.all([PR.rosters(pool), PR.Coaching.load(pool, { now })]);
-  const b = Board.rank({ group, prefs: {}, rosters: rows, coaching, limit: 500 });
+  const b = Board.rank({ group, prefs: {}, rosters: rows, coaching, limit: 500, fbsOnly: true });
   // Need first: the thinnest rooms, read rosters only.
   const ranked = [...b.dream, ...b.options].filter((r) => r.need.rating !== 'unknown' && !r.need.noYears)
     .sort((x, y) => (y.need.leaving / Math.max(1, y.need.on)) - (x.need.leaving / Math.max(1, x.need.on)) || (x.need.back - y.need.back) || x.school.localeCompare(y.school))

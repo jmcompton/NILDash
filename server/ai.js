@@ -3375,7 +3375,9 @@ async function getDealRecommendations(athlete, role, excludeBrands, lane, opts =
     return cs.city ? { city: cs.city, state: cs.state || '', known: true, fromHometown: true } : null;
   };
   const noSchool = /^\s*(home[\s-]*school(ed|ing)?|unknown|n\/?a|none)\s*$/i.test(String(school || ''));
-  let loc = proLoc || (noSchool ? homeLoc() : null) || await getSchoolLocation(athlete.athleteType === 'pro' ? '' : school);
+  // In the transfer portal: the hometown, never the town around the school he left.
+  const inPortal = !isProAth && require('./services/athleteRecord').inPortalOf(athlete);
+  let loc = proLoc || (noSchool || inPortal ? homeLoc() : null) || await getSchoolLocation(athlete.athleteType === 'pro' ? '' : school);
   if (loc && loc.fault && homeLoc()) loc = homeLoc();
   const city = loc.city;
   const state = loc.state;

@@ -1895,6 +1895,11 @@
       "failed": 0,
       "total": 10,
       "fault": false
+    },
+    "portalstatus.js": {
+      "failed": 0,
+      "total": 27,
+      "fault": null
     }
   }
 }

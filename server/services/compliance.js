@@ -662,7 +662,15 @@ async function stateCodeFor(pool, athlete) {
     return { stateCode: null, source: null, note: `"${city}" has no state. Enter the city as "City, ST" on their profile.` };
   }
   const school = String(a.school || '').trim();
-  if (!school) return { stateCode: null, source: null, note: 'No school on file. Enter one on their profile.' };
+  if (!school) {
+    // In the portal with no school on file: the hometown's state, where his deals are.
+    if (a.inPortal || require('./athleteRecord').inPortalOf(a)) {
+      const ht0 = String(a.hometown || '').trim();
+      const code0 = ht0.includes(',') ? stateCodeFromText(ht0.split(',').pop().trim()) : null;
+      if (code0) return { stateCode: code0, source: 'portal-hometown', note: null };
+    }
+    return { stateCode: null, source: null, note: 'No school on file. Enter one on their profile.' };
+  }
   // A HIGH SCHOOL ATHLETE'S STATE IS THEIR HOMETOWN'S (services/athleteRecord
   // anchors their market there for the same reason): "Cleveland High School"
   // is a dozen schools and none is on the college map. Nov 30 2026: 79 of 94
@@ -1001,7 +1009,7 @@ async function athleteContext(pool, a, cache) {
   if (cache && cache.has(key)) return cache.get(key);
   const athleteType = (d.athlete_type === 'pro' || d.athleteType === 'pro') ? 'pro' : 'college';
   const over18 = d.over18 === true || d.over18 === 'true' ? true : (d.over18 === false || d.over18 === 'false' ? false : undefined);
-  const st = await stateCodeFor(pool, { athleteType, school: d.school || null, city: d.city || null, hometown: d.hometown || null });
+  const st = await stateCodeFor(pool, { athleteType, school: d.school || null, city: d.city || null, hometown: d.hometown || null, inPortal: require('./athleteRecord').inPortalOf(d) });
   const stateRule = {};
   if (st.stateCode) {
     for (const c of CATEGORIES) {

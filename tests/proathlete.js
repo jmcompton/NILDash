@@ -371,12 +371,12 @@ async function main() {
   // ── 8. THE OTHER SCHOOL READERS ──────────────────────────────────────────
   OUT.push('', '-- everything downstream keys on the market, not the school --');
   const job = src('server/jobs/outreachQueue.js');
-  ok('the widen ledger is keyed on the school OR the market', /const widenKey = profile\.school \|\| profile\.market;/.test(job)
+  ok('the widen ledger is keyed on the school OR the market', /const widenKey = \(AR\.marketIsTown\(profile\) \? null : profile\.school\) \|\| profile\.market;/.test(job)
     && /Deepen\.canDeepen\(pool, widenKey/.test(job) && /Deepen\.claimDeepen\(pool, widenKey/.test(job));
   ok('  and a geocoded school lifts the state note on the profile', /profile\.stateCode = cs\.state; profile\.stateNote = null;/.test(job));
   const cl = src('server/services/closer.js');
   ok('the send path resolves the state through stateCodeFor, not the school alone',
-    /compliance\.stateCodeFor\(pool, \{ athleteType, school: log\.school, city: log\.city, hometown: log\.hometown \}\)/.test(cl) && !/compliance\.stateCodeForSchool\(/.test(cl));
+    /compliance\.stateCodeFor\(pool, \{ athleteType, school: log\.school, city: log\.city, hometown: log\.hometown, transferReason: log\.transferReason \}\)/.test(cl) && !/compliance\.stateCodeForSchool\(/.test(cl));
   ok('  reads the type and city off the athlete row', /a\.athlete_type, a\.data->>'athleteType' AS athlete_type_data,\s*a\.data->>'city' AS city/.test(cl));
   // The send window that took the city is gone (approve means send); the
   // compliance gate above still resolves a pro's state from the city.
@@ -387,7 +387,7 @@ async function main() {
     const fn = aiSrc.slice(aiSrc.indexOf('async function _topnilFromComps('), aiSrc.indexOf('async function _topnilFromComps(') + 1600);
     ok('the top-NIL lane defines what it reads (no crash on Refresh)', /const PL = require\('\.\/services\/proLane'\);\s*const isProAth = PL\.isPro\(athlete\);/.test(fn)); }
   ok('Deal Scan takes the market from the city for a pro', /athlete\.athleteType !== 'pro' \|\| !athlete\.city\) return null;/.test(aiSrc)
-    && /let loc = proLoc \|\| \(noSchool \? homeLoc\(\) : null\) \|\| await getSchoolLocation\(/.test(aiSrc));
+    && /let loc = proLoc \|\| \(noSchool \|\| inPortal \? homeLoc\(\) : null\) \|\| await getSchoolLocation\(/.test(aiSrc));
 
   await clean();
   OUT.push(''); OUT.push('failures: ' + F);

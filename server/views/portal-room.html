@@ -151,7 +151,7 @@ input[type=checkbox] { min-height: 0; width: 20px; height: 20px; }
     <div class="row" id="regions"></div>
     <div class="grid2">
       <label>Level
-        <select id="level"><option value="any">Any FBS</option><option value="P4">Power 4 only</option><option value="G5">Group of 5 only</option></select>
+        <select id="level"><option value="any">Any</option><option value="P4">Power 4 only</option><option value="G5">Group of 5 only</option><option value="FCS">FCS only</option></select>
       </label>
       <label class="check" style="align-self:end"><input type="checkbox" id="closeToHome"> Close to home matters</label>
     </div>
@@ -407,7 +407,7 @@ input[type=checkbox] { min-height: 0; width: 20px; height: 20px; }
     return `<span class="badge ${esc(n.rating)}">${esc(t)}</span>`;
   }
   function schoolCard(s) {
-    const meta = [s.level === 'P4' ? 'Power 4, ' + s.conference : 'Group of 5', s.state].filter(Boolean).join(' · ');
+    const meta = [s.level === 'P4' ? 'Power 4, ' + s.conference : s.level === 'FCS' ? 'FCS, ' + s.conference : 'Group of 5', s.state].filter(Boolean).join(' · ');
     return `<div class="school" data-school="${esc(s.school)}" data-need="${esc(s.need.rating)}" data-level="${esc(s.level)}" data-coach="${s.coachingChange ? 1 : 0}">
       <div class="line1"><div><div class="name">${esc(s.school)}</div><div class="meta">${esc(meta)}</div></div>
         <div class="row">${needBadge(s.need)}<span class="score" title="Fit score">${esc(s.score)}</span></div></div>
@@ -438,14 +438,14 @@ input[type=checkbox] { min-height: 0; width: 20px; height: 20px; }
       state.board = r;
       $('h4p').textContent = `Schools that need a ${r.groupLabel.replace(/s$/, '').toLowerCase()}`;
       $('coverage').textContent = r.rostersRead
-        ? `Rosters read for ${r.rostersRead} of ${r.totalSchools} FBS programs. Median coming back at ${r.group}: ${r.median} (from ${r.medianFrom}).`
+        ? `Rosters read for ${r.rostersRead} of ${r.totalSchools} FBS and FCS programs. Median coming back at ${r.group}: ${r.median} (from ${r.medianFrom}).`
         : 'Rosters are still being read tonight. Need shows as "Not read yet" until then; contacts work now.';
       if (r.valueLine) $('coverage').textContent += ` What a ${r.group} is paid: ${r.valueLine}`;
       $('dream').innerHTML = r.dream.map(schoolCard).join('');
       $('dreamSect').classList.toggle('hidden', !r.dream.length);
       $('options').innerHTML = r.options.map(schoolCard).join('');
       $('optH').textContent = r.dream.length ? 'Also worth a call' : 'Best fits';
-      if (r.unknownSchools && r.unknownSchools.length) $('boardErr').textContent = 'Not an FBS school we know: ' + r.unknownSchools.join(', ') + '.';
+      if (r.unknownSchools && r.unknownSchools.length) $('boardErr').textContent = 'Not an FBS or FCS school we know: ' + r.unknownSchools.join(', ') + '.';
       $('boardCard').classList.remove('hidden');
       applyFilter();
       $('boardStatus').textContent = '';
@@ -533,7 +533,7 @@ input[type=checkbox] { min-height: 0; width: 20px; height: 20px; }
     $('offerHead').classList.toggle('hidden', !b.headline);
     const lvl = { ok: 'Good', warn: 'Watch', flag: 'Problem' };
     const card = (o) => `<div class="school" data-offer="${esc(o.id)}">
-      <div class="line1"><div><div class="name">${esc(o.school)}</div><div class="meta">${esc([o.level === 'P4' ? 'Power 4' + (o.conference ? ', ' + o.conference : '') : o.level === 'G5' ? 'Group of 5' : '', STATUS[o.status]].filter(Boolean).join(' · '))}</div></div>
+      <div class="line1"><div><div class="name">${esc(o.school)}</div><div class="meta">${esc([o.level === 'P4' ? 'Power 4' + (o.conference ? ', ' + o.conference : '') : o.level === 'G5' ? 'Group of 5' : o.level === 'FCS' ? 'FCS' : '', STATUS[o.status]].filter(Boolean).join(' · '))}</div></div>
         <div class="score">${esc(usd(o.guaranteedTotal))} guaranteed</div></div>
       <div class="meta">${esc(usd(o.guaranteedPerYear || 0))} a year from the school${o.nilPerYear ? ' + ' + esc(usd(o.nilPerYear)) + ' NIL' + (o.nilPayer ? ' (' + esc(o.nilPayer) + ')' : '') : ''}, ${esc(o.years)} year${o.years === 1 ? '' : 's'} · ${esc(usd(o.totalValue))} in all${o.guaranteedShare != null ? ' · ' + esc(o.guaranteedShare) + '% guaranteed' : ''}</div>
       ${o.notes ? `<div class="meta">${esc(o.notes)}</div>` : ''}

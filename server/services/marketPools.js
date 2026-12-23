@@ -30,6 +30,7 @@
 // the Places small-business pool away from pros (their pool comes from the pro
 // web-search passes), and this job does not change that rule on its own.
 const PM = require('./placesMarket');
+const AR = require('./athleteRecord');
 
 const TARGET = parseInt(process.env.MARKET_POOL_TARGET, 10) || 150;
 const REFRESH_DAYS = parseInt(process.env.MARKET_POOL_REFRESH_DAYS, 10) || 30;
@@ -100,7 +101,7 @@ async function athleteMarkets(pool, opts = {}) {
     m.agents.add(r.agent_name || r.agent_id);
     // A college athlete's SCHOOL is the best query: Places resolves the campus.
     // A market with only pros is marked pro and not built (see the header).
-    if (!pro) { m.pro = false; if (!m.query && p.school) m.query = p.school; }
+    if (!pro) { m.pro = false; if (!m.query && p.school && !AR.marketIsTown(p)) m.query = p.school; }
   }
   for (const m of byKey.values()) { if (!m.query) m.query = m.region; m.agents = [...m.agents]; }
   return { markets: [...byKey.values()], noMarket, athletes: rows.length };
@@ -229,7 +230,7 @@ async function ensureForAthlete(pool, ath, opts = {}) {
   await ensureTables(pool);
   const have = (await usableCounts(pool, [p.marketKey])).get(p.marketKey).usable;
   if (have >= FIRST_FLOOR) return { built: false, usable: have, why: `already has ${have} usable` };
-  const school = (ath && ath.data && ath.data.school) || (ath && ath.school) || p.school || null;
+  const school = AR.marketIsTown(p) ? null : ((ath && ath.data && ath.data.school) || (ath && ath.school) || p.school || null);
   const r = await buildMarket(pool, { key: p.marketKey, region: p.market, query: school || p.market, usable: have },
     { build: opts.build, store: opts.store });
   return { built: true, ...r };

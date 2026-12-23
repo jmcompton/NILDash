@@ -42,7 +42,7 @@ async function freeBoard(pool, body = {}, { now = new Date() } = {}) {
   // never cut for an unread one.
   const { prefs } = PR.cleanPrefs({ group, currentSchool, level, homeState, closeToHome: !!homeState });
   const [rosterRows, coaching] = await Promise.all([PR.rosters(pool), PR.Coaching.load(pool, { now })]);
-  const b = { ...require('./board').rank({ group, prefs, rosters: rosterRows, coaching, limit: 500 }), valueLine: require('./value').line(group) };
+  const b = { ...require('./board').rank({ group, prefs, rosters: rosterRows, coaching, limit: 500, fbsOnly: true }), valueLine: require('./value').line(group) };
   // Schools whose roster is read first: a "thinnest" list is no place for a
   // school we could not count. Unread ones fill in only if there are not 10.
   const all = [...b.dream, ...b.options];

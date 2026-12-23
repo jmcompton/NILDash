@@ -40,7 +40,7 @@ async function rosters(pool, { fresh = false } = {}) {
 }
 function clearCache() { cache = { at: 0, rows: null }; }
 
-const LEVELS = ['P4', 'G5', 'FCS', 'D2', 'JUCO'];
+const LEVELS = ['P4', 'G5', 'FCS', 'D2', 'NAIA', 'D3', 'JUCO'];
 const up2 = (s) => String(s || '').trim().toUpperCase();
 
 // Everything an agent can send, cleaned. Unknown schools are dropped (and
@@ -54,7 +54,7 @@ function cleanPrefs(b = {}) {
   }
   const states = [...new Set((Array.isArray(b.states) ? b.states : []).map(up2).filter((s) => /^[A-Z]{2}$/.test(s)))].slice(0, 12);
   const regions = [...new Set((Array.isArray(b.regions) ? b.regions : []).filter((r) => Schools.REGIONS[r]))];
-  const level = ['P4', 'G5'].includes(up2(b.level)) ? up2(b.level) : 'any';
+  const level = ['P4', 'G5', 'FCS'].includes(up2(b.level)) ? up2(b.level) : 'any';
   const currentLevel = LEVELS.includes(up2(b.currentLevel)) ? up2(b.currentLevel) : null;
   const homeState = /^[A-Z]{2}$/.test(up2(b.homeState)) ? up2(b.homeState) : null;
   const currentSchool = Schools.canonical(b.currentSchool) || null;
@@ -74,7 +74,7 @@ async function board(pool, body = {}, { now = new Date() } = {}) {
 
 async function school(pool, store, name, groupRaw, { now = new Date() } = {}) {
   const sch = Schools.canonical(name);
-  if (!sch) { const e = new Error('unknown FBS school'); e.status = 404; throw e; }
+  if (!sch) { const e = new Error('We do not have that school. The Portal Room covers FBS and FCS.'); e.status = 404; throw e; }
   const group = P.GROUPS.includes(up2(groupRaw)) ? up2(groupRaw) : P.groupOf(groupRaw);
   if (!group) { const e = new Error('position required'); e.status = 400; throw e; }
   const [rows, coaching] = await Promise.all([rosters(pool), Coaching.load(pool, { now })]);
@@ -118,7 +118,8 @@ async function enterCheck(pool, body = {}, { now = new Date() } = {}) {
     const all = [...b.dream, ...b.options];
     demand = {
       group: prefs.group, groupLabel: P.LABEL[prefs.group],
-      high: all.filter((r) => r.need.rating === 'high').length,
+      high: all.filter((r) => r.need.rating === 'high' && r.level !== 'FCS').length,
+      highFcs: all.filter((r) => r.need.rating === 'high' && r.level === 'FCS').length,
       medium: all.filter((r) => r.need.rating === 'medium').length,
       highP4: all.filter((r) => r.need.rating === 'high' && r.level === 'P4').length,
       read: b.rostersRead, total: b.totalSchools,
@@ -135,7 +136,7 @@ async function enterCheck(pool, body = {}, { now = new Date() } = {}) {
   // Demand only once enough rosters are read for the median to mean something.
   if (demand && demand.read < Board.MIN_FOR_MEDIAN) demand = { ...demand, tooFew: true };
   if (prefs.group && Value.line(prefs.group)) points.push({ level: 'ok', text: `What a ${prefs.group} is paid: ${Value.line(prefs.group)}` });
-  if (demand && !demand.tooFew) points.push({ level: demand.high >= 10 ? 'ok' : demand.high >= 4 ? 'warn' : 'flag', text: `${demand.high} FBS schools are thin at ${prefs.group} (${demand.highP4} of them Power 4), from ${demand.read} rosters read.` });
+  if (demand && !demand.tooFew) points.push({ level: demand.high >= 10 ? 'ok' : demand.high >= 4 ? 'warn' : 'flag', text: `${demand.high} FBS schools are thin at ${prefs.group} (${demand.highP4} of them Power 4)${demand.highFcs ? `, and ${demand.highFcs} FCS schools` : ''}, from ${demand.read} rosters read.` });
 
   let verdict;
   const known = demand && !demand.tooFew;

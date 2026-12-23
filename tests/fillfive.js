@@ -130,7 +130,7 @@ const q = (n) => Array.from({ length: n }, (_, i) => ({ brand: 'Q' + i, result: 
   ok('the market refill runs once per market per run', /refilledMarkets\.has\(profile\.marketKey\)/.test(job) && /refilledMarkets\.add\(profile\.marketKey\)/.test(job), null);
   ok('  and the run shares that set across athletes', /refilledMarkets: _refilledMarkets/.test(job) && /const _refilledMarkets = new Set\(\)/.test(job), null);
   // widenKey is the school, or the market for a pro (who has no school).
-  ok('the widen is still gated per athlete per market', /const widenKey = profile\.school \|\| profile\.market;/.test(job)
+  ok('the widen is still gated per athlete per market', /const widenKey = \(AR\.marketIsTown\(profile\) \? null : profile\.school\) \|\| profile\.market;/.test(job)
     && /Deepen\.canDeepen\(pool, widenKey, \{ athleteId \}\)/.test(job) && /widenedTonight = true/.test(job), null);
   ok('the stop note is built from workedOutNote with the week\'s counts', /Q\.workedOutNote\(\{ athleteName, market: profile\.market/.test(job) && /triedWeek, reachableWeek, widenedWeek, filled, wanted: open\.length/.test(job), null);
   ok('  and is what the run row carries as the note', /const note = filled > 0 && !stopNote \? null\s*:\s*stopNote/.test(job), null);

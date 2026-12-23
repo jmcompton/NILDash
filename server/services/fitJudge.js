@@ -50,7 +50,7 @@ function athleteLines(a) {
   const L = [];
   const pro = String(a.athleteType || '').toLowerCase() === 'pro';
   L.push('Name: ' + (a.name || 'the athlete'));
-  L.push((pro ? 'Professional ' : '') + [a.position, a.sport].filter(Boolean).join(', ') + (pro ? (a.team ? ' for the ' + a.team : '') : (a.school ? ' at ' + a.school : '')));
+  L.push((pro ? 'Professional ' : '') + [a.position, a.sport].filter(Boolean).join(', ') + (pro ? (a.team ? ' for the ' + a.team : '') : (a.school ? (a.inPortal ? ', most recently at ' : ' at ') + a.school : '')));
   if (_gw(a.gender)) L.push(_gw(a.gender));
   if (a.city || a.market) L.push('Market: ' + (a.city || a.market));
   if (a.stats) L.push('On the field: ' + String(a.stats).slice(0, 300));

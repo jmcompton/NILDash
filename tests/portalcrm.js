@@ -280,7 +280,7 @@ async function main() {
     ];
     const reads = {
       'https://www.espn.com/college-football/story/1': { departure: true, school: 'Tulane', coach: 'Jon Sumrall', how: 'fired', date: '2026-11-02', interim: null, newCoach: null },
-      'https://www.espn.com/college-football/story/2': { departure: true, school: 'Tennessee State', coach: 'Someone', how: 'fired', date: '2026-11-03' },
+      'https://www.espn.com/college-football/story/2': { departure: true, school: 'Howard Payne', coach: 'Someone', how: 'fired', date: '2026-11-03' },
       'https://www.on3.com/y': { departure: false },
       'https://randomblog.example.com/z': { departure: true, school: 'Rice', coach: 'X', how: 'resigned', date: '2026-11-02' },
       'https://www.espn.com/college-football/story/old': { departure: true, school: 'UCF', coach: 'Y', how: 'left', date: '2025-11-30' },
@@ -395,7 +395,7 @@ async function main() {
   ok('it says what it is not: not legal advice, and nothing is sent from here', /Not legal advice/.test(PG) && /Nothing is sent from here/.test(PG) && /You send it from your own email/.test(PG));
   ok('the page says the Protect College Sports Act is pending next to the checks built on it', /S\.ws\.pcsaStatus !== 'law'/.test(PG) && (PG.match(/class="note pcsaNote hidden"/g) || []).length === 2 && /waiting on the House/.test(PG));
   ok('no claim the page cannot back: no "Same staff", leaving is "seniors or older", a declined offer can be put back', !/Same staff/.test(PG) && /No change on file/.test(PG) && /Seniors or older/.test(PG) && !/ leaving`/.test(PG) && /data-orestore/.test(PG));
-  ok('the coverage line is on the page, from the data', /Need from \$\{cov\.read\} of \$\{cov\.total\} FBS rosters read/.test(PG) && /Need comes from \$\{b\.rostersRead\} of \$\{b\.totalSchools\} FBS rosters read so far/.test(PG));
+  ok('the coverage line is on the page, from the data', /Need from \$\{cov\.read\} of \$\{cov\.total\} rosters read/.test(PG) && /Need comes from \$\{b\.rostersRead\} of \$\{b\.totalSchools\} rosters read so far/.test(PG));
 
   OUT.push('-- the sample --');
   {

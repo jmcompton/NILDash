@@ -111,6 +111,12 @@ try {
 for (const [school, athletics] of Object.entries(FBS_SCHOOLS)) {
   if (!SCHOOLS[school]) SCHOOLS[school] = { athletics, team: school };
 }
+// FCS (Dec 23 2026, asked for by an agency). Same fail-soft rule as above.
+try {
+  for (const [school, x] of Object.entries(require('../data/fcsSchools').FCS_SCHOOLS || {})) {
+    if (!SCHOOLS[school]) SCHOOLS[school] = { athletics: x.domain, team: school };
+  }
+} catch (e) { console.warn('[program-map] FCS school list not found:', e.message); }
 const ALL_SCHOOLS = Object.keys(SCHOOLS).sort();
 
 // Wave 1 is the authoritative/official material plus the contact hunt; wave 2 is the
@@ -1045,7 +1051,9 @@ async function buildProgram(school, nowMs, store, opts = {}) {
   const missing = roles.filter((r) => !covered.has(r.key)).map((r) => r.key);
   // SEARCH IS NOW THE EXCEPTION. It runs only for roles the page did not list.
   // A page that covered everything means zero searches for this program.
-  const needSearch = missing.length > 0;
+  // opts.pageOnly: the staff page and nothing else (FCS, where most of these
+  // jobs do not exist and a search for each would find another school's).
+  const needSearch = missing.length > 0 && !opts.pageOnly;
   console.log(`[program-map] school="${school}" fromStaffPage=${[...covered].join(',') || 'none'} needSearch=${needSearch ? missing.join(',') : 'no'}`);
   if (!needSearch) {
     const filled0 = covered.size;

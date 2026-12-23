@@ -1,7 +1,7 @@
 'use strict';
 // ── EACH TEAMMATE SENDS AS THEMSELVES (Dec 15 2026) ─────────────────────────
 //
-// MET Agency has one account and several people working it. Until now every
+// Sample Agency has one account and several people working it. Until now every
 // pitch went out from the owner's mailbox and was signed with the owner's
 // name, whoever on the team was working the athlete ("AJS / Best" on James's
 // and Madison's athletes). Now:

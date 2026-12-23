@@ -158,8 +158,8 @@ async function main() {
   // Dec 21 2026 audit: a template signature's slots never reach a pitch.
   {
     const S = require(REPO + 'server/services/signature');
-    const t = S.signatureOf({ signature_text: 'Autumn Seldon\n[Full Name]\n[Job Title]\nMET Agency\n[Phone Number]\nmetagency.com [link]' }).text;
-    ok('a signature pasted from a template loses its slots, never the agent\'s own lines', t === 'Autumn Seldon\nMET Agency\nmetagency.com', t);
+    const t = S.signatureOf({ signature_text: 'Ada Sample\n[Full Name]\n[Job Title]\nSample Agency\n[Phone Number]\nsampleagency.com [link]' }).text;
+    ok('a signature pasted from a template loses its slots, never the agent\'s own lines', t === 'Ada Sample\nSample Agency\nsampleagency.com', t);
     ok('  a signature with no slots is unchanged', S.signatureOf({ signature_text: 'Jo Reyes\nApex Sports\n(555) 010-0100' }).text === 'Jo Reyes\nApex Sports\n(555) 010-0100');
   }
   OUT.push(''); OUT.push('failures: ' + F);
